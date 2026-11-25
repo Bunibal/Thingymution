@@ -54,5 +54,5 @@ def zuschneiden_image(image, rectInfo, scale=1):
     newImage = pygame.transform.chop(image, (rect.right, rect.bottom, 10000, 10000))  # spaghetti
     newImage = pygame.transform.chop(newImage, (0, 0, rect.left, rect.top))
     size = newImage.get_rect().size
-    newImage = pygame.transform.scale(newImage, mult(size, scale, True))
+    newImage = pygame.transform.smoothscale(newImage, mult(size, scale, True))
     return newImage

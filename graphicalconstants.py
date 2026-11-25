@@ -1,11 +1,8 @@
 import pygame
-import tkinter as tk
-pygame.font.init()
+pygame.init()
 
-root = tk.Tk()
-
-screen_width = root.winfo_screenwidth()
-screen_height = root.winfo_screenheight()
+_info = pygame.display.Info()  # desktop size (replaces tkinter, which clashes with pygame on macOS)
+screen_width, screen_height = _info.current_w, _info.current_h
 
 GROESSE = BREITE, HOEHE = screen_width, screen_height
 
@@ -25,18 +22,24 @@ FARBENSPIELER = [(0, 0, 255), (255, 0, 0),
                  (0, 255, 0), (0, 255, 255), (255, 255, 0), (255, 0, 255), (150, 255, 150),
                  (200,200,0), (0, 150, 255), (255, 100, 50)]
 
-# Schriftarten
-FONT1 = pygame.font.SysFont("chiller", 50)
-FONT2 = pygame.font.SysFont("Times", 30)
-FONT2BIG = pygame.font.SysFont("Times", 70)
+# Schriftarten (rund und gemuetlich, mit Fallbacks fuer andere Systeme)
+COZYFONTS = "arialroundedmtbold,chalkboardse,comicsansms,verdana,dejavusans"
+FONT1 = pygame.font.SysFont(COZYFONTS, 40, bold=True)
+FONT2 = pygame.font.SysFont(COZYFONTS, 24)
+FONT2BIG = pygame.font.SysFont(COZYFONTS, 64, bold=True)
+# Farben fuer die Oberflaeche
+TINTE = (62, 44, 40)
+HOLZ = (226, 176, 112)
+HOLZHELL = (240, 204, 150)
+MEER = (78, 150, 206)
 # Bildgroessen
-BILDGROESSESCHNECKE = (16, 8)
-BILDGROESSEMAUS = (16, 16)
-BILDGROESSEKRABBE = (16, 8)
-BILDGROESSEFALKE = (16, 16)
-BILDGROESSEKAEFER = (16, 8)
-BILDGROESSEDOKTORFISCH = (16, 8)
-BILDGROESSEFUCHS = (16, 16)
-BILDGROESSEKANINCHEN = (14, 14)
-BILDGROESSEZIEGE = (20, 20)
-BILDGROESSESINGVOGEL = (16, 16)
+BILDGROESSESCHNECKE = (24, 12)
+BILDGROESSEMAUS = (22, 22)
+BILDGROESSEKRABBE = (24, 12)
+BILDGROESSEFALKE = (24, 24)
+BILDGROESSEKAEFER = (22, 11)
+BILDGROESSEDOKTORFISCH = (24, 12)
+BILDGROESSEFUCHS = (24, 24)
+BILDGROESSEKANINCHEN = (20, 20)
+BILDGROESSEZIEGE = (28, 28)
+BILDGROESSESINGVOGEL = (22, 22)

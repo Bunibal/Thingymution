@@ -3,7 +3,8 @@ from gameclass import *
 
 
 BUTTONS = ["Singleplayer", "Multiplayer", "Options", "Exit Game"]
-LVLS = ["Tutorial", "Sandbox", "Level 1", "Level 2", "Menu"]
+# Levelname -> Kartennummer in MAPFILES (None = zurueck ins Menue)
+LVLS = {"Kleine Insel": 1, "Grosse Insel": 0, "Zurück": None}
 
 POINTS = {"Maus": 4, "Schnecke": 1, "Krabbe": 1,
           "Doktorfisch": 1, "Falke": 9, "Käfer": 1, "Fuchs": 10,

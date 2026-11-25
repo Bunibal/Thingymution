@@ -28,7 +28,7 @@ class Spawnfalcon(SpawnTier):
 
 class Spawnbird(SpawnTier):
     def __init__(self):
-        SpawnTier.__init__(self, "Singvogel", carddefault, "Flieger", 3)
+        SpawnTier.__init__(self, "Singvogel", cardbird, "Flieger", 3)
 
 
 class Spawnslug(SpawnTier):
@@ -64,19 +64,19 @@ class Spawndoctorfish(SpawnTier):
 class Spawnfox(SpawnTier):
     def __init__(self):
         SpawnTier.__init__(self, "Fuchs",
-                           carddefault, "Landtier", 2)
+                           cardfox, "Landtier", 2)
 
 
 class Spawnrabbit(SpawnTier):
     def __init__(self):
         SpawnTier.__init__(self, "Kaninchen",
-                           carddefault, "Landtier", 2)
+                           cardrabbit, "Landtier", 2)
 
 
 class Spawngoat(SpawnTier):
     def __init__(self):
         SpawnTier.__init__(self, "Ziege",
-                           carddefault, "Landtier", 1)
+                           cardgoat, "Landtier", 1)
 
 
 class Getfast(Karte):
@@ -164,7 +164,7 @@ class Getflying(Karte):
 class Mutate(Karte):
     def __init__(self):
         super(Mutate, self).__init__()
-        self.image = carddefault
+        self.image = cardmutate
         self.type = "Mutiere"
         self.desc = "Mutiere"
         self.targetNbr = 3
@@ -187,7 +187,8 @@ class Meteorshower(Karte):
 
 class Heatwave(Karte):
     def __init__(self):
-        self.image = carddefault
+        super().__init__()
+        self.image = cardheatwave
         self.type = "Umwelt"
         self.desc = "Hitzewelle"
         self.targeting = "NONE"
@@ -198,7 +199,8 @@ class Heatwave(Karte):
 
 class Coolwave(Karte):
     def __init__(self):
-        self.image = carddefault
+        super().__init__()
+        self.image = cardcoolwave
         self.type = "Umwelt"
         self.desc = "Kältewelle"
         self.targeting = "NONE"
@@ -209,17 +211,14 @@ class Coolwave(Karte):
 
 class Granade(Karte):
     def __init__(self):
-        self.image = carddefault
+        super().__init__()
+        self.image = cardgranade
         self.type = "Umwelt"
         self.desc = "Granate"
         self.targeting = "TILE"
         self.targetNbr = 1
         self.showAOE = True
         self.aoe = (4,4)
-
-    def spielen(self, execlass, targets):
-        execlass.doevent("Granade", targets)
-
 
     def spielen(self, execlass, targets):
         execlass.doevent("Granade", targets)

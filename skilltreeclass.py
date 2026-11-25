@@ -34,6 +34,7 @@ class Skilltree:
         self.tiers = len(treeinfo)
         self.buttons = []
         self.image = pygame.Surface(GROESSE)
+        self.background.fill((60, 92, 78))
         self.erstellen()
         self.createImage()
 
@@ -59,7 +60,7 @@ class Skilltree:
             for index, button in enumerate(buttons):
                 parent = buttonsInfo[index]["Parent"]
                 endButton = self.buttons[tierNR - 1][parent]
-                pygame.draw.line(self.image, WEISS, button.rect.center, endButton.rect.center)
+                pygame.draw.line(self.image, (240, 230, 200), button.rect.center, endButton.rect.center, 4)
 
         for tier in self.buttons:
             for button in tier:
@@ -94,20 +95,19 @@ class Skilltree:
 
 class Mutationbutton:
     def __init__(self, mutation, pos, indizes):
-        self.font = pygame.font.SysFont("chiller", 50)
+        self.font = FONT2
         self.mutation = mutation
-        self.rect = pygame.rect.Rect(pos, (100, 100))
-        self.text = self.font.render(self.mutation["Name"], 1, SCHWARZ)
+        self.rect = pygame.rect.Rect(pos, (160, 100))
+        self.text = self.font.render(self.mutation["Name"], 1, TINTE)
         self.pos = pos
         self.unlocked = False
         self.indizes = self.tier, self.indexInTier = indizes
 
     def blitButton(self, screen):
-        if self.unlocked:
-            pygame.draw.rect(screen, (255, 0, 0), self.rect)
-        else:
-            pygame.draw.rect(screen, (100, 100, 0), self.rect)
-        screen.blit(self.text, (self.pos[0] + 20, self.pos[1] + 20))
+        farbe = (150, 210, 120) if self.unlocked else HOLZ
+        pygame.draw.rect(screen, farbe, self.rect, border_radius=18)
+        pygame.draw.rect(screen, TINTE, self.rect, 3, border_radius=18)
+        screen.blit(self.text, self.text.get_rect(center=self.rect.center))
 
     def checkCollision(self, pos):
         return self.rect.collidepoint(pos)

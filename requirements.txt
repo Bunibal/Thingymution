@@ -1,0 +1,6 @@
+pygame-ce>=2.4   # "pygame>=2.1" works too
+pytmx>=3.31
+numpy
+# only needed to regenerate the art in resources/:
+scipy
+pillow

@@ -7,10 +7,13 @@ from skilltreeclass import *
 import numpy as np
 
 
-def getTileTerrainAndSet(map, pos, layer=3, schonGefunden=[-1, -1, -1, -1]):
+def getTileTerrainAndSet(map, pos, layer=None, schonGefunden=[-1, -1, -1, -1]):
+    if layer is None:  # oberste Ebene zuerst
+        layer = len(map.layers) - 1
+    props = None
     try:
         props = map.get_tile_properties(pos[0], pos[1], layer)
-    except:
+    except Exception:
         print(pos, layer, "gibt er Fehler bei get_tile properties")
     if props == None and layer >= 0:
         return getTileTerrainAndSet(map, pos, layer - 1, schonGefunden[:])

@@ -1,17 +1,20 @@
+import glob
 import os
 import pytmx
 from graphicalconstants import *
 
+# Alle Bilder/Karten/Musik liegen in resources/ (neu erzeugen: python tools/generate_assets.py)
+RESOURCES = os.path.join(os.path.dirname(os.path.abspath(__file__)), "resources")
 
-def loadandscale(file, scale):
-    return pygame.transform.scale(pygame.image.load(file).convert(), scale)
+
+def bild(file, scale=None):
+    image = pygame.image.load(file).convert_alpha()
+    if scale is not None:
+        image = pygame.transform.smoothscale(image, scale)
+    return image
 
 
-TRANSPARENCY = (13, 66, 23)
-
-pygame.init()
-origPath = os.getcwd()
-os.chdir(origPath + "/resources")
+os.chdir(RESOURCES)
 os.environ['SDL_VIDEO_WINDOW_POS'] = "%d,%d" % (0, 0)
 screen = pygame.display.set_mode(GROESSE)
 pygame.display.set_caption("Thingymution")
@@ -22,87 +25,69 @@ mapFileKleiner = pytmx.TiledMap("maplvl2.tmx")
 MAPFILES = [(mapFile0, (200, 200)), (mapFileKleiner, (60, 60))]
 
 # music and backgrounds
+menubackground = pygame.transform.smoothscale(pygame.image.load("menubackground.png").convert(), GROESSE)
 
-menubackground = pygame.image.load("menubackground.png").convert()
-menubackground = pygame.transform.scale(menubackground, GROESSE)
+# Eigene .mp3/.ogg/.wav Dateien einfach in resources/ legen, sie kommen automatisch in die Playlist
+music = sorted(sum((glob.glob(ext) for ext in ("*.mp3", "*.ogg", "*.wav")), []))
+try:
+    pygame.mixer.init()
+except pygame.error:
+    music = []  # kein Audiogeraet
 
-music = ["1 Great pyramids.mp3", "2 Face to face.mp3", "3 Life in forest.mp3", "1.mp3",
-         "2.mp3", "4.mp3", "6.mp3", "8.mp3", "11.mp3", "13.mp3", "15.mp3", "18.mp3"]
-
-# Hier laden wir ma alle Bilder rein
 MAPPICTURES = [pygame.image.load("maplvl1.png").convert(), pygame.image.load("maplvl2.png").convert()]
 
+
 def prepareAnimalImages():
-    schneckeImage = pygame.image.load("slug.png").convert_alpha()
-    mausImage = pygame.image.load("mouse.png").convert_alpha()
-    krabbeImage = pygame.image.load("crab.png")
-    krabbeImage.set_colorkey(TRANSPARENCY)
-    krabbeImage = krabbeImage.convert_alpha()
-    falkeImage = pygame.image.load("falcon.png").convert_alpha()
-    falkeFliegendImage = pygame.image.load("falconflying.png").convert_alpha()
-    kaeferImage = pygame.image.load("bug.png")
-    kaeferImage.set_colorkey(TRANSPARENCY)
-    kaeferImage = kaeferImage.convert_alpha()
-    doktorfischimage = pygame.image.load("doctorfish.png").convert_alpha()
-    eelimage = pygame.image.load("eel.png").convert_alpha()
-    fuchsImage = pygame.image.load("fox.png").convert_alpha()
-    kaninchenImage = pygame.image.load("rabbit.png").convert_alpha()
-    ziegeImage = pygame.image.load("goat.png").convert_alpha()
-    singvogelImage = pygame.image.load("singvogel.png").convert_alpha()
-    singvogelFliegendImage = pygame.image.load("singvogelflying.png").convert_alpha()
-    images = {"Maus": (mausImage, None, BILDGROESSEMAUS),
-              "Schnecke": (schneckeImage, None, BILDGROESSESCHNECKE),
-              "Krabbe": (krabbeImage, None, BILDGROESSEKRABBE),
-              "Doktorfisch": (doktorfischimage, None, BILDGROESSEDOKTORFISCH),
-              "Falke": (falkeImage, None, BILDGROESSEFALKE),
-              "FalkeFLG": (falkeFliegendImage, None, BILDGROESSEFALKE),
-              "Singvogel": (singvogelImage, None, BILDGROESSESINGVOGEL),
-              "SingvogelFLG": (singvogelFliegendImage, None, BILDGROESSESINGVOGEL),
-              "Käfer": (kaeferImage, None, BILDGROESSEKAEFER),
-              "Fuchs": (fuchsImage, None, BILDGROESSEFUCHS),
-              "Kaninchen": (kaninchenImage, None, BILDGROESSEKANINCHEN),
-              "Ziege": (ziegeImage, None, BILDGROESSEZIEGE)}
+    images = {"Maus": (bild("mouse.png"), None, BILDGROESSEMAUS),
+              "Schnecke": (bild("slug.png"), None, BILDGROESSESCHNECKE),
+              "Krabbe": (bild("crab.png"), None, BILDGROESSEKRABBE),
+              "Doktorfisch": (bild("doctorfish.png"), None, BILDGROESSEDOKTORFISCH),
+              "Falke": (bild("falcon.png"), None, BILDGROESSEFALKE),
+              "FalkeFLG": (bild("falconflying.png"), None, BILDGROESSEFALKE),
+              "Singvogel": (bild("singvogel.png"), None, BILDGROESSESINGVOGEL),
+              "SingvogelFLG": (bild("singvogelflying.png"), None, BILDGROESSESINGVOGEL),
+              "Käfer": (bild("bug.png"), None, BILDGROESSEKAEFER),
+              "Fuchs": (bild("fox.png"), None, BILDGROESSEFUCHS),
+              "Kaninchen": (bild("rabbit.png"), None, BILDGROESSEKANINCHEN),
+              "Ziege": (bild("goat.png"), None, BILDGROESSEZIEGE)}
     return images
-# umweltimage = loadandscale("umweltmessage.png", GROESSEMESSAGES)
-# warningmessage = loadandscale("warningmessage.png", GROESSEMESSAGES)
-# images to description
 
 
-#MESSAGEIMAGES = {"Umwelt": umweltimage, "warning": warningmessage}
 def prepareOtherImages():
-    global buttonzug, greystone, carddefault, cardfalcon, cardslug, cardmouse, \
-    cardbug, carddoctorfish, cardcrab, cardeel, cardgetfast, cardfitnessboost, \
-    cardpowerboost, cardintboost, cardintboost, cardgetflying, cardmeteorshower, \
-    buttons1, bar
     pass
 
-buttons1 = pygame.transform.scale(pygame.image.load("buttons1.png").convert(),
-                                  (GROESSEBUTTONSGAME, GROESSEBUTTONSGAME // 5))
-bar = pygame.transform.scale(pygame.image.load("bar.png").convert(), (BREITE // 6, HOEHE))
 
-# hier GUI
-buttonzug = pygame.transform.scale(pygame.image.load("zugbutton.png").convert(),
-                                   (GROESSEBUTTONSNEUERZUG, GROESSEBUTTONSNEUERZUG))
-greystone = pygame.transform.scale(pygame.image.load("Magic_button_grey.png").convert(), (50, 50))
+# GUI
+buttons1 = bild("buttons1.png", (GROESSEBUTTONSGAME, GROESSEBUTTONSGAME // 5))
+buttonbig = bild("buttonbig.png", (GROESSEBUTTONS, GROESSEBUTTONS // 5))
+bar = pygame.transform.smoothscale(pygame.image.load("bar.png").convert(), (BREITE // 6, HOEHE))
+buttonzug = bild("zugbutton.png", (GROESSEBUTTONSNEUERZUG, GROESSEBUTTONSNEUERZUG))
+greystone = bild("Magic_button_grey.png", (50, 50))
 
 # Karten zuerst die Tiere
-carddefault = pygame.transform.scale(pygame.image.load("carddefault.png").convert(), GROESSECARD)
-cardfalcon = pygame.transform.scale(pygame.image.load("cardfalcon.png").convert(), GROESSECARD)
-cardslug = pygame.transform.scale(pygame.image.load("cardslug.png").convert(), GROESSECARD)
-cardmouse = pygame.transform.scale(pygame.image.load("cardmouse.png").convert(), GROESSECARD)
-cardbug = pygame.transform.scale(pygame.image.load("cardbug.png").convert(), GROESSECARD)
-carddoctorfish = pygame.transform.scale(pygame.image.load("carddoctorfish.png").convert(), GROESSECARD)
-cardcrab = pygame.transform.scale(pygame.image.load("cardcrab.png").convert(), GROESSECARD)
-#cardeel = pygame.transform.scale(pygame.image.load("cardeel.png").convert(), GROESSECARD)
+carddefault = bild("carddefault.png", GROESSECARD)
+cardfalcon = bild("cardfalcon.png", GROESSECARD)
+cardbird = bild("cardbird.png", GROESSECARD)
+cardslug = bild("cardslug.png", GROESSECARD)
+cardmouse = bild("cardmouse.png", GROESSECARD)
+cardbug = bild("cardbug.png", GROESSECARD)
+cardfox = bild("cardfox.png", GROESSECARD)
+cardrabbit = bild("cardrabbit.png", GROESSECARD)
+cardgoat = bild("cardgoat.png", GROESSECARD)
+carddoctorfish = bild("carddoctorfish.png", GROESSECARD)
+cardcrab = bild("cardcrab.png", GROESSECARD)
+cardeel = bild("cardeel.png", GROESSECARD)
 
 # jetzt kommen die MUTATIONEN
-cardgetfast = pygame.transform.scale(pygame.image.load("cardgetfast.png").convert(), GROESSECARD)
-cardfitnessboost = pygame.transform.scale(pygame.image.load("cardfitnessboost.png").convert(), GROESSECARD)
-cardpowerboost = pygame.transform.scale(pygame.image.load("cardpowerboost.png").convert(), GROESSECARD)
-cardintboost = pygame.transform.scale(pygame.image.load("cardgetintelligent.png").convert(), GROESSECARD)
-cardgetflying = pygame.transform.scale(pygame.image.load("cardgetflying.png").convert(), GROESSECARD)
+cardgetfast = bild("cardgetfast.png", GROESSECARD)
+cardfitnessboost = bild("cardfitnessboost.png", GROESSECARD)
+cardpowerboost = bild("cardpowerboost.png", GROESSECARD)
+cardintboost = bild("cardgetintelligent.png", GROESSECARD)
+cardgetflying = bild("cardgetflying.png", GROESSECARD)
+cardmutate = bild("cardmutate.png", GROESSECARD)
 
 # jetzt die Umweltkarten
-cardmeteorshower = pygame.transform.scale(pygame.image.load("cardmeteor.png").convert(), GROESSECARD)
-
-
+cardmeteorshower = bild("cardmeteor.png", GROESSECARD)
+cardheatwave = bild("cardheatwave.png", GROESSECARD)
+cardcoolwave = bild("cardcoolwave.png", GROESSECARD)
+cardgranade = bild("cardgranade.png", GROESSECARD)

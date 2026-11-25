@@ -11,6 +11,13 @@ from cards import *
 SONG_END = pygame.USEREVENT + 1
 
 
+def naechsterSong():
+    if music:
+        pygame.mixer.music.load(random.choice(music))
+        pygame.mixer.music.set_volume(0.5)
+        pygame.mixer.music.play()
+
+
 def handkarten(stonetype):
     anzahl_karten = random.choices(list(range(len(stonetype))),
                                    [STONEGEWICHTUNG * zahl_steine + 1 for zahl_steine in stonetype], k=HANDKARTEN)
@@ -44,7 +51,7 @@ class Execute:
         self.zeigeStats = False
         for img in images:
             val = images[img]
-            self.workingImages[img] = pygame.transform.scale(val[0], val[2])
+            self.workingImages[img] = pygame.transform.smoothscale(val[0], val[2])
         self.specialInfoAnimals = []  # Tiere für die man spezielle Info anfragt
         self.messages = []
 
@@ -52,23 +59,20 @@ class Execute:
         self.menu()
 
     def menu(self):
-        pygame.mixer.music.load(random.choice(music))
-        pygame.mixer.music.play()
-        SONG_END = pygame.USEREVENT + 1
-        pygame.mixer.music.set_endevent(SONG_END)
+        naechsterSong()
+        if music:
+            pygame.mixer.music.set_endevent(SONG_END)
         self.button_list = BUTTONS
         self.buttonslvl_list = LVLS
         self.lvlbutton_list = []
         self.buttons = []
         self.txt = []
         i = 100
-        self.font2 = pygame.font.SysFont("chiller", 50)
+        self.font2 = FONT1
         for label in self.button_list:
-            button = pygame.Rect(int(BREITE // 20), int(HOEHE // 8 + i), GROESSEBUTTONS, GROESSEBUTTONS // 5)
+            button = ButtonNormal((int(BREITE // 20), int(HOEHE // 8 + i)), label)
             i += 100
             self.buttons.append(button)
-            text = self.font2.render(label, 1, SCHWARZ)
-            self.txt.append(text)
         while True:
             self.uhr.tick(FPSMENU)
             self.menuanimieren()
@@ -78,16 +82,15 @@ class Execute:
                 if event.type == pygame.MOUSEBUTTONDOWN:
                     if event.button == pygame.BUTTON_LEFT:
                         click = True
-                    if self.buttons[0].collidepoint((mx, my)):
+                    if self.buttons[0].checkCollision((mx, my)):
                         if click:
                             self.singleplayermenu()
-                    if self.buttons[1].collidepoint((mx, my)):
+                    if self.buttons[1].checkCollision((mx, my)):
                         if click:
                             self.ipmenu()
-                    if self.buttons[2].collidepoint((mx, my)):
-                        if click:
-                            self.options()
-                    if self.buttons[3].collidepoint((mx, my)):
+                    if self.buttons[2].checkCollision((mx, my)):
+                        pass  # Optionen gibt es noch nicht
+                    if self.buttons[3].checkCollision((mx, my)):
                         if click:
                             pygame.quit()
                             sys.exit()
@@ -95,9 +98,10 @@ class Execute:
 
     def singleplayermenu(self):
         i = 0
+        self.lvlbutton_list = []
         for label in self.buttonslvl_list:
             i += 100
-            button = ButtonNormal((BREITE // 2 - (GROESSEBUTTONS // 2), 300 + i), label)
+            button = ButtonNormal((BREITE // 2 - (GROESSEBUTTONS // 2), HOEHE // 4 + i), label)
             self.lvlbutton_list.append(button)
         while True:
             self.uhr.tick(FPSMENU)
@@ -110,8 +114,11 @@ class Execute:
                         click = True
                         for button in self.lvlbutton_list:
                             if button.checkCollision((mx, my)):
-                                map = self.lvlbutton_list.index(button)
+                                map = self.buttonslvl_list[button.label]
+                                if map is None:
+                                    return
                                 self.startSinglePlayerGame(map)
+                                return
                 self.standardHandling(event)
 
     def ipmenu(self):
@@ -174,7 +181,9 @@ class Execute:
         self.runGame()
 
     def runGame(self):
-        pygame.mixer.music.set_endevent(SONG_END)
+        # Kamera auf die Kartenmitte (grosse Karten starten sonst im Meer links oben)
+        mapw, maph = self.mapPicture.get_size()
+        self.posmap = (min(0, BARBREITE // 2 - mapw // 2), min(0, HOEHE // 2 - maph // 2))
         self.inGame = True
         self.gameover = False
         self.inskilltree = False
@@ -186,7 +195,7 @@ class Execute:
         self.button_list = TIERE
         self.buttonsgame = []
         self.tiere = []
-        self.font2 = pygame.font.SysFont("Times", 30)
+        self.font2 = FONT2
         self.zoomfaktor = 1
         self.mapzoomed = zuschneiden_image(self.mapPicture,
                                            self.getMapPos((0, 0)) + mult((BARBREITE, HOEHE), 1, True))
@@ -289,13 +298,9 @@ class Execute:
                         self.oikeymemory[1] = False
 
     def menuanimieren(self):
-        i = 100
         self.screen.blit(menubackground, (0, 0))
         for button in self.buttons:
-            pygame.draw.rect(self.screen, (100, 100, 0), button)
-        for label in self.txt:
-            self.screen.blit(label, (int(BREITE // 20 + 30), int(HOEHE // 8 + i + 10)))
-            i += 100
+            button.blitButton(self.screen)
         pygame.display.flip()
 
     def ipmenuanimieren(self):
@@ -331,9 +336,9 @@ class Execute:
             self.txtzug.append(text)
             i += 1
         endTurnButton = pygame.rect.Rect(BARBREITE + 30, HOEHE - 100, GROESSEBUTTONSGAME, GROESSEBUTTONSGAME // 5)
-        endTurnLabel = FONT2.render("Zug beenden", 1, SCHWARZ)
+        endTurnLabel = FONT2.render("Zug beenden", 1, TINTE)
         nextCardButton = pygame.rect.Rect(BARBREITE + 30, HOEHE - 150, GROESSEBUTTONSGAME, GROESSEBUTTONSGAME // 5)
-        nextCardLabel = FONT2.render("nächste Karte", 1, SCHWARZ)
+        nextCardLabel = FONT2.render("nächste Karte", 1, TINTE)
 
         self.mapzoomed = zuschneiden_image(self.mapPicture,
                                            self.getMapPos((0, 0)) + mult((BREITE, HOEHE), 1 / self.zoomfaktor),
@@ -351,7 +356,7 @@ class Execute:
                 self.interpretServerMsg(incMsg)
             else:
                 self.gameInfo = self.game.livingThings
-            self.screen.fill((150, 150, 0))
+            self.screen.fill(MEER)
             mapblitpos = [0, 0]
             for i in (0, 1):
                 mapblitpos[i] = max(self.posmap[i], 0)
@@ -390,14 +395,15 @@ class Execute:
                     self.screen.blit(label, (BREITE - BREITE // 10 + i + 50, HOEHE // 2 - 50))
                     i -= 300
                 self.screen.blit(greystone, (BREITE // 2, HOEHE * 3 // 4))
-                text = FONT2BIG.render("%i X " % self.steineOnTable, 1, SCHWARZ)
+                text = FONT2BIG.render("%i X " % self.steineOnTable, 1, WEISS)
                 self.screen.blit(text, (BREITE // 2 - 100, HOEHE * 3 // 4 - 60))
 
             if self.cardpick:
                 for karte in karten:
-                    self.screen.blit(karte.image, karte.rect)
-                    text = self.font2.render(karte.desc, 1, (0, 0, 0))
-                    self.screen.blit(text, karte.rect.bottomleft)
+                    rect = karte.rect
+                    if rect.collidepoint(self.mauspos):
+                        rect = rect.move(0, -12)
+                    self.screen.blit(karte.image, rect)
 
             if self.kartenspielen:
                 self.screen.blit(buttons1, nextCardButton)
@@ -482,6 +488,7 @@ class Execute:
                                     aktiveKarte = karte
                                     if karte.type == "Umwelt":
                                         if karte.targeting == "NONE":
+                                            karte.spielen(self)
                                             self.nextcard()
                                         elif karte.targeting == "TILE":
                                             self.targets = []
@@ -532,7 +539,7 @@ class Execute:
             pygame.display.flip()
 
     def animieren(self):
-        self.screen.fill((150, 150, 0))
+        self.screen.fill(MEER)
         mapblitpos = [0, 0]
         for i in (0, 1):
             mapblitpos[i] = max(self.posmap[i], 0)
@@ -586,8 +593,7 @@ class Execute:
                 pygame.quit()
                 sys.exit()
         elif event.type == SONG_END:
-            pygame.mixer.music.load(random.choice(music))
-            pygame.mixer.music.play()
+            naechsterSong()
 
     def zoom(self, factor, bar=True):
         mouseMapCoord = mult(abst(self.posmap, self.mauspos), 1 / self.zoomfaktor)
@@ -603,7 +609,7 @@ class Execute:
         for img in self.origImages:
             val = self.origImages[img]
             groesse = mult(val[2], self.zoomfaktor, True)
-            self.workingImages[img] = pygame.transform.scale(val[0], groesse)
+            self.workingImages[img] = pygame.transform.smoothscale(val[0], groesse)
 
     def statusMultiPlayer(self):  # Gibt alle moegliche Zeugs aus
         a = 0
@@ -674,7 +680,7 @@ class Execute:
             except:
                 print(self.plantFoodInTile, "ist keine Zahl")
                 fehler
-            self.screen.blit(text, [100, 40])
+            self.screen.blit(text, [100 + 300 * int(self.zeigeStats), 40])
         i = 50
         for tier in self.gameInfo:
             if tier.tile == tileRN:

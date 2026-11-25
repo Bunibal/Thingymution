@@ -7,11 +7,15 @@ class ButtonNormal:
         self.font = FONT1
         self.pos, self.label = pos, label
         self.rect = pygame.rect.Rect(self.pos, (GROESSEBUTTONS, GROESSEBUTTONS // 5))
-        self.text = self.font.render(self.label, 1, SCHWARZ)
+        self.text = self.font.render(self.label, 1, TINTE)
+        self.image = buttonbig
 
     def blitButton(self, screen):
-        pygame.draw.rect(screen, (100, 100, 0), self.rect)
-        screen.blit(self.text, (self.pos[0] + 20, self.pos[1] + 20))
+        rect = self.rect
+        if rect.collidepoint(pygame.mouse.get_pos()):  # kleiner Hover-Effekt
+            rect = rect.move(0, -3)
+        screen.blit(self.image, rect)
+        screen.blit(self.text, self.text.get_rect(center=rect.center))
 
     def checkCollision(self, pos):
         return self.rect.collidepoint(pos)
@@ -21,12 +25,9 @@ class ButtonGame(ButtonNormal):
     def __init__(self, pos, label):
         ButtonNormal.__init__(self, pos, label)
         self.font = FONT2
-        self.text = self.font.render(self.label, 1, SCHWARZ)
+        self.text = self.font.render(self.label, 1, TINTE)
         self.rect = pygame.rect.Rect(self.pos, (GROESSEBUTTONSGAME, GROESSEBUTTONSGAME // 5))
-
-    def blitButton(self, screen):
-        screen.blit(buttons1, self.rect)
-        screen.blit(self.text, (self.pos[0] + 20, self.pos[1]))
+        self.image = buttons1
 
 
 class TextFeld:
@@ -34,20 +35,21 @@ class TextFeld:
         self.pos = pos
         self.font = font
         self.text = initText
-        self.rendered = font.render(self.text, 1, WEISS)
+        self.rendered = font.render(self.text, 1, TINTE)
         self.laenge = laenge
 
     def blitTextFeld(self, screen):
-        pygame.draw.rect(screen, SCHWARZ,
-                         (self.pos, (self.laenge, 60)))
-        screen.blit(self.rendered, self.pos)
+        rect = pygame.rect.Rect(self.pos, (self.laenge, 60))
+        pygame.draw.rect(screen, (252, 246, 232), rect, border_radius=14)
+        pygame.draw.rect(screen, TINTE, rect, 3, border_radius=14)
+        screen.blit(self.rendered, self.rendered.get_rect(midleft=(rect.left + 16, rect.centery)))
 
     def keystroke(self, event):
         if event.key == pygame.K_BACKSPACE:
             self.text = self.text[:-1]
         else:
             self.text = self.text + event.unicode
-        self.rendered = self.font.render(self.text, 1, WEISS)
+        self.rendered = self.font.render(self.text, 1, TINTE)
 
 
 class MessageToPlayer:
