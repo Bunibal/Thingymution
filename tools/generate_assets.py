@@ -34,8 +34,8 @@ def main():
     save(ui.stone(), "Magic_button_grey.png")
     save(ui.side_bar(), "bar.png")
     save(ui.menu_background(sprites), "menubackground.png")
-    music.make_music(OUT)
-    print("wrote music")
+    # music.make_music(OUT)  # replaced by real CC0/OGA-BY tracks, see resources/MUSIC_CREDITS.txt
+    # print("wrote music")
     if "--no-maps" not in sys.argv:
         maps.make_map(OUT, "maplvl1", 200, seed=3)
         maps.make_map(OUT, "maplvl2", 60, seed=7)

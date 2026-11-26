@@ -16,7 +16,7 @@ def bild(file, scale=None):
 
 os.chdir(RESOURCES)
 os.environ['SDL_VIDEO_WINDOW_POS'] = "%d,%d" % (0, 0)
-screen = pygame.display.set_mode(GROESSE)
+screen = pygame.display.set_mode(GROESSE, pygame.FULLSCREEN)
 pygame.display.set_caption("Thingymution")
 
 # mapfiles

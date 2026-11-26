@@ -1,0 +1,7 @@
+Background music (all from opengameart.org)
+
+apple_cider.ogg       "Apple Cider"      by Zane Little Music   CC0   https://opengameart.org/content/apple-cider
+hush_hamlet.mp3       "Hush Hamlet"      by Zane Little Music   CC0   https://opengameart.org/content/hush-hamlet
+hot_springs_town.ogg  "Hot Springs Town" by Kistol              CC0   https://opengameart.org/content/hot-springs-town
+homely_arcade.ogg     "Homely Arcade"    by Spring Spring       OGA-BY 3.0 (credit required)
+                                                                       https://opengameart.org/content/homely-arcade

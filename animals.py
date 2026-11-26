@@ -136,8 +136,8 @@ class Lebewesen:
             self.changePop(aenderung)
 
     def randomteilen(self):
-        if self.popGroesse >= self.getSplitpop() and 1 == random.randint(1, 10 * CFPSGAME):
-            groesse = random.randint(1, self.popGroesse - 1)
+        if self.popGroesse >= self.getSplitpop() and 1 == random.randint(1, int(10 * CFPSGAME)):
+            groesse = random.randint(1, int(self.popGroesse) - 1)
             starta = random.randint(0, 359)
             self.game.addCreature(type(self), (self.posx, self.posy), self.player, starta,
                 [self.hunger, self.alter, self.mutationen[:], self.mutierteStats.copy(), groesse])

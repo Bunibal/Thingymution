@@ -50,9 +50,10 @@ def tileCoords(tile):
     return mult(tile, 16, True)
 
 def zuschneiden_image(image, rectInfo, scale=1):
-    rect = pygame.rect.Rect(rectInfo)
-    newImage = pygame.transform.chop(image, (rect.right, rect.bottom, 10000, 10000))  # spaghetti
-    newImage = pygame.transform.chop(newImage, (0, 0, rect.left, rect.top))
-    size = newImage.get_rect().size
-    newImage = pygame.transform.smoothscale(newImage, mult(size, scale, True))
-    return newImage
+    # subsurface ist nur eine Sicht auf das Bild (keine Kopie) -> viel schneller als 2x chop auf der ganzen Karte
+    rect = pygame.rect.Rect(rectInfo).clip(image.get_rect())
+    newImage = image.subsurface(rect)
+    size = mult(rect.size, scale, True)
+    if size == rect.size:
+        return newImage.copy()
+    return pygame.transform.smoothscale(newImage, size)

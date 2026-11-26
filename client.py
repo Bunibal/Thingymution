@@ -258,10 +258,7 @@ class Execute:
                     self.msg.append((MOUSETILE, getTile(self.getMapPos(self.mauspos))))
                     if mapverschieben:
                         self.posmap = abst(mouseMapCoord, self.mauspos)
-                        self.mapzoomed = zuschneiden_image(self.mapPicture,
-                                                           self.getMapPos((0, 0)) + mult((BARBREITE, HOEHE),
-                                                                                         1 / self.zoomfaktor),
-                                                           self.zoomfaktor)
+                        self.karteNeuBreite = BARBREITE  # erst beim Zeichnen neu ausschneiden
                 elif event.type == pygame.MOUSEBUTTONDOWN:
                     if event.button == pygame.BUTTON_LEFT:
                         mouseMapCoord = abst(self.posmap, self.mauspos)
@@ -360,6 +357,7 @@ class Execute:
             mapblitpos = [0, 0]
             for i in (0, 1):
                 mapblitpos[i] = max(self.posmap[i], 0)
+            self.karteAktualisieren()
             self.screen.blit(self.mapzoomed, mapblitpos)
             self.gesTiere = 0
             self.objectOnMouse = None
@@ -439,10 +437,7 @@ class Execute:
                     mausx, mausy = self.mauspos = event.pos
                     if mapverschieben:
                         self.posmap = abst(mouseMapCoord, self.mauspos)
-                        self.mapzoomed = zuschneiden_image(self.mapPicture,
-                                                           self.getMapPos((0, 0)) + mult((BREITE, HOEHE),
-                                                                                         1 / self.zoomfaktor),
-                                                           self.zoomfaktor)
+                        self.karteNeuBreite = BREITE  # erst beim Zeichnen neu ausschneiden
                 elif event.type == pygame.MOUSEBUTTONDOWN:
                     if event.button == pygame.BUTTON_LEFT:
                         mouseMapCoord = abst(self.posmap, self.mauspos)
@@ -543,6 +538,7 @@ class Execute:
         mapblitpos = [0, 0]
         for i in (0, 1):
             mapblitpos[i] = max(self.posmap[i], 0)
+        self.karteAktualisieren()
         self.screen.blit(self.mapzoomed, mapblitpos)
         self.gesTiere = 0
         for obj in self.gameInfo:
@@ -735,6 +731,15 @@ class Execute:
             text = self.font2.render("Spieler %i: %i" % (player, self.points[player]), 1,
                                      FARBENSPIELER[player])
             screen.blit(text, (400, 300 + 100 * player))
+
+    def karteAktualisieren(self):
+        # Beim Verschieben nur einmal pro Frame statt bei jedem Mausevent neu ausschneiden
+        breite = getattr(self, "karteNeuBreite", None)
+        if breite is not None:
+            self.karteNeuBreite = None
+            self.mapzoomed = zuschneiden_image(self.mapPicture,
+                                               self.getMapPos((0, 0)) + mult((breite, HOEHE), 1 / self.zoomfaktor),
+                                               self.zoomfaktor)
 
     def getMapPos(self, pos):
         return mult(abst(self.posmap, pos), 1 / self.zoomfaktor)
