@@ -48,7 +48,7 @@ DOKTORFISCHBASESTATS = _art(
 
 # ---------------------------------------------------------------- Jaeger
 SINGVOGELBASESTATS = _art(
-    Revier=22, Speed=5, SpeedFLY=25, Eatspeed=0.5, Hungerres=1.3, Hungerpersec=0.035, HungerpersecFLY=0.05, Fitness=1.010,
+    Revier=17, Speed=5, SpeedFLY=25, Eatspeed=0.5, Hungerres=1.3, Hungerpersec=0.035, HungerpersecFLY=0.05, Fitness=1.010,
     Decinterval=4, Startpop=7, Splitpop=20, Size=4, Targets=["Schnecke", "Käfer", "Biene"], Sicht=4,
     OptimalTemp=22, Temprange=18, Evasion=1, Precision=2, Power=2, Int=2, CarniV=True, Flying=True, Rolle="Jäger")
 
@@ -71,7 +71,7 @@ AALBASESTATS = _art(
 
 # ---------------------------------------------------------------- Spitzenraeuber
 FALKEBASESTATS = _art(
-    Revier=9, Speed=5, SpeedFLY=30, Eatspeed=1, Hungerres=1.5, Hungerpersec=0.024, HungerpersecFLY=0.036, Fitness=1.008,
+    Revier=7, Speed=5, SpeedFLY=30, Eatspeed=1, Hungerres=1.5, Hungerpersec=0.024, HungerpersecFLY=0.036, Fitness=1.008,
     Decinterval=3, Startpop=4, Splitpop=12, Size=8, Targets=["Maus", "Kaninchen", "Singvogel", "Frosch"], Sicht=9,
     OptimalTemp=14, Temprange=22, Evasion=2, Precision=3, Power=5, Int=2, HerbiV=False, CarniV=True, Flying=True,
     Rolle="Spitzenräuber")

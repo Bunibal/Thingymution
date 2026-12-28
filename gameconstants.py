@@ -34,7 +34,7 @@ MAXPFLANZEN = 2
 STARTHUNGER = 0.7
 ANPASSUNGSEKUNDEN = 30
 ANPASSUNGSCHANCE = 3
-ERTRINKEN = 0.1  # Anteil einer Herde, der ertrinkt, wenn sie unaufmerksam in Wasser/verbotenes Gelaende laeuft
+ERTRINKEN = 0.05  # Anteil einer Herde, der ertrinkt, wenn sie unaufmerksam in Wasser/verbotenes Gelaende laeuft
 
 # Kartenarten
 MUTATIONEN = 0
@@ -102,7 +102,18 @@ FAEHRTE_WEITE = 26        # Felder: so weit riechen hungrige Jaeger ihre Beute
 VERSTECKBONUS = 6.0        # je kleiner eine Herde, desto schwerer ist sie zu entdecken
 REVIERKAMPF = 0.012       # so viel weniger Nachwuchs pro Sekunde, wenn das Revier doppelt so voll ist, wie es sein sollte
 # Unterstuetzung durch Mutationen
-SYMBIOSE_BONUS = 0.007    # Vermehrung pro Sekunde neben zwei anderen eigenen Arten
+PAARUNG_CHANCE = 0.05     # pro Sekunde: eine Mutation springt auf eine Artgenossen-Herde in der Naehe ueber
+PAARUNG_RADIUS = 48       # Pixel
+WACHT_RADIUS = 72         # Pixel: so weit reicht das Licht der Leuchtwaechter
+RUDEL_RADIUS = 80         # Pixel
+RIESEN_PUNKTE = 1.6       # so viel zaehlt ein Tier mit Riesenwuchs
+GIFT_WIRKUNG = 0.6        # Anteil der gerissenen Beute, den der Raeuber selbst an Tieren verliert
+# Seltene Arten: die letzten Tiere finden Nischen, brauchen wenig und werden seltener entdeckt
+SELTEN_NACHWUCHS = 0.015
+SELTEN_HUNGER = 0.6
+SELTEN_AUSWEICHEN = 2.5
+SELTEN_VERSTECKT = 2.0
+SYMBIOSE_BONUS = 0.010    # Vermehrung pro Sekunde neben zwei anderen eigenen Arten
 # Biber und Bienen
 DAMM_SEKUNDEN = 14        # so lange baut eine Biberherde an einem Damm
 DAMM_ABSTAND = 3          # Felder: so weit vom Wasser reicht ein Feuchtgebiet hoechstens

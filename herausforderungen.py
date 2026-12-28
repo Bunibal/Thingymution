@@ -41,6 +41,13 @@ def tiere(ziel, auswahl=None):
     return pruefen
 
 
+def mutationen(ziel):
+    def pruefen(game, punkte):
+        n = max((len(t.mutationen) for t in game.livingThings if t.alive and t.player == 0), default=0)
+        return n >= ziel, "%i von %i" % (n, ziel)
+    return pruefen
+
+
 def verbindungen(ziel):
     def pruefen(game, punkte):
         n = len(game.oekosystem(0)["ketten"])
@@ -132,12 +139,12 @@ WASSER = {"Doktorfisch", "Krabbe", "Hai", "Aal", "Frosch", "Biber"}
 RAEUBER = {a for a, s in ARTSTATS.items() if s["Rolle"] in ("Jäger", "Spitzenräuber")}
 
 HERAUSFORDERUNGEN = [
-    {"id": "start", "name": "Erste Schritte", "tier": "Kaninchen", "map": 1, "runden": 6, "gegner": (), "start": wildnis(14),
+    {"id": "start", "name": "Erste Schritte", "tier": "Kaninchen", "map": 1, "runden": 8, "gegner": (), "start": wildnis(14),
      "text": "Lerne Schritt für Schritt, wie ein Ökosystem entsteht: erst Pflanzenfresser, dann ihre Jäger.",
-     "tipp": "Folge den Hinweisen in der Seitenleiste.", "anleitung": True,
+     "tipp": "Folge den Hinweisen des Kaninchens oben auf der Insel.", "anleitung": True, "bisZumSchluss": True,
      "ziele": [("Habe 2 Arten auf der Insel", arten(2), False),
                ("Habe einen Räuber und seine Beute zugleich", verbindungen(1), False),
-               ("Erreiche einen Ökosystem-Index von 45", index(45), False)]},
+               ("Gib einer Herde 2 Mutationen", mutationen(2), False)]},
     {"id": "vielfalt", "name": "Insel der Vielfalt", "tier": "Singvogel", "map": 1, "runden": 10, "gegner": (), "start": wildnis(),
      "text": "Zeig, dass auf dieser kleinen Insel Platz für alle ist.",
      "tipp": "Jede Rolle im Nahrungsnetz zählt. Achte darauf, dass keine Art zu häufig wird.",
@@ -189,10 +196,15 @@ def lehrerText(client):
     eigene = _bestand(game)
     pflanzenfresser = [a for a in eigene if ARTSTATS[a]["HerbiV"]]
     raeuber = [a for a in eigene if ARTSTATS[a]["Rolle"] in ("Jäger", "Spitzenräuber")]
+    mutiert = max((len(t.mutationen) for t in game.livingThings if t.player == 0), default=0)
     if client.inskilltree:
-        return ("Jede Runde gibt es einen Mutationspunkt. Klicke einen leuchtenden Knoten an. Die Karte „Mutiere“ gibt ihn "
-                "später deinen Herden.")
+        if not client.freigeschaltet:
+            return ("Jede Runde gibt es einen Mutationspunkt. Klicke unten einen leuchtenden Knoten an, zum Beispiel „Robust“. "
+                    "Zurück geht es mit Esc.")
+        return ("Freigeschaltet! Die Karte „Mutiere“ gibt die Mutation deinen Herden. Ganz oben warten Spezialformen wie Flügel "
+                "oder Rudeljagd. Zurück geht es mit Esc.")
     if client.zugpause:
+        winter = "Im Winter wächst kaum Futter. " if game.jahreszeitIndex() == 3 else ""
         if client.phase == "steine":
             if runde == 0:
                 return ("Willkommen! Lege deine 5 Steine auf Landtiere (Rechtsklick legt alle auf einmal). Je mehr Steine, "
@@ -202,15 +214,29 @@ def lehrerText(client):
             if not raeuber:
                 return ("Jetzt brauchst du Räuber zu deiner Beute. Mit Landtieren (Fuchs, Wolf) oder Fliegern (Falke, "
                         "Singvogel) schließt du die Nahrungskette.")
-            return "Welche Rolle fehlt deinem Ökosystem noch? Der Tipp unter den Steinen verrät es dir."
+            if not client.freigeschaltet:
+                return "Du hast Mutationspunkte! Klicke rechts oben auf „Mutationsbaum“ und schalte etwas frei."
+            if mutiert < 2:
+                return ("Lege jetzt Steine auf Mutationen und spiele die Karte „Mutiere“. Mutationen vererben sich und breiten "
+                        "sich unter Artgenossen aus.")
+            if runde == 5:
+                return ("Bald kommt der Winter: Es wird 12 Grad kälter. Aufforsten, Regenzeit oder die Mutation „Klimafest“ "
+                        "helfen deinen Tieren hindurch.")
+            return winter + "Welche Rolle fehlt deinem Ökosystem noch? Der Tipp unter den Steinen verrät es dir."
         if client.phase == "wahl":
             if not pflanzenfresser:
                 return ("Fahre mit der Maus über die Karten: Jedes Tier hat eine Rolle. Beginne mit Pflanzenfressern wie "
                         "Schnecke, Maus oder Kaninchen.")
-            return "Wähle bis zu drei Karten. Räuber überleben nur, wenn ihre Beute in der Nähe lebt."
-        return ("Klicke auf die Insel, um das Tier auszusetzen. Oben links siehst du, ob ihm die Temperatur dort gefällt. "
-                "Räuber gehören neben ihre Beute.")
+            if client.freigeschaltet and mutiert < 2 and any(k.type == "Mutiere" for k in client.karten):
+                return "Spiele „Mutiere“ und klicke deine größten Herden an. Zwei Mutationen in einer Herde bringen den dritten Stern."
+            return winter + "Wähle bis zu drei Karten. Räuber überleben nur, wenn ihre Beute in der Nähe lebt."
+        if client.aktiveKarte.type in ("Mutiere", "Evolution", "Genfluss"):
+            return "Klicke eine deiner Herden an (sie haben einen farbigen Ring). Große Herden vererben die Mutation am schnellsten."
+        return ("Klicke auf eine grüne Stelle der Insel, um das Tier auszusetzen: Dort passen Klima und Nahrung. Räuber gehören "
+                "neben ihre Beute.")
     if game.frames % (FPSGAME * SEKUNDENZUG) < FPSGAME * SEKUNDENZUG * 0.5:
+        if game.jahreszeitIndex() == 3:
+            return "Winter! Schau, welche Arten schrumpfen. Der Rundenbericht sagt dir, ob Hunger, Kälte oder Räuber schuld sind."
         if runde == 0:
             return "Jetzt läuft die Zeit. Schau zu, wie deine Herden fressen und wachsen. Klicke eine an, um mehr zu erfahren."
         if runde == 1:

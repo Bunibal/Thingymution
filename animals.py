@@ -8,6 +8,7 @@ from animalstats import *
 from gameconstants import *
 from terrainstats import *
 from mutations import *
+from skilltrees import ALLE_KNOTEN, naechsteKnoten, skilltreeslug, spezialform
 
 
 class Lebewesen:
@@ -34,6 +35,7 @@ class Lebewesen:
         self.affinitaet = []
         self.alive = True
         self.imFlug = False
+        self.festerBoden = None    # letzter Ort, an dem die Herde stehen konnte
         self.hunt = False
         self.testForTerrain()
         self.tile = getTile(startpos)
@@ -52,6 +54,7 @@ class Lebewesen:
         self.krankBis = -1
         self.immunBis = -1
         self.enge = 0.0            # Gedraenge im Revier: 0 = genug Platz (setzt Game.sekunde)
+        self.selten = 0.0          # 1 = letzte Tiere ihrer Art, 0 = gesicherter Bestand (setzt Game.sekunde)
         self.symbiose = False      # lebt gerade neben zwei anderen eigenen Arten
         self.naechsteAuslese = jetzt + random.randrange(oekologie.EVOLUTION_TAKT * FPSGAME)
         if eltern is None:
@@ -66,6 +69,7 @@ class Lebewesen:
             self.krankBis, self.immunBis = eltern.krankBis, eltern.immunBis
         self.faehigkeiten = {MUTATION_NACH_NAME[m]["Faehigkeit"] for m in self.mutationen
                              if "Faehigkeit" in MUTATION_NACH_NAME.get(m, {})}
+        self.spezial = spezialform(self.mutationen)
         self.stats = {}
         self.updateStats()
 
@@ -105,9 +109,11 @@ class Lebewesen:
         elif self.vx or self.vy:
             newTerrain = self.game.getTerrain((newposx, newposy))
             if not self.imFlug and newTerrain != self.terrain:
-                if not self.begehbar(newTerrain):
-                    if not self.aufmerksam():  # nicht aufgepasst: ein Teil ertrinkt, der Rest dreht um
-                        self.changePop(-max(1, round(self.popGroesse * ERTRINKEN)))
+                if not self.begehbar(newTerrain) and self.kannUebersetzen():
+                    self.imFlug = True
+                elif not self.begehbar(newTerrain):
+                    if self.popGroesse > 3 and not self.aufmerksam() and random.random() < 0.3:  # nicht aufgepasst: ein Teil ertrinkt, der Rest dreht um
+                        self.verlieren(max(1, round(self.popGroesse * ERTRINKEN)), "ertrunken")
                     self.umdrehen()
                 elif (terrainVorher in self.affinitaet and newTerrain not in self.affinitaet
                       and self.game.frames > self.wanderBis and self.aufmerksam()):
@@ -139,6 +145,8 @@ class Lebewesen:
             self.speedMultEssen = 0
         else:
             self.verhalten()
+            if self.kann("allesfresser") and self.hunger > 0.3:
+                self.notnahrung()
         self.populationAnpassen()
         self.reactToTerrain()
         if self.alive:
@@ -229,6 +237,10 @@ class Lebewesen:
         self.naechsteUeberlegung = self.game.frames + FPSGAME
         self.bauPruefen()
         self.lebensraumGestalten()
+        if self.mutationen:
+            self.mutationWeitergeben()
+        if self.kann("leuchtend"):
+            self.wachen()
         if self.kann("symbiose"):
             self.symbiose = self.game.nachbarArten(self) >= 2
         if self.schlaeft():
@@ -330,6 +342,60 @@ class Lebewesen:
                 self.dammStart = self.game.frames
                 self.game.dammBauen(self)
 
+    # ---------------------------------------------------------------- Mutationen, die das Verhalten aendern
+    def nachbarn(self, radius, nurArt=False):
+        """Eigene Herden (desselben Spielers) in der Naehe."""
+        arten = (self.desc,) if nurArt else tuple(self.game.herdenNachArt)
+        for art in arten:
+            for t in self.game.herdenNachArt.get(art, ()):
+                if (t is not self and t.alive and t.player == self.player
+                        and abs(t.posx - self.posx) < radius and abs(t.posy - self.posy) < radius):
+                    yield t
+
+    def mutationWeitergeben(self):
+        """Erfolgreiche Mutationen breiten sich durch Paarung langsam unter Artgenossen in der Naehe aus."""
+        if random.random() > PAARUNG_CHANCE:
+            return
+        partner = next(self.nachbarn(PAARUNG_RADIUS, nurArt=True), None)
+        if partner is not None:
+            moeglich = naechsteKnoten(partner.mutationen, ALLE_KNOTEN)
+            neu = [e_i for e_i in moeglich if skilltreeslug[e_i[0]][e_i[1]]["Mutation"]["Name"] in self.mutationen]
+            if neu:
+                e, i = random.choice(neu)
+                partner.addMutation(skilltreeslug[e][i]["Mutation"])
+
+    def wachen(self):
+        """Leuchtwaechter halten alle eigenen Herden ringsum wachsam."""
+        bis = self.game.frames + 2 * FPSGAME
+        self.wachsamBis = max(self.wachsamBis, bis)
+        for t in self.nachbarn(WACHT_RADIUS):
+            t.wachsamBis = max(t.wachsamBis, bis)
+
+    def notnahrung(self):
+        """Allesfresser: Raeuber grasen, Pflanzenfresser fressen Aas."""
+        fleisch = 0
+        if not self.isCarnivore():
+            fleisch = self.game.esseFleisch(self.tile, self.hunger * self.popGroesse * 0.5) / self.popGroesse
+        elif not self.isHerbivore():
+            menge = min(self.hunger * self.popGroesse, self.game.getPflanzenEssen(self.tile),
+                        0.7 * self.getEatSpeed() * self.popGroesse / CFPSGAME)
+            self.game.essePflanzen(self.tile, menge)
+            fleisch = menge / self.popGroesse
+        self.hunger -= fleisch
+
+    def rudelStaerke(self):
+        if not self.kann("rudel"):
+            return 0
+        return min(4, 1 + sum(1 for _ in self.nachbarn(RUDEL_RADIUS, nurArt=True)))
+
+    def entkommtInDieLuft(self, jaeger):
+        """Geflügelte Herden heben auf der Flucht ab; dann kommt nur noch hinterher, wer selbst fliegt."""
+        return self.kann("fluegel") and self.game.frames < self.wachsamBis and not jaeger.canFly()
+
+    def punktwert(self):
+        """So viel zaehlt ein Tier dieser Herde im Vergleich zu seinen Artgenossen."""
+        return RIESEN_PUNKTE if self.spezial == "riese" else 1.0
+
     # ---------------------------------------------------------------- Fressen und Vermehren
     def grasen(self, mindestens=0.01):
         if self.game.getPflanzenEssen(self.tile) > mindestens and self.hunger > 0.02 and self.game.frames > self.wanderBis:
@@ -353,12 +419,28 @@ class Lebewesen:
         if random.random() < abs(w - 1) / CFPSGAME * self.popGroesse:
             aenderung = 1 if w >= 1 else -1
         ruhe = 0.3 if self.istVersteckt() else 0.12 if self.schlaeft() else 1  # von Vorraeten zehren
-        self.hunger += ruhe * self.getHungerpersecNow() / CFPSGAME
+        self.hunger += ruhe * (1 - SELTEN_HUNGER * self.selten) * self.getHungerpersecNow() / CFPSGAME
         if aenderung == 1:
             self.hunger += 1 / self.popGroesse  # Nachwuchs grosszuziehen macht hungrig
         elif aenderung == -1:
             self.game.aasLegen(self.tile, self.desc, 0.6 * self.getSize())
+            self.verlieren(1, self.todesursache())
+            return
         self.changePop(aenderung)
+
+    def todesursache(self):
+        """Was der Herde gerade am meisten zu schaffen macht."""
+        abweichung = (self.game.getTemp(self.terrain, self.tile) - self.stats["OptimalTemp"]) / self.stats["Temprange"]
+        gruende = {"verhungert": (self.hunger / self.getHungerResistence()) ** 3 * TODFAKTOR,
+                   "Seuche": oekologie.SEUCHE_STERBEN * self.anfaelligkeit() if self.istKrank() else 0,
+                   "zu eng": REVIERKAMPF * self.enge,
+                   "Hitze" if abweichung > 0 else "Kälte": 1 - math.exp(-abweichung ** 2 / 2 * TEMPANPASSKOEFF)}
+        return max(gruende, key=gruende.get)
+
+    def verlieren(self, anzahl, grund):
+        """Tiere sterben. Der Grund wird gezaehlt (Rundenbericht und Meldung beim Aussterben)."""
+        self.game.toteZaehlen(self, min(anzahl, self.popGroesse), grund)
+        self.changePop(-anzahl)
 
     def randomteilen(self):
         if self.popGroesse >= self.getSplitpop() and random.random() < 0.1 / CFPSGAME:
@@ -374,6 +456,7 @@ class Lebewesen:
             self.mutierteStats[stat] = self.mutierteStats.get(stat, 0) + wert
         if "Faehigkeit" in mutation:
             self.faehigkeiten.add(mutation["Faehigkeit"])
+        self.spezial = spezialform(self.mutationen)
         self.updateStats()
 
     def updateStats(self):
@@ -403,12 +486,28 @@ class Lebewesen:
         else:
             self.terraincounter = 0
         if not self.imFlug and not self.begehbar(self.terrain):
-            if self.canFly():
+            if self.canFly() or self.kann("fluegel"):
                 self.imFlug = True
             else:
-                self.alive = False
+                self.ausDemWasser()
+        elif self.imFlug and not self.canFly():
+            self.imFlug = False  # Flatterer landen, sobald sie wieder festen Boden unter sich haben
+        if not self.imFlug:
+            self.festerBoden = self.getPos()
         self.speedMultTerrain = 1 if self.imFlug else self.getSpeedMultInTerrain()
         self.vorherigesterrain = self.terrain
+
+    def ausDemWasser(self):
+        """Die Herde ist im falschen Gelaende gelandet: zurueck ans Ufer, falls es das noch gibt (sonst: ueberflutet)."""
+        if self.festerBoden is not None and self.begehbar(self.game.getTerrain(self.festerBoden)):
+            x, y = self.festerBoden
+            self.moveBy(x - self.posx, y - self.posy)
+            self.testForTerrain()
+            self.umdrehen()
+            if not self.aufmerksam():
+                self.verlieren(max(1, round(self.popGroesse * ERTRINKEN)), "ertrunken")
+        else:
+            self.verlieren(self.popGroesse, "ertrunken")
 
     def begehbar(self, terrain):
         """Kann die Herde hier stehen oder schwimmen?"""
@@ -418,7 +517,11 @@ class Lebewesen:
 
     def erreichbar(self, pos):
         """Kann das Tier dorthin, ohne zu ertrinken? (Flieger koennen ueberall hin)"""
-        return bool(self.canFly()) or self.begehbar(self.game.getTerrain(pos))
+        return bool(self.canFly()) or self.kannUebersetzen() or self.begehbar(self.game.getTerrain(pos))
+
+    def kannUebersetzen(self):
+        """Landtiere mit Fluegeln flattern ueber jedes Wasser (Fische bleiben trotzdem im Meer)."""
+        return self.kann("fluegel") and self.basestats["Swim"] == 0
 
     def terrainValid(self, terrain):
         v = self.basestats["ValidTerrains"]
@@ -449,13 +552,14 @@ class Lebewesen:
         return self.game.getFrischFleischMenge(self.tile, self.beuteArten())
 
     def angriff(self, beute):
-        if beute.istVersteckt() or self.game.geschuetzt(beute.tile):
+        if (beute.istVersteckt() or self.game.geschuetzt(beute.tile) or beute.entkommtInDieLuft(self)
+                or self.lohntNicht(beute)):
             return
         if self.alive and (self.game.frames - self.lastAttack) > FPSGAME:  # hoechstens ein Angriff pro Sekunde
             self.lastAttack = self.game.frames
             # nur so viele reissen, wie die Herde satt machen (mindestens eins); die Haelfte entkommt immer
             bedarf = math.ceil(1.3 * self.hunger * self.popGroesse / max(0.1, beute.getSize()))
-            menge = max(1, min(int(self.popGroesse) * (3 if beute.getSize() < 2 else 1), math.ceil(beute.popGroesse * 0.5), bedarf))
+            menge = max(1, min(int(self.popGroesse) * (2 if beute.getSize() < 2 else 1), math.ceil(beute.popGroesse * 0.5 * (1 - 0.7 * beute.selten)), bedarf))
             self.hunger += ANGRIFFHUNGER * min(menge, self.popGroesse) / self.popGroesse
             self.game.kampfaustragen(self, beute, menge)
 
@@ -465,19 +569,24 @@ class Lebewesen:
         self.gene[oekologie.TARNUNG] = min(oekologie.GEN_MAX, self.gene[oekologie.TARNUNG] + anteil)
         self.gene[oekologie.TEMPO] = min(oekologie.GEN_MAX, self.gene[oekologie.TEMPO] + 0.4 * anteil)
 
+    def lohntNicht(self, beute):
+        """Selten gewordene Beute zu suchen lohnt sich erst bei grossem Hunger; bis dahin erholt sie sich."""
+        return beute.selten > 0.5 and self.hunger < 0.8 * self.getHungerResistence()
+
     def findeOpfer(self, sicht):
         opfer, minabstand = None, 16 * sicht + 1
         # Intelligenz: aufmerksame Jaeger lassen Beute links liegen, die staerker ist als sie selbst
         waehlerisch = self.aufmerksam()
+        kraft = self.getPower() + self.rudelStaerke()
         for art in self.getAttackList():
             for moegl in self.game.herdenNachArt.get(art, ()):
-                if not moegl.alive or abs(moegl.posx - self.posx) > minabstand or abs(moegl.posy - self.posy) > minabstand:
+                if not moegl.alive or self.lohntNicht(moegl) or abs(moegl.posx - self.posx) > minabstand or abs(moegl.posy - self.posy) > minabstand:
                     continue
                 # Tarnung laesst die Beute weiter weg erscheinen, kleine Restbestaende sind schwer zu finden
                 d = normabst(self.getPos(), moegl.getPos()) * 1.14 ** moegl.gene[oekologie.TARNUNG] \
-                    * (1 + VERSTECKBONUS / moegl.popGroesse)
+                    * (1 + VERSTECKBONUS / moegl.popGroesse + SELTEN_VERSTECKT * moegl.selten)
                 if (d < minabstand and self.erreichbar(moegl.getPos()) and not moegl.istVersteckt()
-                        and not (waehlerisch and moegl.getPower() > self.getPower())
+                        and not (waehlerisch and (moegl.getPower() > kraft or moegl.kann("giftig")))
                         and not self.game.geschuetzt(moegl.tile)):
                     opfer, minabstand = moegl, d
         return opfer
@@ -527,7 +636,7 @@ class Lebewesen:
     # ---------------------------------------------------------------- Tempo
     def getMaxSpeedNow(self):
         if self.imFlug:
-            return self.stats["SpeedFLY"]
+            return self.stats["SpeedFLY"] if self.canFly() else 1.3 * self.stats["Speed"]
         if self.hunt:
             nacht = NACHT_TEMPO if self.basestats.get("Nachtaktiv") and self.game.istNacht() else 1
             return self.stats["SpeedHUNT"] * nacht
@@ -558,6 +667,7 @@ class Lebewesen:
         w -= REVIERKAMPF * self.enge
         if self.symbiose:
             w += SYMBIOSE_BONUS
+        w += SELTEN_NACHWUCHS * self.selten
         return w * math.exp(-abweichung ** 2 / 2 * TEMPANPASSKOEFF)
 
     def getInt(self):
@@ -586,7 +696,7 @@ class Lebewesen:
         return self.stats["Hungerres"]
 
     def getHungerpersecNow(self):
-        return self.stats["HungerpersecFLY" if self.imFlug else "Hungerpersec"]
+        return self.stats["HungerpersecFLY" if self.imFlug and self.canFly() else "Hungerpersec"]
 
     def getSize(self):
         return self.stats["Size"]
@@ -771,6 +881,12 @@ class Singvogel(Fliegend):
     desc = "Singvogel"
     basestats = SINGVOGELBASESTATS
     ruheHunger = 0.5
+
+    def beuteSuchen(self, hungerGrenze=0.5):  # pickt lieber Samen, solange es welche gibt
+        return Fliegend.beuteSuchen(self, hungerGrenze)
+
+    def jagen(self, hungerGrenze=0.5):
+        Fliegend.jagen(self, hungerGrenze)
 
 
 class Geier(Fliegend):

@@ -13,12 +13,12 @@ from gameelements import ARTSTATS, TIERE
 from menues import ARTENFARBEN, PERGAMENT
 from mutations import MUTATION_NACH_NAME
 from skilltreeclass import umbrechen
-from skilltrees import ZWEIGE, skilltreeslug
+from skilltrees import SPEZIAL, ZWEIGE, skilltreeslug, zweigVon
 
 INDEXTEILE = [("vielfalt", "Vielfalt", oekologie.INDEX_VIELFALT, (104, 170, 90)),
               ("netz", "Netz", oekologie.INDEX_NETZ, (222, 128, 62)),
               ("gleichgewicht", "Balance", oekologie.INDEX_GLEICHGEWICHT, (80, 150, 210)),
-              ("gene", "Unterarten", oekologie.INDEX_GENE, (166, 104, 200))]
+              ("gene", "Formen", oekologie.INDEX_GENE, (166, 104, 200))]
 # Anordnung im Nahrungsnetz: Reihen von oben nach unten
 NETZREIHEN = [["Bär", "Wolf", "Falke", "Hai"],
               ["Fuchs", "Singvogel", "Frosch", "Aal"],
@@ -37,6 +37,15 @@ def panel(screen, rect, rand=TINTE, fuellung=PERGAMENT, radius=16, dicke=3):
 def passend(text, breite, *fonts):
     """Groesste der Schriften, in der der Text in die Breite passt."""
     return next((f for f in fonts if f.size(text)[0] <= breite), fonts[-1])
+
+
+def achsenwerte(hoch):
+    """Drei bis vier runde Zahlen fuer die gestauchte Achse der Bestandskurven."""
+    werte = []
+    for w in (1000, 500, 200, 100, 50, 20, 10, 5):
+        if w <= hoch and (not werte or w <= werte[-1] / 3) and len(werte) < 4:
+            werte.append(w)
+    return werte
 
 
 class OekoMixin:
@@ -74,11 +83,11 @@ class OekoMixin:
         rechts = box.left + 92
         f = FONT2B.render("Punkte ×%.1f" % o["faktor"], 1, farbe)
         if f.get_width() > box.right - rechts - 6:
-            f = FONT3B.render("Punkte ×%.1f" % o["faktor"], 1, farbe)
+            f = passend("Punkte ×%.1f" % o["faktor"], box.right - rechts - 6, FONT3B, FONT4).render("Punkte ×%.1f" % o["faktor"], 1, farbe)
         self.screen.blit(f, (rechts, box.top + 40))
         text = "%i Art%s" % (o["arten"], "" if o["arten"] == 1 else "en")
         if o["unterarten"]:
-            text += ", %i Unterart%s" % (o["unterarten"], "" if o["unterarten"] == 1 else "en")
+            text += ", %i Form%s" % (o["unterarten"], "" if o["unterarten"] == 1 else "en")
         for n, z in enumerate(umbrechen(text, FONT4, box.right - rechts - 6)[:2]):
             self.screen.blit(FONT4.render(z, 1, (110, 94, 80)), (rechts, box.top + 68 + 17 * n))
         y = box.top + 112
@@ -265,7 +274,7 @@ class OekoMixin:
             a, b = k * proJahreszeit, min(skala, (k + 1) * proJahreszeit)
             if a < skala:
                 pygame.draw.rect(self.screen, toenung[k % 4], (xvon(a), flaeche.top + 4, xvon(b) - xvon(a), flaeche.height - 8))
-        for wert in (hoch, hoch / 4, hoch / 16):
+        for wert in achsenwerte(hoch):
             pygame.draw.line(self.screen, (206, 194, 176), (flaeche.left + 4, yvon(wert)), (flaeche.right - 4, yvon(wert)), 1)
             t = FONT4.render("%i" % wert, 1, (120, 104, 90))
             self.screen.blit(t, t.get_rect(midright=(flaeche.left - 6, yvon(wert))))
@@ -291,7 +300,7 @@ class OekoMixin:
                 self.screen.blit(bild, bild.get_rect(center=(flaeche.right + 44, y + 14)))
                 self.screen.blit(FONT4.render("%s %i" % (art, verlauf[-1].get(art, 0)), 1, TINTE), (flaeche.right + 62, y + 5))
             y += 30
-        t = FONT4.render("Tiere pro Art seit Spielbeginn. Farbige Flächen: Jahreszeiten. Fahre über eine Art, um sie hervorzuheben.", 1,
+        t = FONT4.render("Tiere pro Art (gestauchte Skala, damit auch seltene Arten zu sehen sind). Farbige Flächen: Jahreszeiten. Fahre über eine Art, um sie hervorzuheben.", 1,
                          (120, 104, 90))
         self.screen.blit(t, t.get_rect(midtop=(rect.centerx, flaeche.bottom + 12)))
 
@@ -349,15 +358,16 @@ class OekoMixin:
     # ---------------------------------------------------------------- Mutationsauswahl
     def mutationWaehlenStart(self, herde):
         """Oeffnet die Auswahl fuer diese Herde. False, wenn es nichts zu waehlen gibt."""
-        knoten = self.game.mutationsAuswahl(herde.id, 0)
+        knoten = self.wahlMerker.get(herde.id) or self.game.mutationsAuswahl(herde.id, 0)
         if not knoten:
             return False
+        self.wahlMerker[herde.id] = knoten
         self.mutationWahl = {"id": herde.id, "knoten": knoten, "herde": herde}
         return True
 
     def mutationWahlRects(self):
         n = len(self.mutationWahl["knoten"])
-        w, h, abstand = 270, 250, 20
+        w, h, abstand = 270, 296, 20
         x = BARBREITE // 2 - (n * w + (n - 1) * abstand) // 2
         return [pygame.Rect(x + k * (w + abstand), HOEHE // 2 - h // 2 + 30, w, h) for k in range(n)]
 
@@ -369,7 +379,7 @@ class OekoMixin:
         self.screen.blit(titel, titel.get_rect(midbottom=(BARBREITE // 2, rects[0].top - 26)))
         for (e, i), rect in zip(wahl["knoten"], rects):
             m = skilltreeslug[e][i]["Mutation"]
-            farbe = ZWEIGE[i]["Farbe"]
+            farbe = ZWEIGE[zweigVon((e, i))]["Farbe"]
             if rect.collidepoint(self.mauspos):
                 rect = rect.move(0, -8)
             panel(self.screen, rect, rand=farbe, radius=20, dicke=5)
@@ -391,6 +401,7 @@ class OekoMixin:
         for knoten, rect in zip(self.mutationWahl["knoten"], self.mutationWahlRects()):
             if rect.collidepoint(pos):
                 self.game.mutate(self.mutationWahl["id"], 0, knoten)
+                self.wahlMerker.pop(self.mutationWahl["id"], None)
                 self.mutationWahl = None
                 return True
         return False

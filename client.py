@@ -6,6 +6,7 @@ import sys
 
 import einstellungen
 import herausforderungen
+import speicher
 import toene
 from anzeige import AnzeigeMixin
 from bots import CHARAKTERE, erstelleBot
@@ -17,7 +18,7 @@ from oekoansicht import OekoMixin
 from skilltreeclass import *
 from welt import WeltMixin
 from widgets import *
-from zug import ZugMixin
+from zug import ZugMixin, todesgrund
 
 SONG_END = pygame.USEREVENT + 1
 TIERSTARTPOP.update({art: klasse.basestats["Startpop"] for art, klasse in TIERE.items()})
@@ -100,7 +101,21 @@ class Execute(MenueMixin, WeltMixin, DarstellungMixin, OekoMixin, AnzeigeMixin, 
         while self.partie(mapNr, botStaerken, herausforderung) == "nochmal":
             pass
 
-    def partie(self, mapNr, botStaerken, herausforderung):
+    def weiterspielen(self):
+        """Setzt die zuletzt gespeicherte Partie fort."""
+        self.zeigeText("Die Insel erwacht ...")
+        stand = speicher.laden()
+        if stand is None:
+            self.zeigeText("Der Spielstand lässt sich nicht mehr öffnen")
+            pygame.time.wait(1800)
+            return
+        felder = stand["felder"]
+        staerken = [bot.staerke for bot in felder["bots"]]
+        if self.partie(felder["mapNr"], staerken, stand["herausforderung"], stand) == "nochmal":
+            self.startSinglePlayerGame(felder["mapNr"], staerken, stand["herausforderung"])
+
+    def partie(self, mapNr, botStaerken, herausforderung, stand=None):
+        """stand: gespeicherte Partie, die fortgesetzt wird (siehe speicher.py)."""
         self.zeigeText("Die Insel erwacht ...")
         self.mapNr = mapNr
         self.mapPicture = MAPPICTURES[mapNr]
@@ -110,29 +125,33 @@ class Execute(MenueMixin, WeltMixin, DarstellungMixin, OekoMixin, AnzeigeMixin, 
         self.herausforderung = herausforderung
         self.sandbox = not botStaerken and herausforderung is None
         self.spielRunden = herausforderung["runden"] if herausforderung else int(GAMELENGTH // SEKUNDENZUG)
-        self.game = Game(mapNr)
-        self.game.addPlayer()  # Spieler 0 = Mensch
+        self.game = Game(mapNr) if stand is None else stand["felder"]["game"]
+        if stand is None:
+            self.game.addPlayer()  # Spieler 0 = Mensch
         self.bots = []
         self.botLog = []  # [(bot, aktionen)] vom letzten Zug
         charaktere = random.sample(CHARAKTERE, len(botStaerken))
-        for i, staerke in enumerate(botStaerken):  # Spieler 1, 2, ... = KIs
+        for i, staerke in enumerate(botStaerken if stand is None else ()):  # Spieler 1, 2, ... = KIs
             bot = erstelleBot(self.game, i + 1, staerke, charaktere[i])
             bot.kurz = bot.charakter["name"]
             bot.name = "%s (%s)" % (bot.kurz, staerke)
             self.bots.append(bot)
-        self.playerCount = 1 + len(self.bots)
+        self.playerCount = 1 + len(botStaerken)
         self.points = [0] * self.playerCount
         self.punkteVerlauf = [list(self.points)]  # fuer die Auswertung am Ende
         self.artenPunkte = [dict() for _ in range(self.playerCount)]
         self.artenVerlauf = [[] for _ in range(self.playerCount)]  # pro Spieler: je Wertung {Art: Punkte}
         self.endeAuswahl = -1 if self.bots else 0  # welcher Reiter in der Auswertung offen ist (-1 = alle Spieler)
         self.zumMenue = False
-        self.zugBestand = None
+        self.zugBestand = self.zugTode = None
         self.oekoStart()
-        self.weltStart()  # Wildtiere, Geheimauftraege, Ticker, Partikel
+        self.weltStart(neu=stand is None)  # Wildtiere, Geheimauftraege, Ticker, Partikel
         self.darstellungStart()
         self.bestandMerken()
-        return self.runGame()
+        if stand is not None:
+            speicher.einsetzen(self, stand)
+            self.gelaendeNachmalen()
+        return self.runGame(stand)
 
     def punkteZaehlen(self):
         # wie auf dem Server: alle SEKUNDENPUNKTE gibt es Punkte fuer die lebenden Tiere, nach allen Runden ist Schluss
@@ -143,7 +162,7 @@ class Execute(MenueMixin, WeltMixin, DarstellungMixin, OekoMixin, AnzeigeMixin, 
             jetzt = [dict() for _ in range(self.playerCount)]
             for tier in self.game.livingThings:  # wer mit welcher Art wie viele Punkte gemacht hat
                 if 0 <= tier.player < self.playerCount:
-                    wert = POINTS[tier.desc] * tier.popGroesse
+                    wert = POINTS[tier.desc] * tier.popGroesse * tier.punktwert()
                     arten = self.artenPunkte[tier.player]
                     arten[tier.desc] = arten.get(tier.desc, 0) + wert
                     jetzt[tier.player][tier.desc] = jetzt[tier.player].get(tier.desc, 0) + wert
@@ -158,7 +177,7 @@ class Execute(MenueMixin, WeltMixin, DarstellungMixin, OekoMixin, AnzeigeMixin, 
             self.gameover = True
 
     # ---------------------------------------------------------------- Spielschleife
-    def runGame(self):
+    def runGame(self, stand=None):
         """Laeuft bis zum Spielende oder Abbruch. Ergebnis: "menue" oder "nochmal"."""
         # Kamera auf die Kartenmitte (grosse Karten starten sonst im Meer links oben)
         mapw, maph = self.mapPicture.get_size()
@@ -177,6 +196,8 @@ class Execute(MenueMixin, WeltMixin, DarstellungMixin, OekoMixin, AnzeigeMixin, 
         self.phase, self.aktiveKarte, self.mutationWahl = "", None, None
         self.skilltreePoints = SKILLPUNKTESTART - SKILLPUNKTEPROZUG  # der erste Zug gibt gleich wieder Punkte
         self.freigeschaltet = set()
+        if stand is not None:
+            self.skilltreePoints, self.freigeschaltet = stand["felder"]["skilltreePoints"], stand["felder"]["freigeschaltet"]
         self.verschieben = False
         self.zoomTasten = [False, False]
         self.tiere = []
@@ -205,8 +226,11 @@ class Execute(MenueMixin, WeltMixin, DarstellungMixin, OekoMixin, AnzeigeMixin, 
                         if self.zumMenue:  # im Zug ueber die Pause ins Hauptmenue
                             return "menue"
                         self.botZuege()
+                        self.zugMerken()
                     self.game.step()
                     self.punkteZaehlen()
+                    if self.gameover:
+                        speicher.loeschen()
                 self.gameInfo = self.game.livingThings
             self.animieren()
             if not self.inskilltree:
@@ -257,7 +281,7 @@ class Execute(MenueMixin, WeltMixin, DarstellungMixin, OekoMixin, AnzeigeMixin, 
         elif event.type == pygame.MOUSEBUTTONUP and event.button == pygame.BUTTON_LEFT:
             # Klick (kein Verschieben) auf die Karte: Tier setzen, Herde auswaehlen bzw. Auswahl aufheben
             if self.verschieben and self.istKlick(event):
-                if self.tiere:
+                if self.tiere and self.sandbox:
                     self.sandboxSetzen(event.pos)
                 else:
                     self.auswaehlen(self.herdeBei(event.pos))
@@ -322,6 +346,8 @@ class Execute(MenueMixin, WeltMixin, DarstellungMixin, OekoMixin, AnzeigeMixin, 
             self.testsktr.zeichnen(self.screen, self.freigeschaltet, self.skilltreePoints, self.mauspos, self.herdenMitMutation())
         else:
             self.karteZeichnen()
+            if self.tiere and self.sandbox:
+                self.eignungZeichnen(self.tiere[0])
             self.gesTiere = 0
             self.herdenZeichnen(BARBREITE)
             if self.singleplayer:
@@ -465,6 +491,11 @@ class Execute(MenueMixin, WeltMixin, DarstellungMixin, OekoMixin, AnzeigeMixin, 
                 else:
                     self.melden("Seuche: %s %s" % (inhalt["art"], "bei dir" if inhalt["spieler"] == 0 else "in der Wildnis" if
                                                   inhalt["spieler"] == -1 else "bei " + self.spielerName(inhalt["spieler"])), (190, 230, 110))
+            elif typ == "Ausgestorben":
+                if inhalt["spieler"] == 0:
+                    grund = todesgrund(inhalt["grund"])
+                    self.melden("Deine letzten Tiere der Art %s sind verschwunden%s" % (
+                        inhalt["art"], ": " + grund if grund else ""), (255, 170, 140))
             elif typ == "Einwanderung":
                 self.melden("Neu eingewandert: %s" % inhalt["art"], (200, 220, 250))
             elif typ == "Regen":

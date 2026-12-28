@@ -156,7 +156,7 @@ class AnzeigeMixin:
         auftrag = self.auftraege[0]
         erfuellt, fortschritt = auftrag["pruefen"](self.game, 0)
         breite = BREITE - BARBREITE - 48
-        zeilen = [(FONT3B, "Auftrag: " + auftrag["name"], (150, 90, 30))]
+        zeilen = [(FONT3B, z, (150, 90, 30)) for z in umbrechen("Auftrag: " + auftrag["name"], FONT3B, breite)]
         zeilen += [(FONT4, z, TINTE) for z in umbrechen(auftrag["text"], FONT4, breite)]
         zeilen += [(FONT4, z, (60, 140, 60) if erfuellt else (130, 110, 90))
                    for z in umbrechen(("erfüllt! " if erfuellt else "") + fortschritt, FONT4, breite)]
@@ -173,8 +173,8 @@ class AnzeigeMixin:
         return box.bottom + 10
 
     def hilfeZeichnen(self, y, grenze):
-        zeilen = ["Leertaste: Pause, 1-3: Tempo", "Herde anklicken: Infos",
-                  "Zoom: Mausrad, + -" if einstellungen.werte["mausrad_zoomt"] else "Zoom: + -, Strg/Cmd+Rad", "Esc: Menü"]
+        zeilen = ["Leertaste: Pause", "1 bis 3: Tempo, S: Zahlen", "Herde anklicken: Infos",
+                  "Zoom: Mausrad, + -" if einstellungen.werte["mausrad_zoomt"] else "Zoom: Strg/Cmd+Rad", "Esc: Menü"]
         if y + 20 * len(zeilen) > grenze:
             return
         for n, zeile in enumerate(zeilen):
@@ -315,7 +315,7 @@ class AnzeigeMixin:
                   (FONT3, "Lebt: " + lebt, TINTE)]
         zeilen += [(FONT3, "Besonders: " + " und ".join(besonders), (70, 120, 80))] if besonders else []
         if herden:
-            zeilen.append((FONT4, "Karte: %i Herden mit je %i Tieren" % (herden, stats["Startpop"]), (120, 104, 90)))
+            zeilen.append((FONT4, "Karte: %i Herde%s mit je %i Tieren" % (herden, "" if herden == 1 else "n", stats["Startpop"]), (120, 104, 90)))
         self.textFenster(zeilen, kartenRect)
 
     def textFenster(self, zeilen, neben, breite=330):
@@ -325,7 +325,7 @@ class AnzeigeMixin:
             bilder += [font.render(t, 1, farbe) for t in umbrechen(text, font, breite)]
         box = pygame.Rect(0, 0, max(b.get_width() for b in bilder) + 28, sum(b.get_height() + 3 for b in bilder) + 22)
         box.topleft = (neben.right + 10, neben.top)
-        if box.right > BREITE:
+        if box.right > BARBREITE:
             box.topright = (neben.left - 10, neben.top)
         box.clamp_ip(self.screen.get_rect())
         panel(self.screen, box, radius=14, dicke=2)
@@ -341,7 +341,7 @@ class AnzeigeMixin:
             return
         pygame.draw.circle(self.screen, (255, 255, 255), self.getScreenPos(self.getPos(herde)), int(26 * self.zoomfaktor ** 0.8), 3)
         spieler, art = self.getPlayer(herde), self.getDesc(herde)
-        unterart, gene, krank, _, versteckt = self.tierInfo(herde)
+        unterart, gene, krank, _, versteckt, spezial = self.tierInfo(herde)
         besitzer = "wild" if spieler == -1 else "deine Herde" if spieler == self.eigeneSpielerNr() else self.spielerKurz(spieler)
         farbe = TINTE if spieler == -1 else FARBENSPIELER[spieler]
         breite = 330
@@ -353,11 +353,13 @@ class AnzeigeMixin:
 
         kopf = pygame.Surface((breite, 58), pygame.SRCALPHA)
         pygame.draw.circle(kopf, (236, 226, 204), (28, 29), 28)
-        bild = self.tierbilder.holen(art, False, unterart, 42, False, krank)
+        bild = self.tierbilder.holen(art, False, unterart, 42, False, krank, spezial)
         kopf.blit(bild, bild.get_rect(center=(28, 29)))
         name = oekologie.artName(art, unterart)
         kopf.blit(passend(name, breite - 70, FONT2B, FONT3B).render(name, 1, TINTE), (68, 2))
-        kopf.blit(FONT3B.render(besitzer, 1, farbe), (68, 32))
+        if spezial:
+            besitzer += ", " + SPEZIALFORMEN[spezial]
+        kopf.blit(passend(besitzer, breite - 150, FONT3B, FONT4).render(besitzer, 1, farbe), (68, 32))
         t = FONT3.render("%i Tier%s" % (self.getAnzahl(herde), "" if self.getAnzahl(herde) == 1 else "e"), 1, TINTE)
         kopf.blit(t, (breite - t.get_width(), 32))
         teile.append((kopf, 0))
@@ -387,11 +389,11 @@ class AnzeigeMixin:
         teile.append((genBalken(gene, unterart, breite), 0))
 
         namen = list(self.getMutations(herde))
-        zeile(FONT3B, "Mutationen (%i von %i)" % (len(knotenDerHerde(namen)), len(ALLE_KNOTEN)), abstand=8)
+        zeile(FONT3B, "Mutationen (%i von %i)" % (len(knotenDerHerde(namen)), MAX_MUTATIONEN), abstand=8)
         if namen:
             chips, x, y = [], 0, 0
             for name in namen:
-                f = ZWEIGE[KNOTEN_NACH_NAME[name][1]]["Farbe"]
+                f = ZWEIGE[zweigVon(KNOTEN_NACH_NAME[name])]["Farbe"]
                 t = FONT4.render(MUTATION_NACH_NAME[name]["Titel"], 1, (255, 255, 255))
                 if x + t.get_width() + 18 > breite:
                     x, y = 0, y + 26
@@ -409,7 +411,7 @@ class AnzeigeMixin:
             if moeglich:
                 zeile(FONT4, "„Mutiere“ kann noch geben: " + ", ".join(
                     skilltreeslug[e][i]["Mutation"]["Titel"] for e, i in moeglich), (60, 100, 60), 4)
-            elif len(knotenDerHerde(namen)) < len(ALLE_KNOTEN):
+            elif len(knotenDerHerde(namen)) < MAX_MUTATIONEN:
                 zeile(FONT4, "Schalte im Mutationsbaum mehr frei, um diese Herde weiterzuentwickeln.", (60, 100, 60), 4)
         box = pygame.Rect(0, 0, breite + 28, sum(b.get_height() + a + 2 for b, a in teile) + 22)
         box.topright = (BARBREITE - 16, 62)

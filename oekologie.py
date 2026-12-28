@@ -51,8 +51,8 @@ HUMUS_PRO_FLEISCH = 0.02
 BODEN_MAX, BODEN_MIN = 2.0, 0.45
 
 # Oekosystem-Index: 0 bis 100; die Punkte werden mit 1 + Index / 50 multipliziert
-INDEX_VIELFALT, INDEX_NETZ, INDEX_GLEICHGEWICHT, INDEX_GENE = 35, 35, 20, 10
-VIELFALT_ZIEL, UNTERARTEN_ZIEL, KETTEN_ZIEL = 11, 6, 8
+INDEX_VIELFALT, INDEX_NETZ, INDEX_GLEICHGEWICHT, INDEX_GENE = 32, 33, 19, 16
+VIELFALT_ZIEL, UNTERARTEN_ZIEL, KETTEN_ZIEL = 11, 8, 8
 MINDESTBESTAND = 3        # ab so vielen Tieren zaehlt eine Art
 
 
@@ -124,11 +124,11 @@ def unterartVon(gene, bisher=None):
 
 # ---------------------------------------------------------------- Oekosystem-Index
 def bestandVon(herden, spieler):
-    """Counter {(Art, Unterart): Tiere} eines Spielers."""
+    """Counter {(Art, Form): Tiere} eines Spielers; Form = Unterart und Spezialform oder None."""
     bestand = collections.Counter()
     for t in herden:
         if t.alive and t.player == spieler:
-            bestand[(t.desc, t.unterart)] += t.popGroesse
+            bestand[(t.desc, (t.unterart or "") + (t.spezial or "") or None)] += t.popGroesse
     return bestand
 
 
@@ -142,7 +142,7 @@ def _beuteVon(artStats, art):
 
 
 def oekoIndex(bestand, artStats):
-    """Bewertet ein Oekosystem. bestand: {(Art, Unterart): Tiere}, artStats: {Art: Grundwerte}.
+    """Bewertet ein Oekosystem. bestand: {(Art, Form): Tiere}, artStats: {Art: Grundwerte}.
     Ergebnis: {"index", "faktor", "arten", "unterarten", "rollen", "ketten", und die vier Teilwerte}."""
     proArt = collections.Counter()
     unterarten = 0

@@ -11,6 +11,7 @@ import random
 import numpy as np
 
 import oekologie
+from skilltrees import MAX_MUTATIONEN
 
 
 def getTileTerrainAndSet(map, pos, layer=None, schonGefunden=[-1, -1, -1, -1]):
@@ -91,6 +92,9 @@ class Game:
         self.feuchtgebiete = {}     # Feld -> [Gelaende vorher, trocknet aus in Schritt]
         self.schutzgebiete = []     # {"rect", "bis"}
         self.unterartenBekannt = set()  # (Spieler, Art, Unterart), schon gemeldet
+        self.tode = {}              # (Spieler, Art) -> Counter {Todesursache: Tiere}
+        self.todeAlt = {}           # Stand vor hoechstens 30 Sekunden
+        self.lebtNoch = set()       # (Spieler, Art) mit lebenden Tieren
         self.indexCache = {}
         self.wildZiel = 0
         self.dauerSaison = None     # Herausforderungen koennen eine Jahreszeit festhalten (Index)
@@ -142,6 +146,7 @@ class Game:
         self.aasZersetzen()
         self.bodenPflegen()
         self.seuchenAusbreiten()
+        self.aussterbenPruefen()
         if self.frames % (FPSGAME * SEKUNDENZUG) == FPSGAME * SEKUNDENZUG // 2:
             self.einwandern()
 
@@ -189,6 +194,7 @@ class Game:
         if info is None:  # neu gesetzt (nicht durch Teilung entstanden), fuer die Statistik der Bots
             self.gespawnt[newCreature.desc] = self.gespawnt.get(newCreature.desc, 0) + newCreature.popGroesse
         self.livingThings.append(newCreature)
+        self.indexCache.pop(player, None)  # die Anzeige soll neue Tiere sofort zaehlen
         self.herdenNachArt.setdefault(newCreature.desc, []).append(newCreature)
         return newCreature
 
@@ -333,11 +339,14 @@ class Game:
     def seuchenAusbreiten(self):
         """Zaehlt, wie dicht jede Art lebt. Zu viele Artgenossen in einem Revier bremsen den Nachwuchs. Im Gedraenge brechen Seuchen aus und springen auf nahe Artgenossen ueber. Aas verschlimmert das."""
         dichte = collections.Counter()
+        bestand = collections.Counter()
         for t in self.livingThings:
+            bestand[(t.player, t.desc)] += t.popGroesse
             dichte[(t.desc, t.tile[0] // 5, t.tile[1] // 5)] += t.popGroesse
         for t in self.livingThings:
             voll = dichte[(t.desc, t.tile[0] // 5, t.tile[1] // 5)] / t.basestats["Revier"]
             t.enge = min(3.0, max(0.0, voll - 1))
+            t.selten = max(0.0, 1 - bestand[(t.player, t.desc)] / (2 * t.basestats["Startpop"]))
         for art, herden in self.herdenNachArt.items():
             kranke = [t for t in herden if t.alive and t.istKrank()]
             for t in herden:
@@ -449,16 +458,17 @@ class Game:
         punkte = [0] * players
         for tier in self.livingThings:
             if tier.alive and 0 <= tier.player < players:
-                punkte[tier.player] += amount[tier.desc] * tier.popGroesse
+                punkte[tier.player] += amount[tier.desc] * tier.popGroesse * tier.punktwert()
         return [p * self.oekosystem(i)["faktor"] for i, p in enumerate(punkte)]
 
     # ---------------------------------------------------------------- Kaempfe
-    def macheZuEssen(self, obj, menge):
-        obj.changePop(-menge)
+    def macheZuEssen(self, obj, menge, grund):
+        obj.verlieren(menge, grund)
         self.aasLegen(obj.tile, obj.desc, menge * obj.getSize())
 
     def kampfaustragen(self, angreifer, beute, menge):
-        prec1, ev2 = angreifer.getPrecision(), beute.getEvasion()
+        rudel = angreifer.rudelStaerke()
+        prec1, ev2 = angreifer.getPrecision() + rudel, beute.getEvasion() + SELTEN_AUSWEICHEN * beute.selten
         if prec1 >= ev2:
             evchance = 2.0 ** (ev2 - prec1)
         else:
@@ -466,17 +476,46 @@ class Game:
         if random.random() < evchance:  # ausgewichen
             beute.angriffUeberstanden(0)
             return
-        kraft1, kraft2 = angreifer.getPower(), beute.getPower()
+        kraft1, kraft2 = angreifer.getPower() + rudel, beute.getPower()
         if kraft1 > kraft2:
-            self.macheZuEssen(beute, menge)
+            self.macheZuEssen(beute, menge, angreifer.desc)
+            if beute.kann("giftig"):
+                angreifer.verlieren(max(1, round(GIFT_WIRKUNG * min(menge, angreifer.popGroesse))), "Gift")
+            if rudel:
+                self.beuteTeilen(angreifer)
             if beute.alive:
                 beute.angriffUeberstanden(menge)
         elif kraft2 > kraft1:
-            self.macheZuEssen(angreifer, min(menge, angreifer.popGroesse))
+            self.macheZuEssen(angreifer, min(menge, angreifer.popGroesse), beute.desc)
         else:
             tode = int(np.random.binomial(menge, 0.5))
-            self.macheZuEssen(beute, tode)
-            self.macheZuEssen(angreifer, min(menge - tode, angreifer.popGroesse))  # bei Gleichstand verlieren beide
+            self.macheZuEssen(beute, tode, angreifer.desc)
+            self.macheZuEssen(angreifer, min(menge - tode, angreifer.popGroesse), beute.desc)  # bei Gleichstand verlieren beide
+
+    def beuteTeilen(self, jaeger):
+        """Rudeljagd: alle Herden des Rudels fressen mit und sind danach gleich satt."""
+        rudel = [jaeger] + list(jaeger.nachbarn(RUDEL_RADIUS, nurArt=True))
+        tiere = sum(t.popGroesse for t in rudel)
+        if tiere > 0:
+            mittel = sum(t.hunger * t.popGroesse for t in rudel) / tiere
+            for t in rudel:
+                t.hunger = mittel
+
+    def toteZaehlen(self, herde, anzahl, grund):
+        """Merkt sich je Spieler und Art, woran die Tiere gestorben sind."""
+        if anzahl > 0:
+            self.tode.setdefault((herde.player, herde.desc), collections.Counter())[grund] += anzahl
+
+    def aussterbenPruefen(self):
+        """Meldet Arten eines Spielers, deren letztes Tier gestorben ist, mit der haeufigsten Ursache der letzten Zeit."""
+        jetzt = {(t.player, t.desc) for t in self.livingThings if t.alive and t.player >= 0}
+        for spieler, art in self.lebtNoch - jetzt:
+            neu = self.tode.get((spieler, art), collections.Counter()) - self.todeAlt.get((spieler, art), collections.Counter())
+            grund = max(neu, key=neu.get) if neu else None
+            self.sendNotification("Ausgestorben", {"art": art, "spieler": spieler, "grund": grund})
+        self.lebtNoch = jetzt
+        if self.frames % (30 * FPSGAME) == 0:
+            self.todeAlt = {k: v.copy() for k, v in self.tode.items()}
 
     def geschuetzt(self, tile):
         return any(s["rect"].collidepoint(tile) for s in self.schutzgebiete)
@@ -540,7 +579,7 @@ class Game:
             return None
         moeglich = naechsteKnoten(creature.mutationen, self.unlockedMutations[player])
         if not moeglich:
-            voll = len(knotenDerHerde(creature.mutationen)) == len(ALLE_KNOTEN)
+            voll = len(knotenDerHerde(creature.mutationen)) >= MAX_MUTATIONEN
             text = "%s: %s" % (creature.artName(), "schon voll mutiert" if voll else "nichts Neues freigeschaltet")
             self.mutationMelden(creature, text, False, player)
             return text
@@ -606,7 +645,7 @@ class Game:
         """(alle Herden kurz, [Futter im Feld, Herden im Feld ausfuehrlich]). Letztes Element jeder Herde: Zusatzinfos."""
         def zusatz(o):
             return {"unterart": o.unterart, "gene": [round(g, 2) for g in o.gene], "krank": o.istKrank(),
-                    "winkel": int(o.angle), "versteckt": o.istVersteckt()}
+                    "winkel": int(o.angle), "versteckt": o.istVersteckt(), "spezial": o.spezial}
         stateall = [(o.desc, o.getPos(), o.popGroesse, o.id, o.player, o.imFlug, zusatz(o)) for o in self.livingThings]
         if (0 <= tile[0] < self.tilenbrx) and (0 <= tile[1] < self.tilenbry):
             stateextra = [float(self.getPflanzenEssen(tile))] + [
@@ -639,8 +678,8 @@ class Game:
         einschlaege = []
         for tier in self.livingThings:
             if random.randint(1, DEADDUDESMETEOR) == 1 and self.frames > tier.geboren:
-                tier.alive = False
                 self.aasLegen(tier.tile, tier.desc, tier.popGroesse * tier.getSize())
+                tier.verlieren(tier.popGroesse, "Meteor")
                 einschlaege.append(tier.getPos())
         for _ in range(6):  # ein paar Meteore schlagen auch daneben ein
             einschlaege.append((random.uniform(0, 16 * self.tilenbrx), random.uniform(0, 16 * self.tilenbry)))
@@ -651,7 +690,7 @@ class Game:
         self.sendNotification("Explosion", {"pos": ((target[0] + 2) * 16, (target[1] + 2) * 16)})
         for tier in self.livingThings:
             if pInRect(tier.tile, (target[0], target[1], 4, 4)) and self.frames > tier.geboren:
-                tier.alive = False
+                tier.verlieren(tier.popGroesse, "Granate")
 
     # Hitze- und Kaeltewellen: hoechstens eine pro Runde (fuer alle Spieler zusammen), damit sie sich nicht stapeln
     def welleMoeglich(self):

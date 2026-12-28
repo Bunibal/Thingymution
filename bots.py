@@ -33,7 +33,7 @@ import random
 
 from gameelements import *
 import oekologie
-from skilltrees import skilltreeslug, ZWEIGE, kosten, freischaltbar, naechsteKnoten
+from skilltrees import skilltreeslug, zweigVon, ZWEIGE, kosten, freischaltbar, naechsteKnoten
 
 STAERKEN = {
     "Leicht": {"steine": "zufall", "kartenwahl": "zufall", "positionen": 4, "rauschen": 0.0,
@@ -72,7 +72,7 @@ SPAWNTYPEN = ("Landtier", "Wassertier", "Flieger")
 KATEGORIEN = (MUTATIONEN, UMWELT, FLIEGER, LANDTIERE, WASSERTIERE)
 
 def herdenWert(tier):
-    return POINTS[tier.desc] * float(tier.popGroesse)
+    return POINTS[tier.desc] * float(tier.popGroesse) * tier.punktwert()
 
 
 def tempFaktor(stats, tmp):
@@ -131,19 +131,19 @@ class Bot:
             elif modus == "breit":  # immer das Billigste zuerst
                 wahl = min(moeglich, key=lambda k: (kosten(k), random.random()))
             else:  # plan: einen Pfad komplett, passend zu den eigenen Tieren; dafuer auch sparen
-                wahl = min(moeglich, key=lambda k: (self.zweigRang(k[1]), k[0]))
+                wahl = min(moeglich, key=lambda k: (self.zweigRang(k), k[0]))
             if kosten(wahl) > self.skillpunkte:
                 return  # sparen
             self.skillpunkte -= kosten(wahl)
             self.game.unlockMutation(wahl, self.player)
 
-    def zweigRang(self, zweig):
+    def zweigRang(self, knoten):
         """Reihenfolge der Pfade: zuerst die des Charakters, sonst Ueberleben (viele Raeuber: Jagd)."""
         eigene = self.eigene()
         raeuber = sum(herdenWert(t) for t in eigene if not t.basestats["HerbiV"])
         reihenfolge = ["Jagd", "Überleben"] if raeuber > self.wert(eigene) / 2 else ["Überleben", "Evolution"]
         reihenfolge = ["Überleben"] + self.charakter["pfade"][:1] + reihenfolge + [z["Name"] for z in ZWEIGE]
-        return reihenfolge.index(ZWEIGE[zweig]["Name"])
+        return reihenfolge.index(ZWEIGE[zweigVon(knoten)]["Name"])
 
     # ---------------- Lernen ----------------
     def beobachten(self):
@@ -190,7 +190,9 @@ class Bot:
         return oekologie.oekoIndex(bestand, ARTSTATS)["faktor"] - vorher, vorher
 
     def vorliebe(self, name):
-        return self.charakter["liebt"].get(name, 1.0)
+        """Lieblingskarten des Charakters. In den ersten Runden zaehlt der Geschmack staerker, damit sich die Gegner
+        schon in der Eroeffnung unterscheiden."""
+        return self.charakter["liebt"].get(name, 1.0) ** (2.2 if self.game.runde() < 4 else 1)
 
     # ---------------- Orte bewerten ----------------
     def terrainOk(self, tierKlasse, pos):
@@ -363,17 +365,17 @@ class Bot:
         if karte.type == "Mutiere":
             frei = self.game.unlockedMutations[self.player]
             ziele = [t for t in eigene if naechsteKnoten(t.mutationen, frei)][:karte.targetNbr]
-            return 0.22 * self.wert(ziele) * self.horizont() * faktor * self.vorliebe("Mutiere")
+            return 0.66 * self.wert(ziele) * self.horizont() * faktor * self.vorliebe("Mutiere")
         if karte.type == "Evolution":
-            wert = 0.05 * self.wert(eigene[:karte.targetNbr]) * self.horizont() * faktor
+            wert = 0.15 * self.wert(eigene[:karte.targetNbr]) * self.horizont() * faktor
             if self.cfg.get("oeko"):  # neue Unterarten zaehlen im Index
                 reif = [t for t in eigene if self.fastUnterart(t)][:karte.targetNbr]
                 gewinn, _ = self.oekoGewinn({(t.desc, "neu%i" % k): t.popGroesse for k, t in enumerate(reif)}, herden)
-                wert += self.wert(eigene) * gewinn * self.horizont() * 0.8
+                wert += self.wert(eigene) * gewinn * self.horizont() * 0.9
             return wert * self.vorliebe("Evolutionsschub")
         if karte.type == "Genfluss":
             _, gewinn = self.genflussZiel(eigene)
-            return 0.12 * gewinn * self.horizont() * faktor * self.vorliebe("Genfluss")
+            return 0.36 * gewinn * self.horizont() * faktor * self.vorliebe("Genfluss")
         if karte.type == "Umwelt":
             feinde = [t for t in herden if t.player not in (self.player, -1)]
             h = min(self.horizont(), self.cfg.get("zerstoerung", 99))
@@ -424,10 +426,17 @@ class Bot:
             return None  # zufaellig
         jaeger = bool(tier.basestats["Targets"]) and not tier.basestats["HerbiV"]
         gejagt = any(True for _ in self.game.raeuberVon(tier.desc))
-        nutzen = {"robust": 5, "kinderreich": 8, "genuegsam": 5, "flink": 3, "wendig": 5 if gejagt else 1,
-                  "schlau": 6, "scharfsinnig": 5 if jaeger else 0, "stark": 3 if jaeger or gejagt else 0,
-                  "gefraessig": 6 if jaeger else 1, "wandelbar": 4, "klimafest": 4, "amphibisch": 3,
-                  "abwehr": 3 if tier.popGroesse > 20 else 1, "duenger": 3, "symbiose": 5}
+        teuer = POINTS[tier.desc] >= 12
+        landtier = tier.basestats["Swim"] == 0 and not tier.canFly()
+        artgenossen = sum(t.desc == tier.desc for t in self.eigene())
+        nutzen = {"robust": 7, "genuegsam": 6, "flink": 5 if gejagt or jaeger else 3, "schlau": 6,
+                  "scharfsinnig": 6 if jaeger else 1, "stark": 5 if jaeger or gejagt else 1, "wandelbar": 4, "klimafest": 4,
+                  "abwehr": 4 if tier.popGroesse > 20 else 2, "duenger": 3,
+                  "kinderreich": 7 if not teuer else 5, "riese": 8 if teuer else 5, "fluegel": 6 if landtier and gejagt else 1,
+                  "giftig": 7 if gejagt else 1, "gefraessig": 7 if jaeger else 1,
+                  "rudel": 8 if jaeger and artgenossen >= 3 else 3 if jaeger else 0,
+                  "amphibisch": 3 if landtier else 0, "allesfresser": 7 if jaeger else 3,
+                  "symbiose": 6, "leuchtend": 5 if gejagt else 2}
         return max(auswahl, key=lambda k: nutzen.get(skilltreeslug[k[0]][k[1]]["Mutation"]["Name"], 2))
 
     # ---------------- Zug ----------------

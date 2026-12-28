@@ -6,7 +6,7 @@ import herausforderungen
 from cards import *
 from gameclass import Game
 from gameelements import *
-from skilltrees import ALLE_KNOTEN, freischaltbar, naechsteKnoten, skilltreeslug
+from skilltrees import ALLE_KNOTEN, MAX_MUTATIONEN, freischaltbar, naechsteKnoten, skilltreeslug
 
 
 def pruefen(game):
@@ -100,12 +100,12 @@ def test_mutationsbaum_haengt_zusammen():
     frei = set()
     for _ in ALLE_KNOTEN:
         frei.add(next(k for k in ALLE_KNOTEN if freischaltbar(k, frei)))
-    assert len(frei) == 15
+    assert len(frei) == len(ALLE_MUTATIONEN)
     namen = []
     while naechsteKnoten(namen, frei):
         e, i = naechsteKnoten(namen, frei)[0]
         namen.append(skilltreeslug[e][i]["Mutation"]["Name"])
-    assert len(set(namen)) == 15
+    assert len(set(namen)) == MAX_MUTATIONEN
 
 
 class Handelnder:

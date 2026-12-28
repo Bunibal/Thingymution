@@ -10,7 +10,7 @@ import pygame
 import oekologie
 from Bildermusicsounds import *
 from gameconstants import *
-from helpfunctions import zuschneiden_image
+from animals import ARTSTATS
 from terrainstats import *
 
 GELAENDEFARBEN = {FOREST: (78, 154, 84), DESERT: (240, 206, 136), COASTWATER: (112, 192, 218), WETLAND: (104, 158, 116)}
@@ -105,6 +105,63 @@ def _einfaerben(bild, vorsilbe):
     return neu
 
 
+# Spezialformen, die man den Tieren ansieht (Riesenwuchs, Leuchten und Jungtiere zeichnet herdenZeichnen)
+MERKMALE = {"fluegel", "giftig", "gefraessig", "rudel", "amphibisch", "allesfresser", "symbiose"}
+
+
+def merkmalMalen(bild, spezial):
+    """Malt das Kennzeichen einer Spezialform auf ein (nach rechts blickendes) Tierbild. Die Groesse bleibt gleich,
+    damit Schatten und Position stimmen; gemalt wird vierfach vergroessert, damit die Kanten weich sind."""
+    b, h = bild.get_size()
+    s = 4
+    ebene = pygame.Surface((b * s, h * s), pygame.SRCALPHA)
+    B, H = b * s, h * s
+    rand, dick = (46, 34, 40), max(s, B // 40)
+
+    def form(punkte, farbe):
+        pygame.draw.polygon(ebene, farbe, [(x * B, y * H) for x, y in punkte])
+        pygame.draw.polygon(ebene, rand, [(x * B, y * H) for x, y in punkte], dick)
+
+    def federn(farbe, *striche):
+        """Runde Striche (x1, y1, x2, y2, Dicke) mit gemeinsamem Umriss."""
+        for zusatz, f in ((dick, rand), (0, farbe)):
+            for x1, y1, x2, y2, r in striche:
+                p, q = (x1 * B, y1 * H), (x2 * B, y2 * H)
+                for k in range(13):
+                    m = (p[0] + (q[0] - p[0]) * k / 12, p[1] + (q[1] - p[1]) * k / 12)
+                    pygame.draw.circle(ebene, f, m, r * B * (1 - 0.35 * k / 12) + zusatz)
+
+    if spezial == "fluegel":
+        federn((250, 252, 255), (0.44, 0.50, 0.30, 0.15, 0.085), (0.42, 0.52, 0.17, 0.24, 0.08), (0.42, 0.54, 0.12, 0.38, 0.07))
+    elif spezial == "giftig":
+        for x, y, r in ((0.32, 0.45, 0.075), (0.5, 0.36, 0.06), (0.46, 0.6, 0.065), (0.64, 0.5, 0.055), (0.22, 0.6, 0.05)):
+            pygame.draw.circle(ebene, (150, 60, 200), (int(x * B), int(y * H)), int(r * B))
+            pygame.draw.circle(ebene, (255, 224, 60), (int(x * B), int(y * H)), int(r * B * 0.55))
+    elif spezial == "amphibisch":
+        federn((70, 176, 206), (0.40, 0.36, 0.30, 0.16, 0.06), (0.44, 0.34, 0.42, 0.10, 0.065), (0.50, 0.34, 0.55, 0.14, 0.06))
+    elif spezial == "gefraessig":
+        form([(0.30, 0.02), (0.14, 0.40), (0.26, 0.38), (0.18, 0.72), (0.44, 0.28), (0.31, 0.30), (0.42, 0.02)], (255, 206, 50))
+    elif spezial == "rudel":
+        form([(0.56, 0.50), (0.84, 0.50), (0.78, 0.62), (0.70, 0.80), (0.62, 0.62)], (214, 60, 52))
+    elif spezial == "allesfresser":
+        form([(0.60, 0.78), (0.72, 0.56), (0.94, 0.56), (0.86, 0.76)], (112, 186, 74))
+        pygame.draw.line(ebene, rand, (0.62 * B, 0.77 * H), (0.90 * B, 0.59 * H), dick)
+    elif spezial == "symbiose":
+        mx, my, r = 0.62 * B, 0.13 * H, 0.09 * B
+        for k in range(5):
+            a = k * math.tau / 5
+            pygame.draw.circle(ebene, (246, 140, 176), (int(mx + r * math.cos(a)), int(my + r * math.sin(a))), int(r * 0.75))
+        pygame.draw.circle(ebene, (255, 220, 80), (int(mx), int(my)), int(r * 0.65))
+    ebene = pygame.transform.smoothscale(ebene, (b, h))
+    if spezial == "giftig":  # Flecken nur auf dem Koerper
+        maske = pygame.mask.from_surface(bild, 120).to_surface(setcolor=(255, 255, 255, 255), unsetcolor=(255, 255, 255, 0))
+        ebene.blit(maske, (0, 0), special_flags=pygame.BLEND_RGBA_MULT)
+    neu = pygame.Surface((b, h), pygame.SRCALPHA)
+    neu.blit(bild, (0, 0))
+    neu.blit(ebene, (0, 0))
+    return neu
+
+
 class Tierbilder:
     """Skalierte, gespiegelte und eingefaerbte Tierbilder, nach Bedarf erzeugt und gemerkt."""
 
@@ -113,11 +170,11 @@ class Tierbilder:
         self.gefaerbt = {}
         self.fertig = {}
 
-    def holen(self, art, fliegt, vorsilbe, breite, gespiegelt, krank=False):
+    def holen(self, art, fliegt, vorsilbe, breite, gespiegelt, krank=False, spezial=None):
         name = art + "FLG" if fliegt and art + "FLG" in self.original else art
         breite = max(6, int(breite))
         breite += breite % 2  # nur gerade Breiten: weniger verschiedene Bilder beim Zoomen
-        schluessel = (name, vorsilbe, breite, gespiegelt, krank)
+        schluessel = (name, vorsilbe, breite, gespiegelt, krank, spezial)
         if schluessel not in self.fertig:
             if len(self.fertig) > 1500:
                 self.fertig.clear()
@@ -127,6 +184,8 @@ class Tierbilder:
             bild = pygame.transform.smoothscale(basis, (breite, max(4, breite * basis.get_height() // basis.get_width())))
             if krank:
                 bild.fill((190, 235, 150, 255), special_flags=pygame.BLEND_RGBA_MULT)
+            if spezial in MERKMALE:
+                bild = merkmalMalen(bild, spezial)
             self.fertig[schluessel] = pygame.transform.flip(bild, True, False) if gespiegelt else bild
         return self.fertig[schluessel]
 
@@ -140,6 +199,50 @@ def weicheEllipse(breite, hoehe, farbe):
     flaeche = pygame.Surface((breite, hoehe), pygame.SRCALPHA)
     pygame.draw.ellipse(flaeche, farbe, flaeche.get_rect())
     return flaeche
+
+
+def scharfVergroessern(bild, ausschnitt, faktor):
+    """Schneidet einen Teil der Karte aus. Beim Hineinzoomen verdoppelt scale2x zuerst die Kanten, ohne sie zu verwischen."""
+    teil = bild.subsurface(pygame.Rect(ausschnitt).clip(bild.get_rect()))
+    ziel = (max(1, int(teil.get_width() * faktor)), max(1, int(teil.get_height() * faktor)))
+    if ziel == teil.get_size():
+        return teil.copy()
+    for grenze in (1.2, 2.4):
+        if faktor > grenze:
+            teil = pygame.transform.box_blur(pygame.transform.scale2x(teil), 1)
+    return pygame.transform.smoothscale(teil, ziel)
+
+
+def gelaendeflaeche(felder, farbe):
+    """Flaeche in einer Farbe ueber den angegebenen Feldern, mit unregelmaessigem weichem Rand statt harter Kacheln.
+    Sie ragt nirgends ueber die Felder hinaus, damit sich das Gelaende spaeter sauber zuruecksetzen laesst."""
+    x0, y0 = min(x for x, _ in felder), min(y for _, y in felder)
+    nx, ny = max(x for x, _ in felder) - x0 + 1, max(y for _, y in felder) - y0 + 1
+    maske = np.zeros((16 * nx + 32, 16 * ny + 32), np.float32)
+    for x, y in felder:
+        maske[16 + 16 * (x - x0):32 + 16 * (x - x0), 16 + 16 * (y - y0):32 + 16 * (y - y0)] = 255
+    grau = pygame.surfarray.make_surface(np.repeat(maske[:, :, None], 3, axis=2).astype(np.uint8))
+    weich = pygame.surfarray.pixels3d(pygame.transform.gaussian_blur(grau, 9))[16:-16, 16:-16, 0].astype(np.float32)
+    zufall = np.random.default_rng(nx * 31 + ny)
+    grob = zufall.uniform(0, 255, (nx * 2 + 1, ny * 2 + 1)).astype(np.uint8)  # grobes Rauschen: wellige Kueste
+    welle = pygame.transform.smoothscale(pygame.surfarray.make_surface(np.repeat(grob[:, :, None], 3, axis=2)), (16 * nx, 16 * ny))
+    schwelle = 128 + pygame.surfarray.array3d(welle)[:, :, 0].astype(np.float32) * 0.22
+    deckung = np.clip((weich - schwelle) / 14, 0, 1)
+    rand = np.clip(1 - np.abs(weich - schwelle - 20) / 16, 0, 1)[:, :, None]  # etwas dunklerer Saum
+    korn = zufall.normal(0, 3.5, (16 * nx, 16 * ny, 1))
+    flaeche = pygame.Surface((16 * nx, 16 * ny), pygame.SRCALPHA)
+    pygame.surfarray.pixels3d(flaeche)[:] = np.clip(np.array(farbe) * (1 - 0.16 * rand) + korn, 0, 255).astype(np.uint8)
+    pygame.surfarray.pixels_alpha(flaeche)[:] = (255 * deckung * (maske[16:-16, 16:-16] > 0)).astype(np.uint8)
+    return flaeche
+
+
+@functools.lru_cache(maxsize=60)
+def lichtschein(durchmesser, staerke):
+    """Weicher warmer Schein fuer leuchtende Herden."""
+    klein = pygame.Surface((64, 64), pygame.SRCALPHA)
+    for r in range(32, 0, -1):
+        pygame.draw.circle(klein, (255, 236, 140, int(staerke * (1 - r / 32) ** 1.3)), (32, 32), r)
+    return pygame.transform.smoothscale(klein, (durchmesser, durchmesser))
 
 
 @functools.lru_cache(maxsize=200)
@@ -231,7 +334,7 @@ class DarstellungMixin:
             return
         self.karteNeuBreite = None
         ausschnitt = pygame.Rect(self.getMapPos((0, 0)) + (breite / self.zoomfaktor, HOEHE / self.zoomfaktor))
-        self.mapzoomed = zuschneiden_image(self.mapPicture, ausschnitt, self.zoomfaktor)
+        self.mapzoomed = scharfVergroessern(self.mapPicture, ausschnitt, self.zoomfaktor)
         if self.vegetation is not None:
             sicht = ausschnitt.clip(self.mapPicture.get_rect())
             # etwas groesser ausschneiden (ganze Felder), damit beim Verschieben nichts springt
@@ -261,16 +364,79 @@ class DarstellungMixin:
                     w = int(b * (glanz - 0.4) * 1.6) + 1
                     pygame.draw.line(self.screen, (214, 238, 250), (sx - w, sy), (sx + w, sy), 1 if z < 1.6 else 2)
 
+    # ---------------------------------------------------------------- Wo geht es einer Art gut?
+    def eignungBerechnen(self, art):
+        """Kleines Bild (vier Pixel pro Feld): gruen = Klima und Nahrung passen, dunkel = hier kann die Art nicht leben."""
+        g, stats = self.game, ARTSTATS[art]
+        nx, ny = self.tilenbrx, self.tilenbry
+        if stats["HerbiV"]:
+            nahrung = np.clip(g.pflanzen / 1.2, 0, 1)
+        else:
+            nahrung = np.zeros((nx, ny))
+        for t in g.livingThings:  # Beute in der Naehe
+            if t.desc in stats["Targets"] and t.alive:
+                x, y = t.tile
+                nahrung[max(0, x - 4):x + 5, max(0, y - 4):y + 5] += min(1, t.popGroesse / 20) * (0.35 if stats["HerbiV"] else 0.8)
+        nahrung = np.clip(nahrung / max(0.3, float(nahrung.max())), 0, 1)  # die besten Stellen leuchten immer deutlich
+        if stats.get("Aasfresser"):
+            nahrung = np.maximum(nahrung, 0.6)
+        klima, gueltig = {}, {}
+        for terrain in TEMP:
+            abweichung = (g.getTemp(terrain, (0, 0)) - stats["OptimalTemp"]) / stats["Temprange"]
+            klima[terrain] = math.exp(-abweichung ** 2 / 2)
+            erlaubt = stats["ValidTerrains"]
+            gueltig[terrain] = (erlaubt == "all" or terrain in erlaubt) and SWIMIN[terrain] <= stats["Swim"]
+        bild = pygame.Surface((2 * nx, 2 * ny), pygame.SRCALPHA)
+        for x in range(nx):
+            for y in range(ny):
+                for k, terrain in enumerate(g.tileMatrix[x][y]["Terrain"]):
+                    if gueltig[terrain]:
+                        gut = klima[terrain] * (0.25 + 0.75 * nahrung[x, y])
+                        farbe = (70, 235, 90, int(150 * max(0.0, gut - 0.2) / 0.8)) if gut > 0.2 else (40, 30, 40, 60)
+                    else:
+                        farbe = (30, 24, 40, 120)
+                    bild.set_at((2 * x + k % 2, 2 * y + k // 2), farbe)
+        return bild
+
+    def eignungZeichnen(self, art):
+        schluessel = (art, self.game.frames // (3 * FPSGAME), len(self.game.livingThings))
+        if getattr(self, "eignung", (None,))[0] != schluessel:
+            self.eignung = (schluessel, self.eignungBerechnen(art))
+        lage = (schluessel, self.posmap, self.zoomfaktor)
+        if getattr(self, "eignungBild", (None,))[0] != lage:
+            klein, f = self.eignung[1], 8 * self.zoomfaktor
+            x0, y0 = max(0, int(-self.posmap[0] // f)), max(0, int(-self.posmap[1] // f))
+            x1 = min(klein.get_width(), int((BARBREITE - self.posmap[0]) // f) + 2)
+            y1 = min(klein.get_height(), int((HOEHE - self.posmap[1]) // f) + 2)
+            if x1 <= x0 or y1 <= y0:
+                return
+            gross = pygame.transform.smoothscale(klein.subsurface((x0, y0, x1 - x0, y1 - y0)), (int((x1 - x0) * f), int((y1 - y0) * f)))
+            self.eignungBild = (lage, gross, (int(self.posmap[0] + x0 * f), int(self.posmap[1] + y0 * f)))
+        self.screen.blit(self.eignungBild[1], self.eignungBild[2])
+
     # ---------------------------------------------------------------- Gelaende neu bemalen
+    def gelaendeNachmalen(self):
+        """Nach dem Laden eines Spielstands: alles bemalen, was sich seit Spielbeginn geaendert hat."""
+        from gameclass import getTileTerrainAndSet
+        geaendert = {}
+        for x in range(self.tilenbrx):
+            for y in range(self.tilenbry):
+                jetzt = self.game.tileMatrix[x][y]["Terrain"]
+                if jetzt[0] in GELAENDEFARBEN and len(set(jetzt)) == 1 and list(jetzt) != list(getTileTerrainAndSet(self.game.mapFile, (x, y))):
+                    geaendert.setdefault(jetzt[0], []).append((x, y))
+        for terrain, felder in geaendert.items():
+            self.gelaendeMalen(felder, terrain)
+
     def gelaendeMalen(self, felder, terrain):
         """Bemalt geaenderte Felder in allen vier Jahreszeiten; terrain None = urspruengliches Gelaende."""
         rng = random.Random(len(felder) + sum(x * 7 + y for x, y in felder))
         kreise = []
         if terrain is not None:
+            innen = set(felder) if terrain in (FOREST, WETLAND) else {
+                (x, y) for x, y in felder if all((x + dx, y + dy) in felder for dx in (-1, 0, 1) for dy in (-1, 0, 1))}
             for x, y in felder:
-                for _ in range(2):
+                for _ in range(2 if (x, y) in innen else 0):
                     kreise.append((x * 16 + rng.randint(1, 15), y * 16 + rng.randint(1, 15), rng.randint(4, 7)))
-        menge = set(felder)
         for nr, bild in enumerate(self.saisonBilder):
             if terrain is None:
                 for x, y in felder:
@@ -281,12 +447,7 @@ class DarstellungMixin:
                 farbe = mischfarbe(farbe, (236, 242, 250), 0.55 if terrain != COASTWATER else 0.2)
             elif nr == 2 and terrain in (FOREST, WETLAND):
                 farbe = mischfarbe(farbe, (200, 140, 60), 0.45)
-            for x, y in felder:  # runde Ecken am Rand der Flaeche
-                offen = [(x - 1, y) not in menge, (x + 1, y) not in menge, (x, y - 1) not in menge, (x, y + 1) not in menge]
-                l, r, o, u = offen
-                pygame.draw.rect(bild, farbe, (x * 16, y * 16, 16, 16), border_radius=0,
-                                 border_top_left_radius=7 if l and o else 0, border_top_right_radius=7 if r and o else 0,
-                                 border_bottom_left_radius=7 if l and u else 0, border_bottom_right_radius=7 if r and u else 0)
+            bild.blit(gelaendeflaeche(felder, farbe), (16 * min(x for x, _ in felder), 16 * min(y for _, y in felder)))
             tinte = (70, 56, 50)
             for x, y, r in sorted(kreise, key=lambda k: k[1]):
                 if terrain == FOREST:  # Baeume
@@ -311,11 +472,11 @@ class DarstellungMixin:
         return self.tierbilder.grundbreite(art) * 1.12 * self.zoomfaktor ** 0.78 * zusatz
 
     def tierInfo(self, obj):
-        """(Unterart, Gene, krank, Winkel, versteckt), auch im Multiplayer."""
+        """(Unterart, Gene, krank, Winkel, versteckt, Spezialform), auch im Multiplayer."""
         if self.singleplayer:
-            return obj.unterart, obj.gene, obj.istKrank(), obj.angle, obj.istVersteckt()
+            return obj.unterart, obj.gene, obj.istKrank(), obj.angle, obj.istVersteckt(), obj.spezial
         z = obj[-1]
-        return z["unterart"], z["gene"], z["krank"], z["winkel"], z["versteckt"]
+        return z["unterart"], z["gene"], z["krank"], z["winkel"], z["versteckt"], z["spezial"]
 
     def formation(self, herdenId, anzahl):
         """Feste Plaetze der gezeichneten Tiere rund um die Herdenmitte: (dx, dy, Phase)."""
@@ -338,6 +499,7 @@ class DarstellungMixin:
         self.baueZeichnen(sichtbreite)
         self.schutzZeichnen()
         self.aasZeichnen(sichtbreite)
+        nacht = self.game.istNacht()
         zeichnen = []  # (y, Bild, x, y oben) - von hinten nach vorne
         rand = 60 * max(1, z)
         for obj in self.gameInfo:
@@ -350,7 +512,7 @@ class DarstellungMixin:
             x, y = self.getScreenPos(pos)
             if not (-rand < x < sichtbreite + rand and -rand < y < HOEHE + rand):
                 continue
-            unterart, gene, krank, winkel, versteckt = self.tierInfo(obj)
+            unterart, gene, krank, winkel, versteckt, spezial = self.tierInfo(obj)
             if versteckt:
                 continue  # im Bau sind nur die Augen zu sehen (baueZeichnen)
             fliegt = self.isFlying(obj)
@@ -362,8 +524,9 @@ class DarstellungMixin:
             links = self.richtung.get(herdenId, False)
             startpop = TIERSTARTPOP[art]
             gezeigt = min(7, max(1, round(math.sqrt(anzahl / startpop) * 2.3))) if anzahl > 1 else 1
-            breite = self.spriteBreite(art, (1 + 0.085 * gene[oekologie.GROESSE]) * (0.86 if gezeigt > 2 else 1))
-            bild = self.tierbilder.holen(art, fliegt, unterart, breite, links, krank)
+            breite = self.spriteBreite(art, (1 + 0.085 * gene[oekologie.GROESSE]) * (0.86 if gezeigt > 2 else 1)
+                                       * (1.35 if spezial == "riese" else 1))
+            bild = self.tierbilder.holen(art, fliegt, unterart, breite, links, krank, spezial)
             bw, bh = bild.get_size()
             streuung = breite * (0.55 + 0.1 * gezeigt)
             if spieler != -1 and self.zeigeSpieler:
@@ -372,6 +535,9 @@ class DarstellungMixin:
                 rw, rh = rw // 3 * 3, rh // 3 * 3  # wenige verschiedene Groessen
                 self.screen.blit(spielerRing(max(9, rw), max(6, rh), FARBENSPIELER[spieler]),
                                  (x - rw // 2, y - rh // 2 + int(bh * 0.28)))
+            if spezial == "leuchtend":  # nachts weithin sichtbar
+                d = int((2.2 * streuung + 2.0 * bw) * (1 + 0.05 * math.sin(t * 2 + herdenId))) // 4 * 4 + 4
+                self.screen.blit(lichtschein(d, 110 if nacht else 50), (x - d // 2, y - d // 2))
             imWasser = art in WASSERTIERE and art != "Krabbe"
             for dx, dy, phase in self.formation(herdenId, gezeigt):
                 px = x + dx * streuung + (math.sin(t * 0.7 + phase) * 0.12 * streuung if bewegt else 0)
@@ -387,6 +553,13 @@ class DarstellungMixin:
                     sb = int(bw * (0.55 if fliegt else 0.7)) // 2 * 2 + 2
                     self.screen.blit(weicheEllipse(sb, max(3, sb // 3), (20, 26, 30, 62)), (px - sb // 2, py + bh * 0.36))
                 zeichnen.append((py, bild, px - bw / 2, py - bh / 2 - hoehe))
+            if spezial == "kinderreich":  # Jungtiere wuseln um die Herde
+                jung = self.tierbilder.holen(art, fliegt, unterart, breite * 0.55, not links, krank)
+                for k in range(3):
+                    a = t * 0.8 + k * 2.1 + herdenId
+                    px, py = x + math.cos(a) * streuung * 1.25, y + math.sin(a) * streuung * 0.75
+                    zeichnen.append((py, jung, px - jung.get_width() / 2, py - jung.get_height() / 2
+                                     - abs(math.sin(t * 11 + k)) * 3 * z ** 0.8))
             if schlaeft and int(t * 1.2 + herdenId) % 3 == 0:
                 zeichnen.append((y + 1, FONT3B.render("z z", 1, (250, 250, 255)), x + bw * 0.3, y - bh))
             if krank:

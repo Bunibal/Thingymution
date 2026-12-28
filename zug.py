@@ -2,9 +2,11 @@
 Execute (client.py) erbt von ZugMixin. Der Zug hat drei Phasen (self.phase):
 "steine" (Kategorien gewichten), "wahl" (eine Karte aus der Hand) und "spielen" (Ziele auf der Karte anklicken)."""
 import math
+import random
 
 import einstellungen
 import oekologie
+import speicher
 import toene
 from Bildermusicsounds import *
 from cards import *
@@ -19,6 +21,19 @@ KATEGORIEFARBEN = {MUTATIONEN: (178, 126, 214), UMWELT: (232, 164, 84), FLIEGER:
                    LANDTIERE: (124, 186, 96), WASSERTIERE: (74, 150, 206)}
 
 
+# Todesursache -> kurzer Text im Rundenbericht (bei Raeubern steht die Art selbst als Grund)
+TODESGRUENDE = {"verhungert": "Hunger", "ertrunken": "ertrunken", "zu eng": "zu eng", "Seuche": "Seuche"}
+
+
+def todesgrund(grund):
+    """Ganzer Satzteil fuer Meldungen, zum Beispiel "gefressen von Fuchs"."""
+    if grund is None:
+        return ""
+    return {"verhungert": "sie sind verhungert", "ertrunken": "sie sind ertrunken", "zu eng": "ihr Revier war zu eng",
+            "Seuche": "eine Seuche", "Hitze": "zu heiß", "Kälte": "zu kalt", "Gift": "vergiftete Beute", "Meteor": "ein Meteor",
+            "Granate": "eine Granate"}.get(grund, "gefressen (%s)" % grund)
+
+
 class ZugMixin:
     STEINREIHENFOLGE = [LANDTIERE, WASSERTIERE, FLIEGER, MUTATIONEN, UMWELT]
 
@@ -26,7 +41,10 @@ class ZugMixin:
     def neuerZug(self):
         toene.spielen("zug")
         self.zumMenue = False
+        if self.singleplayer:
+            speicher.sichern(self)
         self.skilltreePoints += SKILLPUNKTEPROZUG
+        self.wahlMerker = {}         # Herde -> gezogene Mutationen, damit erneutes Anklicken nichts Neues auslost
         self.stonetype = len(ZUGBUTTONS) * [0]
         self.steineOnTable = STEINEANZAHL
         self.kartenGespielt = 0
@@ -60,9 +78,12 @@ class ZugMixin:
             for event in pygame.event.get():
                 self.zugEreignis(event)
             pygame.display.flip()
+        self.tiere = []  # nicht gesetzte Tiere verfallen mit dem Zug
 
     def zugZeichnen(self):
         self.karteZeichnen()
+        if self.phase == "spielen" and self.aktiveKarte.type in TIERKARTEN and self.tiere:
+            self.eignungZeichnen(self.tiere[0])
         self.gesTiere = 0
         self.herdenZeichnen(BARBREITE)
         if self.singleplayer:
@@ -71,7 +92,8 @@ class ZugMixin:
         karte = self.aktiveKarte
         if self.phase == "spielen" and self.mutationWahl is None:
             self.zieleMarkieren(karte)
-        self.effekteZeichnen()
+        if self.phase != "wahl":
+            self.effekteZeichnen()
         if self.phase == "spielen":
             self.herdenInfoZeichnen()
             self.umgebungsAnzeige(self.tiere[0] if karte.type in TIERKARTEN and self.tiere else None)
@@ -79,11 +101,14 @@ class ZugMixin:
         if self.singleplayer:
             self.saisonAnzeige(BARBREITE)
             self.tickerZeichnen(BARBREITE)
+        if self.zeigeStats and self.phase == "spielen":
+            self.statistikZeichnen()
         if self.phase == "steine":
             self.steinPanelZeichnen()
             self.hinweisLeiste("Lege %i Steine auf die Kategorien (Rechtsklick: alle auf eine)" % self.steineOnTable)
         elif self.phase == "wahl":
             self.handZeichnen()
+            self.effekteZeichnen()  # Hinweise auf der Hand muessen vor den Karten stehen
             self.hinweisLeiste("Wähle eine Karte (%i von %i gespielt) – oder „Zug beenden“"
                                % (self.kartenGespielt, ANZAHLKARTENSPIELEN))
         else:
@@ -176,22 +201,32 @@ class ZugMixin:
                 self.stonetype[kat] += anzahl
                 toene.spielen("klick")
                 if self.steineOnTable == 0:
-                    self.karten = handkarten(self.stonetype)
+                    self.karten = self.handZiehen()
                     self.kartenAnordnen(self.karten)
                     self.kartenStart = pygame.time.get_ticks()
                     self.phase = "wahl"
                 return
 
+    def handZiehen(self):
+        """Zieht Handkarten. Wer noch keine Tiere hat, bekommt mindestens zwei Tierkarten, sonst waere der Zug verloren."""
+        karten = handkarten(self.stonetype)
+        if self.singleplayer and not any(t.player == 0 for t in self.game.livingThings):
+            tierkarten = [k for k in karten if k.type in TIERKARTEN]
+            for n in range(2 - len(tierkarten)):
+                andere = next(i for i, k in enumerate(karten) if k.type not in TIERKARTEN)
+                karten[andere] = random.choice(KARTEN_VORHANDEN[LANDTIERE])()
+        return karten
+
     def steinPanel(self):
         breite = min(BARBREITE - 80, 1100)
-        hoehe = min(330, HOEHE - 260)
+        hoehe = min(330, HOEHE - 260 if HOEHE >= 760 else HOEHE - 400)
         flaeche = pygame.Rect(0, 0, max(breite, 560), hoehe)
         bericht = self.berichtHoehe()
         flaeche.midtop = (BARBREITE // 2, max(70, (HOEHE - 90 - hoehe - bericht) // 2 + 20))
         return flaeche
 
     def berichtHoehe(self):
-        return 214 if self.singleplayer and HOEHE >= 760 else 0
+        return 0 if not self.singleplayer else 214 if HOEHE >= 760 else 188
 
     def steinFelder(self):
         """Ein Feld pro Kategorie (Index wie in ZUGBUTTONS), nebeneinander im Panel."""
@@ -281,18 +316,32 @@ class ZugMixin:
                 pygame.draw.line(self.screen, (70, 130, 210), (x + dx * r, y + 0.6 * r), (x + dx * r - 3, y + 0.76 * r), 3)
 
     # ---------------------------------------------------------------- Rundenbericht
-    def berichtErstellen(self):
-        """Was seit dem letzten Zug passiert ist: eigene Bestaende (vorher, jetzt), sortiert nach Veraenderung."""
+    def zugMerken(self):
+        """Bestand am Ende des Zuges (mit den gerade gesetzten Tieren): Vergleichsstand fuer den naechsten Rundenbericht."""
+        self.zugBestand = self.eigenerBestand()
+        self.zugTode = {art: g.copy() for (spieler, art), g in self.game.tode.items() if spieler == 0}
+
+    def eigenerBestand(self):
         jetzt = {}
         for t in self.game.livingThings:
             if t.alive and t.player == 0:
                 jetzt[t.desc] = jetzt.get(t.desc, 0) + t.popGroesse
-        vorher = getattr(self, "zugBestand", None)
+        return jetzt
+
+    def berichtErstellen(self):
+        """Was seit dem letzten Zug passiert ist: eigene Bestaende (vorher, jetzt), sortiert nach Veraenderung."""
+        jetzt, vorher = self.eigenerBestand(), self.zugBestand
         self.bericht = None
         if vorher is not None:
             arten = sorted(set(vorher) | set(jetzt), key=lambda a: -abs(math.log((jetzt.get(a, 0) + 2) / (vorher.get(a, 0) + 2))))
-            self.bericht = [(a, vorher.get(a, 0), jetzt.get(a, 0)) for a in arten]
-        self.zugBestand = jetzt
+            self.bericht = [(a, vorher.get(a, 0), jetzt.get(a, 0), self.hauptgrund(a)) for a in arten]
+
+    def hauptgrund(self, art):
+        """Woran die meisten eigenen Tiere dieser Art seit dem letzten Zug gestorben sind."""
+        tode = self.game.tode.get((0, art), {})
+        alt = (self.zugTode or {}).get(art, {})
+        neu = {g: n - alt.get(g, 0) for g, n in tode.items() if n > alt.get(g, 0)}
+        return max(neu, key=neu.get) if neu else None
 
     def berichtZeichnen(self, rect):
         """Unter den Steinen: links dein Oekosystem mit Tipp, rechts die Gegner (oder die Herausforderung)."""
@@ -306,7 +355,7 @@ class ZugMixin:
         y += 28
         if self.bericht:
             spalte = breite // 2
-            for n, (art, vorher, jetzt) in enumerate(self.bericht[:6]):
+            for n, (art, vorher, jetzt, grund) in enumerate(self.bericht[:6]):
                 zx, zy = x + (n % 2) * spalte, y + (n // 2) * 28
                 bild = self.tierbilder.holen(art, False, None, 26, False)
                 self.screen.blit(bild, bild.get_rect(center=(zx + 14, zy + 12)))
@@ -317,7 +366,13 @@ class ZugMixin:
                 if jetzt != vorher:
                     r = 1 if jetzt > vorher else -1
                     pygame.draw.polygon(self.screen, farbe, [(px, zy + 13 + 5 * r), (px + 12, zy + 13 + 5 * r), (px + 6, zy + 13 - 6 * r)])
-                self.screen.blit(FONT3B.render("%i" % jetzt if jetzt else "weg", 1, farbe), (px + 18, zy))
+                wert = FONT3B.render("%i" % jetzt if jetzt else "weg", 1, farbe)
+                self.screen.blit(wert, (px + 18, zy))
+                if jetzt < 0.8 * vorher and grund:  # Einbruch: gleich dazusagen, warum
+                    frei = x + (n % 2 + 1) * spalte - (px + 26 + wert.get_width())
+                    kurz = TODESGRUENDE.get(grund, grund)
+                    if FONT4.size(kurz)[0] <= frei:
+                        self.screen.blit(FONT4.render(kurz, 1, (150, 90, 70)), (px + 24 + wert.get_width(), zy + 3))
             y += 28 * min(3, (len(self.bericht[:6]) + 1) // 2) + 4
         pygame.draw.circle(self.screen, (246, 196, 70), (x + 10, y + 13), 9)  # Gluehbirne
         pygame.draw.rect(self.screen, (120, 104, 90), (x + 6, y + 21, 8, 5), border_radius=2)
@@ -527,7 +582,7 @@ class ZugMixin:
 
     def kartenHinweis(self, karte):
         if karte.type in TIERKARTEN and self.tiere:
-            text = "Klick auf die Karte: %s setzen (noch %i)" % (self.tiere[0], len(self.tiere))
+            text = "Klick auf die Insel: %s setzen (noch %i). Grün: hier geht es der Art gut" % (self.tiere[0], len(self.tiere))
         elif karte.type in HERDENKARTEN:
             text = "%s: klicke eine deiner Herden an (noch %i)" % (karte.desc, karte.targetNbr - self.kartenGenutzt)
         elif karte.type == "Umwelt" and karte.targeting == "TILE":

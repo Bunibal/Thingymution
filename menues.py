@@ -10,6 +10,7 @@ import artenbuch
 import einstellungen
 import herausforderungen
 import oekologie
+import speicher
 import toene
 from Bildermusicsounds import *
 from gameconstants import FPSMENU
@@ -43,7 +44,7 @@ ANLEITUNG = [
      ["Vielfalt: Jede Art mit mindestens 3 Tieren zählt, bis zu 11 Arten.",
       "Nahrungsnetz: Es gibt fünf Rollen (Pflanzenfresser, Jäger, Spitzenräuber, Aufräumer, Ingenieure). Jede besetzte Rolle "
       "und jedes Paar aus eigenem Räuber und eigener Beute bringt Punkte.",
-      "Balance: Keine Art sollte alle anderen verdrängen. Unterarten: Neue Unterarten in deinem Ökosystem zählen extra.",
+      "Balance: Keine Art sollte alle anderen verdrängen. Formen: Jede Unterart und jede Spezialform zählt extra.",
       "Mit N öffnest du das Nahrungsnetz, mit P die Bestandskurven. Unter den Steinen steht immer ein Tipp, was gerade fehlt."]),
     ("Räuber und Beute", "Fuchs",
      ["Pflanzenfresser grasen die Insel ab. Kahle Stellen werden braun und erholen sich nur langsam, also ziehen Herden weiter.",
@@ -60,11 +61,11 @@ ANLEITUNG = [
       "Kleine Herden in fremder Umgebung verändern sich am schnellsten. „Evolutionsschub“ hilft nach, „Genfluss“ verbreitet "
       "gute Eigenschaften in der Nachbarschaft."]),
     ("Der Mutationsbaum", "Ziege",
-     ["Jede Runde bekommst du einen Mutationspunkt. Stufe 1 kostet 1 Punkt, Stufe 2 kostet 2, Stufe 3 kostet 3.",
-      "Fünf Pfade: Überleben (mehr Nachwuchs), Flucht (schnell und klug), Jagd (bessere Räuber), Evolution (anpassungsfähig, "
-      "klimafest, amphibisch) und Gemeinschaft (Abwehrkräfte, guter Boden, Symbiose).",
-      "Mit der Karte „Mutiere“ gibst du bis zu drei Herden je eine Mutation. Du wählst aus drei Vorschlägen, und die "
-      "Nachkommen erben sie."]),
+     ["Jede Runde bekommst du einen Mutationspunkt. Stufe 1 kostet 1 Punkt, Stufe 2 kostet 2, eine Spezialform 3.",
+      "Jeder Pfad endet in zwei Spezialformen: Kinderreich oder Riesenwuchs, Flügel oder Giftig, Blitzjäger oder Rudeljagd, "
+      "Amphibisch oder Allesfresser, Symbiose oder Leuchtwächter. Eine Herde kann nur eine davon tragen, und man sieht sie ihr an.",
+      "Mit der Karte „Mutiere“ gibst du bis zu drei Herden je eine Mutation. Du wählst aus drei Vorschlägen. "
+      "Nachkommen erben sie, und durch Paarung breiten sie sich langsam unter Artgenossen in der Nähe aus."]),
     ("Die Insel lebt", "Falke",
      ["Alle 2 Runden wechselt die Jahreszeit. Der Sommer ist heiß, im Winter ist es kalt und es wächst kaum Futter. "
       "Bären halten dann Winterschlaf.",
@@ -119,10 +120,11 @@ class MenueMixin:
 
     # ---------------------------------------------------------------- Hauptmenue
     def menu(self):
-        eintraege = [("Neues Spiel", self.neuesSpielMenu), ("Herausforderungen", self.herausforderungsMenu),
+        alle = [("Weiterspielen", self.weiterspielen), ("Neues Spiel", self.neuesSpielMenu), ("Herausforderungen", self.herausforderungsMenu),
                      ("Artenbuch", self.artenbuchMenu), ("Mehrspieler", self.ipmenu), ("Anleitung", self.anleitung),
                      ("Optionen", self.optionenMenu), ("Beenden", None)]
         while True:
+            eintraege = alle if speicher.vorhanden() else alle[1:]
             abstand = min(82, (HOEHE - 130) // len(eintraege))
             oben = max(20, HOEHE // 2 - abstand * len(eintraege) // 2 + 30)
             knoepfe = [ButtonNormal((max(30, BREITE // 20), oben + abstand * i), name) for i, (name, _) in enumerate(eintraege)]
@@ -448,11 +450,15 @@ class MenueMixin:
         hintergrund = self.abgedunkelt()
         while True:
             knoepfe = self.menueKnoepfe(["Weiter", "Optionen", "Hauptmenü", "Beenden"])
+            hinweis = FONT3.render("Gespeichert wird zu Beginn jedes Zuges. Im Hauptmenü geht es mit „Weiterspielen“ weiter.", 1,
+                                   (250, 240, 215)) if self.singleplayer else None
             wahl = None
             while wahl is None:
                 self.uhr.tick(FPSMENU)
                 self.screen.blit(hintergrund, (0, 0))
                 self.ueberschrift("Pause", HOEHE // 8)
+                if hinweis is not None:
+                    self.screen.blit(hinweis, hinweis.get_rect(midbottom=(BREITE // 2, HOEHE - 24)))
                 for k in knoepfe:
                     k.blitButton(self.screen)
                 pygame.display.flip()

@@ -38,21 +38,23 @@ class Skilltree:
             pygame.draw.line(self.hintergrund, mischen(HINTERGRUND_OBEN, HINTERGRUND_UNTEN, y / hoehe), (0, y), (breite, y))
         self.titel = FONT1.render("Mutationsbaum", 1, (250, 240, 215))
         erklaerung = ("Schalte Mutationen mit einem Klick frei. Die Karte „Mutiere“ entwickelt eine Herde "
-                      "Stufe für Stufe entlang deiner freigeschalteten Pfade weiter.")
+                      "Stufe für Stufe weiter. Ganz oben wartet die Wahl: jede Herde kann nur eine einzige Spezialform tragen.")
         self.erklaerung = [FONT3.render(z, 1, (225, 225, 205)) for z in umbrechen(erklaerung, FONT3, breite - 80)]
         self.punkteY = 34 + self.titel.get_height() + sum(z.get_height() + 2 for z in self.erklaerung) + 8
         oben = self.punkteY + 44 + 24
-        self.knotenGroesse = (min(250, breite // len(ZWEIGE) - 26), 112)
+        reihen = len(skilltreeslug) + 1  # die beiden Spezialformen eines Pfads stehen uebereinander
+        self.knotenGroesse = (min(250, breite // len(ZWEIGE) - 26), min(112, (hoehe - oben - 90) // reihen - 22))
         kw, kh = self.knotenGroesse
         self.zweigLabelY = oben
         yOben = oben + 50 + kh // 2
         yUnten = hoehe - 40 - kh // 2
-        abstand = (yUnten - yOben) / (len(skilltreeslug) - 1)
+        abstand = (yUnten - yOben) / (reihen - 1)
         self.rects = {}
         for ebene, knoten in enumerate(skilltreeslug):
             for i, _ in enumerate(knoten):
                 rect = pygame.Rect(0, 0, kw, kh)
-                rect.center = (int(breite * (i + 0.5) / len(ZWEIGE)), int(yUnten - ebene * abstand))
+                reihe = ebene + (i % 2 if ebene == SPEZIAL else 0)
+                rect.center = (int(breite * (zweigVon((ebene, i)) + 0.5) / len(ZWEIGE)), int(yUnten - reihe * abstand))
                 self.rects[(ebene, i)] = rect
         # Hintergrundspalten und Verbindungslinien aendern sich nicht -> einmal vorzeichnen
         for i, zweig in enumerate(ZWEIGE):
@@ -100,20 +102,28 @@ class Skilltree:
             if ebene == 0:
                 continue
             eltern = self.rects[(ebene - 1, skilltreeslug[ebene][i]["Parent"])]
-            farbe = ZWEIGE[i]["Farbe"] if (ebene, i) in freigeschaltet else (70, 96, 80)
+            farbe = ZWEIGE[zweigVon((ebene, i))]["Farbe"] if (ebene, i) in freigeschaltet else (70, 96, 80)
+            if ebene == SPEZIAL and i % 2:  # die zweite Spezialform steht ueber der ersten
+                eltern = self.rects[(ebene, i - 1)]
             pygame.draw.line(screen, farbe, eltern.midtop, rect.midbottom, 10)
         # Knoten
         hover = self.knotenBei(maus)
         for k, rect in self.rects.items():
             self.knotenZeichnen(screen, k, rect.move(0, -4) if k == hover else rect,
                                 self.zustand(k, freigeschaltet, punkte), puls, herdenProMutation)
+        for (ebene, i), rect in self.rects.items():
+            if ebene == SPEZIAL and i % 2:
+                text = FONT4.render("oder", 1, TINTE)
+                pille = text.get_rect(center=(rect.centerx, (rect.bottom + self.rects[(ebene, i - 1)].top) // 2)).inflate(18, 2)
+                pygame.draw.rect(screen, HOLZHELL, pille, border_radius=pille.height // 2)
+                screen.blit(text, text.get_rect(center=pille.center))
         if hover is not None:
             self.tooltip(screen, hover, self.zustand(hover, freigeschaltet, punkte), punkte, maus)
 
     def knotenZeichnen(self, screen, k, rect, zustand, puls, herdenProMutation):
         ebene, i = k
         mutation = skilltreeslug[ebene][i]["Mutation"]
-        zweigFarbe = ZWEIGE[i]["Farbe"]
+        zweigFarbe = ZWEIGE[zweigVon(k)]["Farbe"]
         schrift = TINTE
         if zustand == "frei":
             fuellung, rand, breite = mischen(zweigFarbe, (255, 255, 255), 0.55), zweigFarbe, 5
@@ -166,7 +176,7 @@ class Skilltree:
         breite = 340
         zeilen = [FONT2B.render(mutation["Titel"], 1, TINTE)]
         zeilen += [FONT3.render(z, 1, TINTE) for z in umbrechen(mutation["Beschreibung"], FONT3, breite)]
-        zeilen.append(FONT3.render(status, 1, ZWEIGE[i]["Farbe"] if zustand != "gesperrt" else (120, 60, 50)))
+        zeilen.append(FONT3.render(status, 1, ZWEIGE[zweigVon(k)]["Farbe"] if zustand != "gesperrt" else (120, 60, 50)))
         hoehe = sum(z.get_height() + 4 for z in zeilen) + 8
         box = pygame.Rect(0, 0, breite + 28, hoehe + 20)
         box.topleft = (maus[0] + 20, maus[1] + 20)
@@ -174,7 +184,7 @@ class Skilltree:
             box.bottom = maus[1] - 20
         box.clamp_ip(pygame.Rect(0, 0, self.breite, self.hoehe))
         pygame.draw.rect(screen, (252, 246, 232), box, border_radius=14)
-        pygame.draw.rect(screen, ZWEIGE[i]["Farbe"], box, 3, border_radius=14)
+        pygame.draw.rect(screen, ZWEIGE[zweigVon(k)]["Farbe"], box, 3, border_radius=14)
         y = box.top + 12
         for n, zeile in enumerate(zeilen):
             if n == len(zeilen) - 1:

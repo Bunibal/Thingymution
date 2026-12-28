@@ -24,13 +24,15 @@ JAHRESZEITTEXT = {"Frühling": "Der Frühling ist da: Pflanzen wachsen besonders
 
 class WeltMixin:
     # ---------------------------------------------------------------- Start
-    def weltStart(self):
+    def weltStart(self, neu=True):
+        """neu=False: ein Spielstand wird fortgesetzt, die Tiere sind also schon da."""
         if self.herausforderung:
-            self.herausforderung["start"](self.game)
+            if neu:
+                self.herausforderung["start"](self.game)
             self.ziele = [{"text": text, "pruefen": pruefen, "ende": ende, "erreicht": False, "stand": ""}
                           for text, pruefen, ende in self.herausforderung["ziele"]]
             self.zielePruefen(zaehlen=False)
-        else:
+        elif neu:
             self.game.wildtiereAussetzen()
         self.auftraege = auftraege.verteilen(self.playerCount)
         self.auftragErfuellt = [False] * self.playerCount
@@ -70,7 +72,8 @@ class WeltMixin:
                 jetzt = bestand.get((spieler, art), 0)
                 farbe = FARBENSPIELER[spieler]
                 if jetzt == 0 and vorher >= 5:
-                    self.melden("%s %s ausgestorben" % (art, "bei dir" if spieler == 0 else "von " + self.spielerName(spieler)), farbe)
+                    if spieler != 0:  # eigene Arten meldet benachrichtigungen() sofort und mit dem Grund
+                        self.melden("%s von %s ausgestorben" % (art, self.spielerName(spieler)), farbe)
                 elif vorher >= 20 and jetzt < vorher * 0.4:
                     self.melden("Einbruch: %s von %s -%i %%" % (art, self.spielerName(spieler), 100 * (1 - jetzt / vorher)), farbe)
                 elif vorher >= 10 and jetzt >= 2 * vorher and jetzt - vorher >= 30:
@@ -184,7 +187,7 @@ class WeltMixin:
                 self.melden("Ziel erreicht: %s" % ziel["text"], (255, 220, 120))
                 toene.spielen("freischalten")
         artenbuch.sterneSetzen(self.herausforderung["id"], sum(z["erreicht"] for z in self.ziele))
-        return letzte or all(z["erreicht"] for z in self.ziele)
+        return letzte or all(z["erreicht"] for z in self.ziele) and not self.herausforderung.get("bisZumSchluss")
 
     def zieleZeichnen(self, rect):
         """Name und Ziele der Herausforderung (im Rundenbericht)."""
@@ -223,9 +226,14 @@ class WeltMixin:
         """Sprechblase mit dem naechsten Schritt (nur in der gefuehrten Herausforderung)."""
         if not (self.herausforderung and self.herausforderung.get("anleitung")) or self.gameover:
             return
-        zeilen = umbrechen(herausforderungen.lehrerText(self), FONT3, 560)
-        box = pygame.Rect(0, 0, 660, 22 + 23 * len(zeilen))
-        box.midtop = (BARBREITE // 2 + 40, 60)
+        schmal = self.ausgewaehlteHerde() is not None  # rechts steht dann das Infofenster der Herde
+        breite = min(560, BARBREITE - 500) if schmal else 560
+        zeilen = umbrechen(herausforderungen.lehrerText(self), FONT3, breite)
+        box = pygame.Rect(0, 0, breite + 100, 22 + 23 * len(zeilen))
+        platz = self.zugpause and self.phase != "spielen" or BARBREITE >= 1180  # sonst steht links oben das Thermometer im Weg
+        box.midtop = (BARBREITE // 2 + 40, 60 if platz else 112)
+        if schmal:
+            box.right = BARBREITE - 390
         panel(self.screen, box, fuellung=(255, 248, 214), rand=(214, 150, 60), radius=18)
         bild = self.tierbilder.holen("Kaninchen", False, None, 54, False)
         self.screen.blit(bild, bild.get_rect(center=(box.left + 40, box.centery + 3 * math.sin(pygame.time.get_ticks() / 300))))

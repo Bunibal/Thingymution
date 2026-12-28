@@ -22,6 +22,15 @@ def stile():
     return list(maps.STILE)
 
 
+def registrieren(name, n):
+    """Traegt eine fertige Zufallsinsel (n x n Felder) in MAPFILES/MAPPICTURES ein und gibt ihre Nummer zurueck."""
+    karte = pytmx.TiledMap(os.path.join(ORDNER, name + ".tmx"))
+    bild = pygame.image.load(os.path.join(ORDNER, name + ".png")).convert()
+    bms.MAPFILES.append((karte, (n, n)))
+    bms.MAPPICTURES.append(bild)
+    return len(bms.MAPFILES) - 1
+
+
 class Erzeugung:
     """Erzeugt die Insel in einem Hintergrund-Thread, damit das Fenster weiter reagiert."""
 
@@ -45,10 +54,7 @@ class Erzeugung:
 
     def laden(self):
         """Nach dem Erzeugen: Karte in MAPFILES/MAPPICTURES eintragen, gibt die neue Kartennummer zurueck."""
-        karte = pytmx.TiledMap(os.path.join(ORDNER, self.name + ".tmx"))
-        bild = pygame.image.load(os.path.join(ORDNER, self.name + ".png")).convert()
-        bms.MAPFILES.append((karte, (self.n, self.n)))
-        bms.MAPPICTURES.append(bild)
+        nr = registrieren(self.name, self.n)
         # alte Zufallsinseln aufraeumen (nur die neueste behalten)
         for datei in os.listdir(ORDNER):
             if datei.startswith("zufall_") and not datei.startswith(self.name + "."):
@@ -56,4 +62,4 @@ class Erzeugung:
                     os.remove(os.path.join(ORDNER, datei))
                 except OSError:
                     pass
-        return len(bms.MAPFILES) - 1
+        return nr
