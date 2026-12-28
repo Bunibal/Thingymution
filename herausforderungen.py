@@ -162,7 +162,7 @@ HERAUSFORDERUNGEN = [
      "text": "Ein Brand hat die Insel verwüstet. Der Boden ist ausgelaugt, fast alles ist Wüste. Bring das Leben zurück!",
      "tipp": "Aufforsten, Regenzeit, Bienen, Biber und die Mutation Bodenpfleger lassen wieder etwas wachsen.",
      "ziele": [("Bringe 300 Tiere durch", tiere(300), False),
-               ("Die Insel ist zu 45 % bewachsen, und du hast 5 Arten", beide(bewachsen(45), arten(5)), False),
+               ("Die Insel ist zu 40 % bewachsen, und du hast 5 Arten", beide(bewachsen(40), arten(5)), False),
                ("Erreiche einen Index von 75", index(75), False)]},
     {"id": "winter", "name": "Ewiger Winter", "tier": "Wolf", "map": 1, "runden": 10, "gegner": (), "start": _winter,
      "text": "Auf dieser Insel wird es nie Frühling. Nur wer sich anpasst, überlebt.",
@@ -239,6 +239,8 @@ def lehrerText(client):
             if client.freigeschaltet and mutiert < 2 and any(k.type == "Mutiere" for k in client.karten):
                 return "Spiele „Mutiere“ und klicke deine größten Herden an. Zwei Mutationen in einer Herde bringen den dritten Stern."
             return winter + "Wähle bis zu drei Karten. Räuber überleben nur, wenn ihre Beute in der Nähe lebt."
+        if client.phase == "fertig":
+            return "Alle Karten sind gespielt. Mit „Rückgängig“ kannst du das letzte Tier noch versetzen, sonst beende den Zug."
         if client.aktiveKarte.type in ("Mutiere", "Evolution", "Genfluss"):
             return "Klicke eine deiner Herden an (sie haben einen farbigen Ring). Große Herden vererben die Mutation am schnellsten."
         return ("Klicke auf eine grüne Stelle der Insel, um das Tier auszusetzen: Dort passen Klima und Nahrung. Räuber gehören "
@@ -250,6 +252,9 @@ def lehrerText(client):
             return "Jetzt läuft die Zeit. Schau zu, wie deine Herden fressen und wachsen. Klicke eine an, um mehr zu erfahren."
         if runde == 1:
             return "Drücke N: Das Nahrungsnetz zeigt, wer wen frisst und welche Rollen dir noch fehlen."
+        if runde == 3:
+            return ("Die drei runden Knöpfe unten sind Eingriffe: Locke Herden zu dir, lass es regnen oder verscheuche fremde "
+                    "Räuber. Jeder kostet einen Funken Kraft.")
         return "Drücke P für die Bestände: Wenn es viele Beutetiere gibt, folgen bald mehr Räuber."
     if runde == 0:
         return "Alle 15 Sekunden gibt es Punkte. Dein Ökosystem-Index vervielfacht sie: Vielfalt, Nahrungsnetz und Balance zählen."

@@ -20,6 +20,10 @@ KATEGORIEFARBEN = {MUTATIONEN: (178, 126, 214), UMWELT: (232, 164, 84), FLIEGER:
                    LANDTIERE: (124, 186, 96), WASSERTIERE: (74, 150, 206)}
 
 
+ROLLENFARBEN = {"Pflanzenfresser": (92, 158, 74), "Jäger": (204, 92, 66), "Spitzenräuber": (150, 60, 90),
+                "Aufräumer": (120, 100, 140), "Ingenieur": (80, 130, 170)}
+
+
 # Todesursache -> kurzer Text im Rundenbericht (bei Raeubern steht die Art selbst als Grund)
 TODESGRUENDE = {"verhungert": "Hunger", "ertrunken": "ertrunken", "gestrandet": "gestrandet", "zu eng": "zu eng", "Seuche": "Seuche"}
 
@@ -57,6 +61,9 @@ class ZugMixin:
         self.inskilltree = False
         self.ansicht = None
         self.mutationWahl = None
+        self.eingriff = None
+        self.letzteHerde = self.letzteKarte = None  # fuer "Rueckgaengig"
+        self.beendenBis = 0          # so lange gilt der zweite Klick auf "Zug beenden" als Bestaetigung
         self.zugpause = True
         if self.singleplayer:
             self.berichtErstellen()
@@ -97,6 +104,8 @@ class ZugMixin:
             self.herdenInfoZeichnen()
             self.umgebungsAnzeige(self.tiere[0] if karte.type in TIERKARTEN and self.tiere else None)
             self.zoomKnoepfeZeichnen()
+        if self.phase in ("spielen", "fertig"):
+            self.minikarteZeichnen()
         if self.singleplayer:
             self.saisonAnzeige(BARBREITE)
             self.tickerZeichnen(BARBREITE)
@@ -105,6 +114,8 @@ class ZugMixin:
         if self.phase == "steine":
             self.steinPanelZeichnen()
             self.hinweisLeiste("Lege %i Steine auf die Kategorien (Rechtsklick: alle auf eine)" % self.steineOnTable)
+        elif self.phase == "fertig":
+            self.hinweisLeiste("Alle Karten gespielt: Beende den Zug mit der Eingabetaste oder dem Knopf rechts unten")
         elif self.phase == "wahl":
             self.handZeichnen()
             self.effekteZeichnen()  # Hinweise auf der Hand muessen vor den Karten stehen
@@ -123,7 +134,9 @@ class ZugMixin:
         endTurnButton, nextCardButton = self.zugKnoepfe()
         if self.phase == "spielen":
             self.knopf(nextCardButton, "Karte zurück" if self.kartenGenutzt == 0 else "Karte fertig")
-        self.knopf(endTurnButton, "Zug beenden")
+        self.knopf(endTurnButton, "Wirklich beenden?" if pygame.time.get_ticks() < self.beendenBis else "Zug beenden")
+        if self.rueckgaengigMoeglich():
+            self.knopf(self.zurueckKnopf(), "Rückgängig" if HOEHE < 800 else "Rückgängig (Z)")
 
     def zugEreignis(self, event):
         self.standardHandling(event)
@@ -138,8 +151,10 @@ class ZugMixin:
                 elif self.pauseMenu() == "menue":
                     self.zumMenue = True
                     self.zugpause = False
-            elif event.key == pygame.K_RETURN:
-                self.zugpause = False
+            elif event.key in (pygame.K_RETURN, pygame.K_KP_ENTER):
+                self.zugBeenden()
+            elif event.key in (pygame.K_z, pygame.K_BACKSPACE):
+                self.rueckgaengig()
             self.gemeinsameTaste(event)
         elif event.type == pygame.KEYUP:
             self.gemeinsameTaste(event)
@@ -157,13 +172,15 @@ class ZugMixin:
                     self.auswaehlen(self.herdeBei(event.pos))
             self.auswahlErlaubt = False
         elif links and endTurnButton.collidepoint(event.pos):
-            self.zugpause = False
+            self.zugBeenden()
         elif links and self.phase == "spielen" and nextCardButton.collidepoint(event.pos):
             toene.spielen("klick")
             if self.kartenGenutzt == 0:
                 self.karteZurueck()
             else:
                 self.nextcard()
+        elif links and self.rueckgaengigMoeglich() and self.zurueckKnopf().collidepoint(event.pos):
+            self.rueckgaengig()
         elif links and self.leisteKlick(event.pos):
             pass
         elif event.type != pygame.MOUSEBUTTONDOWN:
@@ -177,6 +194,8 @@ class ZugMixin:
                 self.zielErledigt()
             elif event.button == pygame.BUTTON_RIGHT:
                 self.mutationWahl = None
+        elif links and self.phase in ("spielen", "fertig") and self.minikarteKlick(event.pos):
+            pass
         elif self.phase == "steine":
             if event.button in (pygame.BUTTON_LEFT, pygame.BUTTON_RIGHT):
                 self.steinLegen(event.pos, alle=event.button == pygame.BUTTON_RIGHT)
@@ -188,7 +207,7 @@ class ZugMixin:
         elif links:
             self.auswahlErlaubt = True
             self.verschiebenStart()
-        elif event.button == pygame.BUTTON_RIGHT and event.pos[0] < BARBREITE:
+        elif self.phase == "spielen" and event.button == pygame.BUTTON_RIGHT and event.pos[0] < BARBREITE:
             self.karteAnwenden(self.aktiveKarte, event.pos)
 
     # ---------------------------------------------------------------- Phase 1: Steine
@@ -439,6 +458,8 @@ class ZugMixin:
         gesamtB = spalten * w + (spalten - 1) * abstand
         gesamtH = reihen * h + (reihen - 1) * abstand
         x0 = bereich.centerx - gesamtB // 2
+        if x0 + gesamtB + 380 > BARBREITE:  # rechts Platz lassen, damit die Erklaerung keine Karte verdeckt
+            x0 = max(20, BARBREITE - 380 - gesamtB)
         y0 = bereich.centery - gesamtH // 2
         for i, karte in enumerate(karten):
             karte.rect = pygame.Rect(x0 + (i % spalten) * (w + abstand), y0 + (i // spalten) * (h + abstand), w, h)
@@ -461,11 +482,33 @@ class ZugMixin:
                 hover = karte
             pygame.draw.rect(self.screen, (24, 34, 28), rect.move(4, 7), border_radius=16)
             self.screen.blit(karte.bild, rect)
+            if isinstance(karte, SpawnTier):
+                self.kartenZahlen(karte, rect)
         if hover is not None:
+            hand = self.karten[0].rect.unionall([k.rect for k in self.karten])
+            daneben = pygame.Rect(hand.left, hover.rect.top, hand.width, hover.rect.height)
             if isinstance(hover, SpawnTier):
-                self.tierSteckbrief(hover.art, hover.rect, hover.anz)
+                self.tierSteckbrief(hover.art, daneben, hover.anz)
             else:
-                self.textFenster([(FONT2B, hover.desc, TINTE), (FONT3, hover.text, (90, 74, 62))], hover.rect)
+                self.textFenster([(FONT2B, hover.desc, TINTE), (FONT3, hover.text, (90, 74, 62))], daneben)
+
+    def kartenZahlen(self, karte, rect):
+        """Rolle und Punkte direkt auf der Tierkarte, dazu wie viele Tiere dieser Art man schon hat."""
+        stats = TIERE[karte.art].basestats
+        schmal = rect.width < 150
+        rolle = passend(stats["Rolle"], rect.width - 50, FONT3B, FONT4).render(stats["Rolle"], 1, (255, 255, 255))
+        schild = rolle.get_rect().inflate(18, 4)
+        schild.midtop = (rect.centerx, rect.top + 6)
+        pygame.draw.rect(self.screen, ROLLENFARBEN[stats["Rolle"]], schild, border_radius=11)
+        self.screen.blit(rolle, rolle.get_rect(center=schild.center))
+        n = int(self.eigenerBestand().get(karte.art, 0)) if self.singleplayer else 0
+        text = "%i P%s" % (POINTS[karte.art], "" if schmal and n else " pro Tier") + (" · du: %i" % n if n else "")
+        bild = passend(text, rect.width - 40, FONT3B, FONT4).render(text, 1, TINTE)
+        schild = bild.get_rect().inflate(14, 2)
+        schild.width = max(schild.width, int(rect.width * 0.66))
+        schild.center = (rect.centerx, rect.top + int(rect.height * 0.915))  # statt der Gattung, die schon die Kartenfarbe zeigt
+        pygame.draw.rect(self.screen, (255, 236, 170), schild, border_radius=10)
+        self.screen.blit(bild, bild.get_rect(center=schild.center))
 
     def karteWaehlen(self, pos):
         for karte in self.karten:
@@ -490,6 +533,7 @@ class ZugMixin:
                 self.tiere = []
                 karte.spielen(self)
             elif karte.type == "Umwelt" and karte.targeting == "NONE":
+                self.letzteHerde = None
                 karte.spielen(self)
                 self.nextcard()
             return
@@ -499,14 +543,49 @@ class ZugMixin:
         self.karten.append(self.aktiveKarte)
         self.kartenGespielt -= 1
         self.tiere = []
+        self.mutationWahl = None
         self.aktiveKarte = None
         self.phase = "wahl"
 
+    def zugBeenden(self):
+        """Mit uebrigen Steinen oder Karten fragt der erste Klick nur nach, der zweite beendet den Zug."""
+        jetzt = pygame.time.get_ticks()
+        if self.phase != "fertig" and jetzt >= self.beendenBis:
+            self.beendenBis = jetzt + 4000
+            toene.spielen("fehler")
+        else:
+            self.zugpause = False
+
+    # ---------------------------------------------------------------- Rueckgaengig
+    def rueckgaengigMoeglich(self):
+        return self.singleplayer and self.letzteHerde is not None and self.mutationWahl is None and not self.inskilltree
+
+    def zurueckKnopf(self):
+        karte = self.zugKnoepfe()[1]
+        if HOEHE < 800:
+            return karte.move(karte.width + 6, 0)
+        return karte.move(0, 0 if self.phase != "spielen" else -54)
+
+    def rueckgaengig(self):
+        """Nimmt die zuletzt gesetzte Herde zurueck; danach haengt das Tier wieder an der Maus."""
+        if not self.rueckgaengigMoeglich():
+            return
+        herde, karte = self.letzteHerde, self.letzteKarte
+        self.letzteHerde = None
+        self.game.zuruecknehmen(herde)
+        if self.aktiveKarte is not karte and self.phase == "spielen":  # schon die naechste Karte ausgespielt, aber unbenutzt
+            self.karteZurueck()
+        self.aktiveKarte = karte
+        self.kartenGenutzt = karte.anz - len(self.tiere) - 1
+        self.tiere.append(herde.desc)
+        self.phase = "spielen"
+        toene.spielen("klick")
+
     def nextcard(self):
         self.tiere = []
-        self.mutationWahl = None
+        self.mutationWahl = self.aktiveKarte = None
         if self.kartenGespielt >= ANZAHLKARTENSPIELEN or not self.karten:
-            self.zugpause = False
+            self.phase = "fertig"
         else:
             self.phase = "wahl"
 
@@ -554,6 +633,7 @@ class ZugMixin:
             pygame.draw.circle(self.screen, (110, 210, 110) if ok else (220, 80, 60), self.mauspos, int(22 * z ** 0.8), 3)
 
     def zielErledigt(self):
+        self.letzteHerde = None  # danach laesst sich das letzte Aussetzen nicht mehr zuruecknehmen
         self.kartenGenutzt += 1
         if self.kartenGenutzt >= self.aktiveKarte.targetNbr:
             self.nextcard()
@@ -571,6 +651,7 @@ class ZugMixin:
             self.tiere.pop(0)
             self.kartenGenutzt += 1
             self.spawn(art, mapPos)
+            self.letzteKarte = karte
             if not self.tiere:
                 self.nextcard()
         elif karte.type == "Umwelt" and karte.targeting == "TILE":
@@ -608,10 +689,13 @@ class ZugMixin:
     # ---------------------------------------------------------------- Knoepfe
     def zugKnoepfe(self):
         x = BARBREITE + (BREITE - BARBREITE - ButtonGame.BREITE) // 2
-        return pygame.Rect(x, HOEHE - 64, ButtonGame.BREITE, 46), pygame.Rect(x, HOEHE - 118, ButtonGame.BREITE, 46)
+        karte = pygame.Rect(x, HOEHE - 118, ButtonGame.BREITE, 46)
+        if HOEHE < 800 and self.rueckgaengigMoeglich():  # kleiner Bildschirm: teilt sich die Zeile mit "Rueckgaengig"
+            karte.width = karte.width // 2 - 3
+        return pygame.Rect(x, HOEHE - 64, ButtonGame.BREITE, 46), karte
 
     def knopf(self, rect, text):
         gehoben = rect.move(0, -2) if rect.collidepoint(self.mauspos) else rect
         self.screen.blit(pygame.transform.smoothscale(buttons1, rect.size), gehoben)
-        bild = passend(text, rect.width - 20, FONT2B, FONT2, FONT3).render(text, 1, TINTE)
+        bild = passend(text, rect.width - 20, FONT2B, FONT2, FONT3, FONT4).render(text, 1, TINTE)
         self.screen.blit(bild, bild.get_rect(center=gehoben.center))

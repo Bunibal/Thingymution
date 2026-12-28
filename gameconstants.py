@@ -114,6 +114,7 @@ SELTEN_NACHWUCHS = 0.015
 SELTEN_HUNGER = 0.6
 SELTEN_AUSWEICHEN = 2.5
 SELTEN_VERSTECKT = 2.0
+HERDEN_VIELE = 350        # ab so vielen Herden bilden sich groessere Herden statt immer neuer kleiner
 SYMBIOSE_BONUS = 0.010    # Vermehrung pro Sekunde neben zwei anderen eigenen Arten
 # Biber und Bienen
 DAMM_SEKUNDEN = 14        # so lange baut eine Biberherde an einem Damm

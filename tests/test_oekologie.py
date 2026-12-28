@@ -17,7 +17,7 @@ def test_index_belohnt_vielfalt_statt_masse():
     masse = o.oekoIndex({("Schnecke", None): 5000}, ARTSTATS)
     netz = o.oekoIndex({("Schnecke", None): 60, ("Kaninchen", None): 30, ("Fuchs", None): 8, ("Falke", None): 6,
                         ("Biene", None): 40, ("Krabbe", None): 30}, ARTSTATS)
-    assert masse["index"] < 25 < 55 < netz["index"] <= 100
+    assert masse["index"] < 25 < 50 < netz["index"] <= 100
     assert netz["faktor"] == 1 + netz["index"] / 50
     assert o.oekoIndex({}, ARTSTATS)["index"] == 0
 

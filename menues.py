@@ -39,12 +39,16 @@ ANLEITUNG = [
       "1. Lege 5 Steine auf Landtiere, Wassertiere, Flieger, Mutationen und Umwelt. Je mehr Steine auf einer Kategorie "
       "liegen, desto mehr solche Karten bekommst du. Ein Rechtsklick legt alle auf einmal.",
       "2. Du ziehst 6 Karten und spielst bis zu 3 davon. Fahre mit der Maus über eine Karte, um alles über sie zu erfahren.",
-      "3. Mit „Zug beenden“ läuft die Zeit weiter, und die Gegner machen ihren Zug."]),
+      "3. Ein falsch gesetztes Tier nimmst du mit „Rückgängig“ zurück. Mit „Zug beenden“ läuft die Zeit weiter, und die "
+      "Gegner machen ihren Zug.",
+      "Zwischen den Zügen hilfst du mit Eingriffen: Locke deine Herden, lass es regnen oder verscheuche fremde Räuber. Jeder "
+      "kostet einen Funken Kraft, alle 30 Sekunden kommt einer dazu."]),
     ("Der Ökosystem-Index", "Biber",
-     ["Vielfalt: Jede Art mit mindestens 3 Tieren zählt, bis zu 11 Arten.",
+     ["Vielfalt: Jede Art mit mindestens 3 Tieren zählt, bis zu 13 Arten. Neue Arten zählen anfangs halb und erst nach zwei Runden voll.",
       "Nahrungsnetz: Es gibt fünf Rollen (Pflanzenfresser, Jäger, Spitzenräuber, Aufräumer, Ingenieure). Jede besetzte Rolle "
       "und jedes Paar aus eigenem Räuber und eigener Beute bringt Punkte.",
-      "Balance: Keine Art sollte alle anderen verdrängen. Formen: Jede Unterart und jede Spezialform zählt extra.",
+      "Balance: Keine Art sollte alle anderen verdrängen. Was eine einzige Art über ein Drittel deiner Punkte hinaus "
+      "bringt, zählt nur noch zu einem Viertel. Formen: Jede Unterart und jede Spezialform zählt extra.",
       "Mit N öffnest du das Nahrungsnetz, mit P die Bestandskurven. Unter den Steinen steht immer ein Tipp, was gerade fehlt."]),
     ("Räuber und Beute", "Fuchs",
      ["Pflanzenfresser grasen die Insel ab. Kahle Stellen werden braun und erholen sich nur langsam, also ziehen Herden weiter.",
@@ -79,8 +83,9 @@ ANLEITUNG = [
     ("Steuerung", "Singvogel",
      ["Karte verschieben: ziehen, Pfeiltasten oder zwei Finger / Mausrad.",
       "Zoomen: die runden Knöpfe + und −, Strg/Cmd + Mausrad oder die Tasten + und −.",
-      "Leertaste: Zeit anhalten. 1, 2, 3: Spieltempo.",
-      "N: Nahrungsnetz. P: Bestände. S: Statistik. C: Spielerfarben an und aus.",
+      "Leertaste: Zeit anhalten. 1, 2, 3: Spieltempo. Q, W, E: Eingriffe. Z: letztes Tier zurücknehmen.",
+      "N: Nahrungsnetz. P: Bestände. S: Statistik. C: Spielerfarben an und aus. "
+      "Klick auf einen Namen in der Rangliste: nur dessen Herden zeigen.",
       "Herde anklicken: Gene, Mutationen und Befinden. Esc: Fenster schließen oder Pause."]),
 ]
 
@@ -249,7 +254,7 @@ class MenueMixin:
             spalten, reihen = 4, 2
             w = (tafel.width - 60 - 16 * (spalten - 1)) // spalten
             h = (tafel.height - 160 - 16) // reihen
-            felder = []
+            felder, ganzerText = [], None
             for n, eintrag in enumerate(liste):
                 r = pygame.Rect(tafel.left + 30 + (n % spalten) * (w + 16), tafel.top + 72 + (n // spalten) * (h + 16), w, h)
                 felder.append((r, eintrag))
@@ -265,10 +270,12 @@ class MenueMixin:
                     self.screen.blit(FONT2B.render(zeile, 1, TINTE), (r.left + 84, y))
                     y += 26
                 sterne = artenbuch.stand["sterne"].get(eintrag["id"], 0)
+                gekuerzt = False
                 y = r.top + 80
                 zeilen = umbrechen(eintrag["text"], FONT4, w - 32)
                 if h < 290 and len(zeilen) > 2:  # kleiner Bildschirm
                     zeilen = zeilen[:1] + [zeilen[1] + " …"]
+                    gekuerzt = True
                 for zeile in zeilen:
                     self.screen.blit(FONT4.render(zeile, 1, (100, 84, 72)), (r.left + 16, y))
                     y += 18
@@ -276,6 +283,7 @@ class MenueMixin:
                 for k, (text, _, _) in enumerate(eintrag["ziele"]):
                     zeilen = umbrechen(text, FONT4, w - 54)
                     if y + 18 * len(zeilen) > r.bottom - 34:
+                        gekuerzt = True
                         break
                     pygame.draw.circle(self.screen, (222, 150, 50), (r.left + 24, y + 10), 4)
                     for zeile in zeilen:
@@ -285,6 +293,12 @@ class MenueMixin:
                     self.stern((r.right - 22 - 24 * (2 - k), r.bottom - 20), 11, k < sterne)
                 t = FONT4.render("%i Runden%s" % (eintrag["runden"], ", 3 Gegner" if eintrag["gegner"] else ""), 1, (140, 120, 100))
                 self.screen.blit(t, (r.left + 16, r.bottom - 30))
+                if hover and gekuerzt:
+                    ganzerText = (eintrag, r)
+            if ganzerText:
+                eintrag, r = ganzerText
+                self.textFenster([(FONT2B, eintrag["name"], TINTE), (FONT3, eintrag["text"], (100, 84, 72))] +
+                                 [(FONT3, "• " + text, TINTE) for text, _, _ in eintrag["ziele"]], r)
             zurueck = ButtonNormal((tafel.centerx - GROESSEBUTTONS // 2, tafel.bottom - 70), "Zurück")
             zurueck.blitButton(self.screen)
             pygame.display.flip()
@@ -547,9 +561,12 @@ class MenueMixin:
                 bild = self.tierbilder.holen(tier, False, None, 140, False)
                 self.screen.blit(bild, bild.get_rect(center=(mitte[0], mitte[1] + 4 * math.sin(pygame.time.get_ticks() / 300))))
                 y = box.top + 100
+                textbreite = box.width - 90 - bildbreite
+                font = next((f for f in (FONT2, FONT3) if sum(14 + (f.get_linesize() + 4) * len(umbrechen(a, f, textbreite))
+                                                              for a in absaetze) <= box.height - 110), FONT4)
                 for absatz in absaetze:
-                    for zeile in umbrechen(absatz, FONT2, box.width - 90 - bildbreite):
-                        b = FONT2.render(zeile, 1, TINTE)
+                    for zeile in umbrechen(absatz, font, textbreite):
+                        b = font.render(zeile, 1, TINTE)
                         self.screen.blit(b, (box.left + 36, y))
                         y += b.get_height() + 4
                     y += 14

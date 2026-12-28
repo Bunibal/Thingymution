@@ -52,7 +52,11 @@ BODEN_MAX, BODEN_MIN = 2.0, 0.45
 
 # Oekosystem-Index: 0 bis 100; die Punkte werden mit 1 + Index / 50 multipliziert
 INDEX_VIELFALT, INDEX_NETZ, INDEX_GLEICHGEWICHT, INDEX_GENE = 32, 33, 19, 16
-VIELFALT_ZIEL, UNTERARTEN_ZIEL, KETTEN_ZIEL = 11, 8, 8
+VIELFALT_ZIEL, UNTERARTEN_ZIEL, KETTEN_ZIEL = 13, 10, 12
+REIFE_RUNDEN = 2          # so lange muss eine Art bei dir leben, bis sie voll zaehlt (am Anfang zur Haelfte)
+# Monokultur: was eine einzige Art ueber diesen Anteil deiner Punkte hinaus bringt, zaehlt nur noch zu einem Viertel
+MONO_AB, MONO_REST = 0.3, 0.25
+MONO_FREI = 300           # so viele Punkte pro Wertung darf jede Art auf jeden Fall voll einbringen
 MINDESTBESTAND = 3        # ab so vielen Tieren zaehlt eine Art
 
 
@@ -141,8 +145,15 @@ def _beuteVon(artStats, art):
     return _ketten[art]
 
 
-def oekoIndex(bestand, artStats):
+def wertung(werte):
+    """Summe der Punkte aller Arten {Art: Punkte}, nach Abzug fuer Monokulturen."""
+    grenze = max(MONO_FREI, MONO_AB * sum(werte.values()))
+    return sum(w if w <= grenze else grenze + MONO_REST * (w - grenze) for w in werte.values())
+
+
+def oekoIndex(bestand, artStats, reife=None):
     """Bewertet ein Oekosystem. bestand: {(Art, Form): Tiere}, artStats: {Art: Grundwerte}.
+    reife: {Art: 0 bis 1}, wie fest eine Art schon Fuss gefasst hat (fehlt sie, zaehlt sie voll).
     Ergebnis: {"index", "faktor", "arten", "unterarten", "rollen", "ketten", und die vier Teilwerte}."""
     proArt = collections.Counter()
     unterarten = 0
@@ -153,8 +164,9 @@ def oekoIndex(bestand, artStats):
     arten = {a: n for a, n in proArt.items() if n >= MINDESTBESTAND}
     rollen = {artStats[a]["Rolle"] for a in arten}
     ketten = [(jaeger, beute) for jaeger in arten for beute in _beuteVon(artStats, jaeger) if beute in arten]
-    vielfalt = min(1.0, len(arten) / VIELFALT_ZIEL)
-    netz = 0.6 * len(rollen) / len(ROLLEN) + 0.4 * min(1.0, len(ketten) / KETTEN_ZIEL)
+    gewicht = {a: 0.5 + 0.5 * reife.get(a, 0) if reife is not None else 1.0 for a in arten}
+    vielfalt = min(1.0, sum(gewicht.values()) / VIELFALT_ZIEL)
+    netz = 0.5 * len(rollen) / len(ROLLEN) + 0.5 * min(1.0, sum(min(gewicht[a], gewicht[b]) for a, b in ketten) / KETTEN_ZIEL)
     gleich = 0.0
     if len(arten) > 1:  # Shannon-Gleichverteilung ueber die Biomasse, mit Wurzel gedaempft (Raeuber sind immer selten)
         masse = [math.sqrt(n * artStats[a]["Size"]) for a, n in arten.items()]

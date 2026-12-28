@@ -42,6 +42,13 @@ def test_punkte_werden_mit_dem_index_multipliziert(spiel, aussetzen):
         assert p[s] == pytest.approx(roh * spiel.oekosystem(s)["faktor"], rel=0.01)
 
 
+def test_monokultur_bringt_weniger_als_vielfalt():
+    import oekologie
+    eine = oekologie.wertung({"Ziege": 6000})
+    viele = oekologie.wertung({a: 1000 for a in ("Ziege", "Maus", "Fuchs", "Falke", "Krabbe", "Biene")})
+    assert viele == pytest.approx(6000) and eine < 0.6 * viele
+
+
 def test_raeuber_frisst_beute(spiel, aussetzen):
     pos = spiel.passenderOrt(TIERE["Ziege"])
     aussetzen("Ziege", 1, 4, pos)

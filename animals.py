@@ -136,6 +136,13 @@ class Lebewesen:
         self.changeAngle(calcAngle(abst(self.getPos(), ziel)), True)
         self.lastAngleChange = self.game.frames
 
+    def ziehen(self, ziel):
+        """Laeuft (hoechstens zehn Sekunden) geradewegs zu einem Ziel und laesst sich dabei von nichts ablenken."""
+        dauer = min(10, math.dist(self.getPos(), ziel) / max(1.0, self.getRealSpeed()))
+        self.opferImAuge = self.zielBau = None
+        self.hinlaufen(ziel)
+        self.wanderBis = self.lastAngleChange = int(self.game.frames + dauer * FPSGAME)
+
     # ---------------------------------------------------------------- Takt
     def verhalten(self):
         """Was die Art tut (fressen, jagen, ...); von den Unterklassen festgelegt."""
@@ -449,6 +456,16 @@ class Lebewesen:
                                   [self.hunger, self.alter, self.mutationen[:], self.mutierteStats.copy(), groesse], self)
             self.popGroesse -= groesse
 
+    def aufnehmen(self, andere):
+        """Eine zweite Herde geht in dieser auf; Hunger und Gene mischen sich nach Kopfzahl."""
+        n, m = self.popGroesse, andere.popGroesse
+        self.hunger = (self.hunger * n + andere.hunger * m) / (n + m)
+        self.gene = [(a * n + b * m) / (n + m) for a, b in zip(self.gene, andere.gene)]
+        self.popGroesse += m
+        andere.popGroesse, andere.alive = 0, False
+        self.game.vereinigt.add(andere.id)
+        self.updateStats()
+
     # ---------------------------------------------------------------- Mutationen und Werte
     def addMutation(self, mutation):
         self.mutationen.append(mutation["Name"])
@@ -683,7 +700,8 @@ class Lebewesen:
         return self.stats["Eatspeed"]
 
     def getSplitpop(self):
-        return self.basestats["Splitpop"]
+        """Ab dieser Groesse kann sich die Herde teilen. Ist die Insel voll, bleiben die Herden laenger zusammen."""
+        return self.basestats["Splitpop"] * max(1.0, len(self.game.livingThings) / HERDEN_VIELE)
 
     def getEvasion(self):
         if self.game.frames < self.wachsamBis:  # hat den Raeuber bemerkt

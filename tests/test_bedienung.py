@@ -1,0 +1,157 @@
+"""Bedient das echte Spiel ohne Fenster: zufaellige Klicks und Tasten durch alle Phasen, nichts davon darf abstuerzen."""
+import random
+
+import pygame
+import pytest
+
+
+class Fertig(Exception):
+    pass
+
+
+@pytest.fixture
+def spieler(monkeypatch, tmp_path):
+    """Startet eine Partie; f(aktion) ruft aktion(ex, warten) nach jedem Bild auf, bis sie Fertig ausloest."""
+    import artenbuch
+    import client
+    import einstellungen
+    import speicher
+    from Bildermusicsounds import prepareAnimalImages
+
+    monkeypatch.setattr(speicher, "DATEI", str(tmp_path / "stand.pickle"))
+    monkeypatch.setattr(einstellungen, "speichern", lambda: None)
+    monkeypatch.setattr(artenbuch, "speichern", lambda: None)
+    monkeypatch.setitem(einstellungen.werte, "tempo", 8)
+    uhr = [0]
+    schlange = []
+    monkeypatch.setattr(pygame.time, "get_ticks", lambda: uhr[0])
+    monkeypatch.setattr(pygame.time, "wait", lambda ms: None)
+    monkeypatch.setattr(pygame.event, "get", lambda *a: [schlange.pop(0)] if schlange else [])
+
+    class Uhr:
+        def tick(self, *_):
+            return 16
+
+    monkeypatch.setattr(pygame.time, "Clock", Uhr)
+    ex = object.__new__(client.Execute)
+
+    def klick(pos, knopf=pygame.BUTTON_LEFT):
+        for typ in (pygame.MOUSEBUTTONDOWN, pygame.MOUSEBUTTONUP):
+            schlange.append(pygame.event.Event(typ, pos=(int(pos[0]), int(pos[1])), button=knopf))
+
+    def taste(key):
+        for typ in (pygame.KEYDOWN, pygame.KEYUP):
+            schlange.append(pygame.event.Event(typ, key=key, mod=0))
+
+    ex.klick, ex.taste = klick, taste
+
+    def f(aktion, gegner=("Leicht",)):
+        def flip():
+            uhr[0] += 40
+            if not schlange and hasattr(ex, "zugpause") and getattr(ex, "inGame", False):
+                aktion(ex)
+
+        monkeypatch.setattr(pygame.display, "flip", flip)
+        monkeypatch.setattr(client.Execute, "menu", lambda self: self.startSinglePlayerGame(1, list(gegner)))
+        with pytest.raises(Fertig):
+            client.Execute.__init__(ex, client.screen, prepareAnimalImages())
+        return ex
+    return f
+
+
+def ziele(ex):
+    """Stellen, an denen gerade etwas zu holen ist."""
+    b = pygame.display.get_surface().get_size()
+    orte = [(random.randrange(b[0]), random.randrange(b[1])) for _ in range(2)]
+    orte += [r.center for r in ex.zugKnoepfe()] + [ex.baumKnopf.center]
+    if ex.inskilltree:
+        return orte[-1:] + [r.center for r in ex.testsktr.rects.values()][:4]
+    if ex.zugpause:
+        if ex.phase == "steine":
+            orte += [r.center for r in ex.steinfelder]
+        elif ex.phase == "wahl":
+            orte += [k.rect.center for k in ex.karten]
+        if ex.mutationWahl:
+            orte += [r.center for r in ex.mutationWahlRects()] * 2
+        orte += [ex.getScreenPos(t.getPos()) for t in ex.game.livingThings if t.player == 0][:6]
+        if ex.tiere:
+            ort = ex.game.passenderOrt(type(ex.game.livingThings[0])) if ex.game.livingThings else None
+            orte += [ex.getScreenPos(ort)] if ort else []
+    else:
+        orte += [r.center for r in ex.eingriffRects().values()] + [ex.netzKnopf.center]
+    return orte
+
+
+@pytest.mark.parametrize("saat", [1, 2])
+def test_zufaellige_bedienung(spieler, saat):
+    random.seed(saat)
+    tasten = [pygame.K_z, pygame.K_RETURN, pygame.K_n, pygame.K_p, pygame.K_s, pygame.K_c, pygame.K_q, pygame.K_w, pygame.K_e,
+              pygame.K_1, pygame.K_3, pygame.K_BACKSPACE, pygame.K_PLUS, pygame.K_MINUS]
+    zaehler = [0]
+    phasen = set()
+
+    def aktion(ex):
+        if not ex.zugpause and not ex.inskilltree and random.random() < 0.9:
+            return  # die Zeit soll auch vorankommen
+        zaehler[0] += 1
+        phasen.add((ex.zugpause, ex.phase, ex.mutationWahl is not None))
+        if zaehler[0] == 5:  # gleich etwas freischalten, damit die Karte Mutiere mitspielt
+            for k in ((0, 0), (0, 1), (0, 2)):
+                ex.freigeschaltet.add(k)
+                ex.unlockMutation(k)
+        if zaehler[0] > 900:
+            raise Fertig
+        if random.random() < 0.12:
+            ex.taste(random.choice(tasten))
+        else:
+            ex.klick(random.choice(ziele(ex)), random.choice((1, 1, 1, 3)))
+
+    spieler(aktion)
+    assert {p for _, p, _ in phasen} >= {"steine", "wahl", "spielen"}
+
+
+def test_karte_zurueck_schliesst_die_mutationsauswahl(spieler):
+    from cards import Mutate
+    from gameelements import TIERE
+    schritt = [0]
+
+    def aktion(ex):
+        schritt[0] += 1
+        if schritt[0] == 1:
+            herde = ex.game.addCreature(TIERE["Kaninchen"], ex.game.passenderOrt(TIERE["Kaninchen"]), 0)
+            ex.freigeschaltet.add((0, 0))
+            ex.unlockMutation((0, 0))
+            ex.aktiveKarte, ex.phase, ex.karten = Mutate(), "spielen", []
+            ex.kartenGespielt, ex.kartenStart = 1, 0
+            ex.kartenAnordnen([ex.aktiveKarte])
+            assert ex.mutationWaehlenStart(herde)
+            ex.klick(ex.zugKnoepfe()[1].center)
+        elif schritt[0] == 2:
+            assert ex.phase == "wahl" and ex.mutationWahl is None
+            raise Fertig
+
+    spieler(aktion)
+
+
+def test_aussetzen_laesst_sich_zuruecknehmen(spieler):
+    from cards import Spawnrabbit
+    from gameelements import TIERE
+    schritt = [0]
+
+    def aktion(ex):
+        schritt[0] += 1
+        eigene = [t for t in ex.game.livingThings if t.player == 0]
+        if schritt[0] == 1:
+            ex.aktiveKarte, ex.phase, ex.karten, ex.kartenGespielt = Spawnrabbit(), "spielen", [], 3
+            ex.tiere = ["Kaninchen"]
+            ex.kartenGenutzt = 2
+            ex.karteAnwenden(ex.aktiveKarte, ex.getScreenPos(ex.game.passenderOrt(TIERE["Kaninchen"])))
+        elif schritt[0] == 2:
+            assert len(eigene) == 1 and ex.phase == "fertig"
+            ex.taste(pygame.K_z)
+        else:
+            assert not eigene and ex.phase == "spielen" and ex.tiere == ["Kaninchen"]
+            assert (0, "Kaninchen") not in ex.game.lebtSeit
+            raise Fertig
+
+    spieler(aktion)

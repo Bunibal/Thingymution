@@ -322,10 +322,13 @@ class OekoMixin:
             self.banner.pop(0)
             return
         ein = min(1, t * 9, (1 - t) * 9)
+        oben = 64 if BARBREITE >= 1400 else 150  # sonst unter dem Thermometer
+        if self.herausforderung and self.herausforderung.get("anleitung"):
+            oben = getattr(self, "lehrerUnten", oben) + 8
         titel = FONT2B.render(b["titel"], 1, TINTE)
         text = FONT3.render(b["text"], 1, (110, 90, 74))
         box = pygame.Rect(0, 0, max(titel.get_width(), text.get_width()) + 130, 88)
-        box.midtop = (BARBREITE // 2, int(-100 + 168 * (1 - (1 - ein) ** 2)))
+        box.midtop = (BARBREITE // 2, int(-100 + (100 + oben) * (1 - (1 - ein) ** 2)))
         panel(self.screen, box, rand=(166, 104, 200), radius=22, dicke=4)
         mitte = (box.left + 54, box.centery)
         pygame.draw.circle(self.screen, (240, 228, 250), mitte, 36)

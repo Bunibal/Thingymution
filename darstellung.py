@@ -267,6 +267,9 @@ class DarstellungMixin:
     # ---------------------------------------------------------------- Start
     def darstellungStart(self):
         """Nach dem Laden der Karte (self.mapPicture) aufrufen."""
+        self.gruppen, self.gruppenAlt, self.verborgen, self.kopfzahlen = {}, {}, set(), {}
+        self.nurSpieler = None      # Klick auf einen Namen in der Rangliste: nur dessen Herden zeigen
+        self.miniBild = None
         self.saisonBilder = saisonkarten(self.mapPicture)
         self.originalBilder = [b.copy() for b in self.saisonBilder] if self.singleplayer else self.saisonBilder
         self.saisonNr = 0
@@ -386,6 +389,7 @@ class DarstellungMixin:
             klima[terrain] = math.exp(-abweichung ** 2 / 2)
             erlaubt = stats["ValidTerrains"]
             gueltig[terrain] = (erlaubt == "all" or terrain in erlaubt) and SWIMIN[terrain] <= stats["Swim"]
+        rand = lambda x, y: min(1.0, (min(x, nx - 1 - x, y, ny - 1 - y) + 0.4) / 5)  # zum Kartenrand hin ausblenden
         bild = pygame.Surface((2 * nx, 2 * ny), pygame.SRCALPHA)
         for x in range(nx):
             for y in range(ny):
@@ -395,7 +399,7 @@ class DarstellungMixin:
                         farbe = (70, 235, 90, int(150 * max(0.0, gut - 0.2) / 0.8)) if gut > 0.2 else (40, 30, 40, 60)
                     else:
                         farbe = (30, 24, 40, 120)
-                    bild.set_at((2 * x + k % 2, 2 * y + k // 2), farbe)
+                    bild.set_at((2 * x + k % 2, 2 * y + k // 2), (*farbe[:3], int(farbe[3] * rand(x, y))))
         return bild
 
     def eignungZeichnen(self, art):
@@ -490,6 +494,91 @@ class DarstellungMixin:
             self.formationen[herdenId] = plaetze
         return plaetze[:anzahl]
 
+    # ---------------------------------------------------------------- Uebersicht: Gruppen und Minikarte
+    GRUPPE_AB = 60          # so viele Herden duerfen einzeln stehen, danach werden benachbarte zusammengefasst
+    GRUPPE_RADIUS = 34      # Bildpunkte; wer dabei ist, bleibt bis zum 1,5-fachen Abstand
+
+    def gruppieren(self):
+        """Benachbarte Herden derselben Art, Form und Seite werden als eine Gruppe mit Kopfzahl gezeichnet.
+        Setzt self.gruppen {Herde: [Tiere, Herden]} und self.verborgen (Herden, die in einer Gruppe stecken)."""
+        self.gruppen, self.verborgen = {}, set()
+        if len(self.gameInfo) < self.GRUPPE_AB:
+            self.gruppenAlt = {}
+            return
+        auswahl, anfuehrer, neu = self.auswahlId, {}, {}
+        for obj in self.gameInfo:  # die Reihenfolge ist fest, also bleiben auch die Anfuehrerinnen dieselben
+            herdenId = self.getId(obj)
+            unterart, _, _, _, versteckt, spezial = self.tierInfo(obj)
+            if versteckt or herdenId == auswahl:
+                continue
+            x, y = self.getScreenPos(self.getPos(obj))
+            gruppe = anfuehrer.setdefault((self.getDesc(obj), self.getPlayer(obj), unterart, spezial), [])
+            for vorne, vx, vy in gruppe:
+                radius = self.GRUPPE_RADIUS * (1.5 if self.gruppenAlt.get(herdenId) == vorne else 1)
+                if abs(x - vx) < radius and abs(y - vy) < radius:
+                    self.gruppen[vorne][0] += self.getAnzahl(obj)
+                    self.gruppen[vorne][1] += 1
+                    self.verborgen.add(herdenId)
+                    neu[herdenId] = vorne
+                    break
+            else:
+                gruppe.append((herdenId, x, y))
+                self.gruppen[herdenId] = [self.getAnzahl(obj), 1]
+        self.gruppenAlt = neu
+
+    def minikarteRect(self):
+        """Nur wenn die Insel nicht ganz ins Bild passt."""
+        mapw, maph = self.mapPicture.get_size()
+        if mapw * self.zoomfaktor <= BARBREITE * 1.5 and maph * self.zoomfaktor <= HOEHE * 1.5:
+            return None
+        w = 170
+        h = int(w * maph / mapw)
+        unten = 16 if not self.singleplayer else 104 if self.zugpause else 52  # im Zug steht darunter die Hinweisleiste
+        return pygame.Rect(16, HOEHE - unten - h, w, h)
+
+    def minikarteZeichnen(self):
+        rect = self.minikarteRect()
+        if rect is None:
+            return
+        if self.miniBild is None or self.miniBild[0] != (self.mapPicture, rect.size):
+            self.miniBild = ((self.mapPicture, rect.size), pygame.transform.smoothscale(self.mapPicture, rect.size))
+        self.screen.blit(self.miniBild[1], rect)
+        f = rect.width / self.mapPicture.get_width()
+        for obj in self.gameInfo:
+            spieler = self.getPlayer(obj)
+            if spieler >= 0 and self.nurSpieler in (None, spieler):
+                x, y = self.getPos(obj)
+                self.screen.fill(FARBENSPIELER[spieler], (rect.left + int(x * f) - 1, rect.top + int(y * f) - 1, 3, 3))
+        ecke, weite = self.getMapPos((0, 0)), (BARBREITE / self.zoomfaktor, HOEHE / self.zoomfaktor)
+        sicht = pygame.Rect(rect.left + ecke[0] * f, rect.top + ecke[1] * f, weite[0] * f, weite[1] * f).clip(rect)
+        pygame.draw.rect(self.screen, (255, 255, 255), sicht, 2)
+        pygame.draw.rect(self.screen, TINTE, rect.inflate(6, 6), 3, border_radius=6)
+
+    def minikarteKlick(self, pos):
+        """Springt an die angeklickte Stelle. True, wenn der Klick der Minikarte galt."""
+        rect = self.minikarteRect()
+        if rect is None or not rect.collidepoint(pos):
+            return False
+        f = self.mapPicture.get_width() / rect.width
+        x, y = (pos[0] - rect.left) * f, (pos[1] - rect.top) * f
+        self.posmap = self.kartenGrenze((BARBREITE // 2 - x * self.zoomfaktor, HOEHE // 2 - y * self.zoomfaktor), BARBREITE)
+        self.karteNeuBreite = BARBREITE
+        return True
+
+    def kopfzahlZeichnen(self, x, y, anzahl, spieler):
+        schluessel = (int(anzahl), spieler)
+        bild = self.kopfzahlen.get(schluessel)
+        if bild is None:
+            if len(self.kopfzahlen) > 600:
+                self.kopfzahlen.clear()
+            text = FONT4.render("%i" % anzahl, 1, (255, 255, 255))
+            bild = pygame.Surface((text.get_width() + 12, 19), pygame.SRCALPHA)
+            pygame.draw.rect(bild, FARBENSPIELER[spieler] if spieler >= 0 else (110, 100, 92), bild.get_rect(), border_radius=9)
+            pygame.draw.rect(bild, (40, 30, 26), bild.get_rect(), 1, border_radius=9)
+            bild.blit(text, text.get_rect(center=(bild.get_width() // 2, 9)))
+            self.kopfzahlen[schluessel] = bild
+        self.screen.blit(bild, bild.get_rect(center=(x, y)))
+
     def herdenZeichnen(self, sichtbreite):
         jetzt = pygame.time.get_ticks()
         t = jetzt / 1000
@@ -500,6 +589,8 @@ class DarstellungMixin:
         self.schutzZeichnen()
         self.aasZeichnen(sichtbreite)
         nacht = einzeln and self.game.istNacht()
+        self.gruppieren()
+        zahlen = []
         zeichnen = []  # (y, Bild, x, y oben) - von hinten nach vorne
         rand = 60 * max(1, z)
         for obj in self.gameInfo:
@@ -512,6 +603,12 @@ class DarstellungMixin:
             x, y = self.getScreenPos(pos)
             if not (-rand < x < sichtbreite + rand and -rand < y < HOEHE + rand):
                 continue
+            if herdenId in self.verborgen:
+                continue
+            if self.nurSpieler not in (None, spieler):  # ausgeblendet: nur ein Punkt
+                pygame.draw.circle(self.screen, FARBENSPIELER[spieler] if spieler >= 0 else (120, 112, 104), (x, y), 3)
+                continue
+            anzahl, herden = self.gruppen.get(herdenId, (anzahl, 1))
             unterart, gene, krank, winkel, versteckt, spezial = self.tierInfo(obj)
             if versteckt:
                 continue  # im Bau sind nur die Augen zu sehen (baueZeichnen)
@@ -538,6 +635,8 @@ class DarstellungMixin:
             if spezial == "leuchtend":  # nachts weithin sichtbar
                 d = int((2.2 * streuung + 2.0 * bw) * (1 + 0.05 * math.sin(t * 2 + herdenId))) // 4 * 4 + 4
                 self.screen.blit(lichtschein(d, 110 if nacht else 50), (x - d // 2, y - d // 2))
+            if herden > 1:
+                zahlen.append((x, y + bh * 0.62 + 6, anzahl, spieler))
             imWasser = art in WASSERTIERE and art != "Krabbe"
             for dx, dy, phase in self.formation(herdenId, gezeigt):
                 px = x + dx * streuung + (math.sin(t * 0.7 + phase) * 0.12 * streuung if bewegt else 0)
@@ -569,10 +668,13 @@ class DarstellungMixin:
                                        max(2, int((3 - 2 * p) * z ** 0.6)))
         zeichnen.sort(key=lambda e: e[0])
         self.screen.blits([(bild, (px, py)) for _, bild, px, py in zeichnen], False)
+        for zahl in zahlen:
+            self.kopfzahlZeichnen(*zahl)
         if einzeln and hasattr(self, "herdenZuletzt"):
             for herdenId in list(self.herdenZuletzt):
                 if herdenId not in gesehen:  # Herde verschwunden: Rauchwolke
-                    self.partikel.append({"typ": "rauch", "pos": self.herdenZuletzt[herdenId][1], "start": jetzt, "gross": True})
+                    if herdenId not in self.game.vereinigt:
+                        self.partikel.append({"typ": "rauch", "pos": self.herdenZuletzt[herdenId][1], "start": jetzt, "gross": True})
                     del self.herdenZuletzt[herdenId]
                     self.formationen.pop(herdenId, None)
                     self.richtung.pop(herdenId, None)

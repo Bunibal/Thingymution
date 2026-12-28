@@ -1,4 +1,5 @@
 import glob
+import math
 import os
 import pytmx
 from graphicalconstants import *
@@ -30,7 +31,16 @@ mapFileKleiner = pytmx.TiledMap("maplvl2.tmx")
 MAPFILES = [(mapFile0, (200, 200)), (mapFileKleiner, (60, 60))]
 
 # music and backgrounds
-menubackground = pygame.transform.smoothscale(pygame.image.load("menubackground.png").convert(), GROESSE)
+
+
+def fuellend(bild, groesse):
+    """Auf die Groesse bringen, ohne zu verzerren: was uebersteht, wird abgeschnitten (unten bleibt alles)."""
+    f = max(groesse[0] / bild.get_width(), groesse[1] / bild.get_height())
+    gross = pygame.transform.smoothscale(bild, (math.ceil(bild.get_width() * f), math.ceil(bild.get_height() * f)))
+    return gross.subsurface(((gross.get_width() - groesse[0]) // 2, gross.get_height() - groesse[1], *groesse)).copy()
+
+
+menubackground = fuellend(pygame.image.load("menubackground.png").convert(), GROESSE)
 
 # Eigene .mp3/.ogg/.wav Dateien einfach in resources/ legen, sie kommen automatisch in die Playlist
 music = sorted(sum((glob.glob(ext) for ext in ("*.mp3", "*.ogg", "*.wav")), []))

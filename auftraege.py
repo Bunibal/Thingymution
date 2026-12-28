@@ -3,8 +3,10 @@ AUFTRAGBONUS (z.B. 20 %) seiner Punkte dazu. pruefen(game, spieler) gibt (erfuel
 import random
 
 from gameconstants import AUFTRAGBONUS
+from gameelements import ARTSTATS
 
 WASSERTIERE = {"Doktorfisch", "Krabbe", "Hai", "Aal", "Frosch", "Biber"}
+KLEINTIERE = {"Schnecke", "Maus", "Käfer", "Kaninchen", "Biene", "Doktorfisch"}
 FLIEGER = {"Falke", "Singvogel", "Biene", "Geier"}
 
 
@@ -67,21 +69,45 @@ def _artenschmiede(game, s):
 
 def _harmonie(game, s):
     n = int(game.oekosystem(s)["index"])
-    return n >= 75, "Index %i/75" % n
+    return n >= 80, "Index %i/80" % n
 
 
+def _neueArt(game, s, karte):
+    return karte in ARTSTATS and karte not in _arten(game, s)
+
+
+def _neuerRaeuber(game, s, karte):
+    return _neueArt(game, s, karte) and ARTSTATS[karte]["Rolle"] in ("Jäger", "Spitzenräuber")
+
+
+# hilft: Karten, die den Auftrag voranbringen (fuer die KIs), als Menge oder als Funktion(game, spieler, Kartenname)
 AUFTRAEGE = [
-    {"name": "Artenvielfalt", "text": "Habe am Ende 8 verschiedene Tierarten.", "pruefen": _artenvielfalt},
-    {"name": "Raubtierpark", "text": "Habe am Ende 4 verschiedene Räuberarten.", "pruefen": _raubtierpark},
-    {"name": "Meeresreich", "text": "Habe am Ende 150 Tiere, die am oder im Wasser leben.", "pruefen": _meeresreich},
-    {"name": "Herdentrieb", "text": "Habe am Ende 400 Tiere.", "pruefen": _herdentrieb},
-    {"name": "Großwild", "text": "Habe am Ende zusammen 40 Ziegen, Wölfe und Bären.", "pruefen": _grosswild},
-    {"name": "Evolution", "text": "Habe am Ende eine Herde mit 4 Mutationen.", "pruefen": _evolution},
-    {"name": "Luftherrschaft", "text": "Habe am Ende 100 fliegende Tiere.", "pruefen": _luftherrschaft},
-    {"name": "Nahrungskette", "text": "Habe am Ende 6 Paare aus eigenem Räuber und eigener Beute.", "pruefen": _nahrungskette},
-    {"name": "Artenschmiede", "text": "Habe am Ende 5 verschiedene Unterarten.", "pruefen": _artenschmiede},
-    {"name": "Harmonie", "text": "Habe am Ende einen Ökosystem-Index von 75.", "pruefen": _harmonie},
+    {"name": "Artenvielfalt", "text": "Habe am Ende 8 verschiedene Tierarten.", "pruefen": _artenvielfalt,
+     "hilft": _neueArt},
+    {"name": "Raubtierpark", "text": "Habe am Ende 4 verschiedene Räuberarten.", "pruefen": _raubtierpark,
+     "hilft": _neuerRaeuber},
+    {"name": "Meeresreich", "text": "Habe am Ende 150 Tiere, die am oder im Wasser leben.", "pruefen": _meeresreich,
+     "hilft": WASSERTIERE},
+    {"name": "Herdentrieb", "text": "Habe am Ende 400 Tiere.", "pruefen": _herdentrieb,
+     "hilft": KLEINTIERE},
+    {"name": "Großwild", "text": "Habe am Ende zusammen 40 Ziegen, Wölfe und Bären.", "pruefen": _grosswild,
+     "hilft": {"Ziege", "Wolf", "Bär"}},
+    {"name": "Evolution", "text": "Habe am Ende eine Herde mit 4 Mutationen.", "pruefen": _evolution,
+     "hilft": {"Mutiere"}},
+    {"name": "Luftherrschaft", "text": "Habe am Ende 100 fliegende Tiere.", "pruefen": _luftherrschaft,
+     "hilft": FLIEGER},
+    {"name": "Nahrungskette", "text": "Habe am Ende 6 Paare aus eigenem Räuber und eigener Beute.", "pruefen": _nahrungskette,
+     "hilft": _neueArt},
+    {"name": "Artenschmiede", "text": "Habe am Ende 5 verschiedene Unterarten.", "pruefen": _artenschmiede,
+     "hilft": {"Evolutionsschub"}},
+    {"name": "Harmonie", "text": "Habe am Ende einen Ökosystem-Index von 80.", "pruefen": _harmonie,
+     "hilft": _neueArt},
 ]
+
+
+def kartenHilft(auftrag, game, spieler, karte):
+    hilft = auftrag["hilft"]
+    return hilft(game, spieler, karte) if callable(hilft) else karte in hilft
 
 
 def verteilen(anzahlSpieler):

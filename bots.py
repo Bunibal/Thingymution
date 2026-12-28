@@ -32,7 +32,9 @@ import math
 import random
 
 from gameelements import *
+import auftraege
 import oekologie
+from eingriffe import KRAFT_SEKUNDEN
 from skilltrees import skilltreeslug, zweigVon, ZWEIGE, kosten, freischaltbar, naechsteKnoten
 
 STAERKEN = {
@@ -40,10 +42,10 @@ STAERKEN = {
                "skilltree": "zufall", "zielen": "grob", "innen": False, "lernen": None},
     "Mittel": {"steine": "mittelwert", "kartenwahl": "wert", "positionen": 15, "rauschen": 0.6,
                "skilltree": "breit", "zielen": "mittel", "innen": True, "lernen": "beobachten",
-               "zerstoerung": 1},
-    "Schwer": {"steine": "plan", "kartenwahl": "wert", "positionen": 50, "rauschen": 0.0,
+               "zerstoerung": 1, "eingreifen": True},
+    "Schwer": {"steine": "plan", "kartenwahl": "wert", "positionen": 30, "rauschen": 0.25,
                "skilltree": "plan", "zielen": "genau", "innen": True, "lernen": "beobachten",
-               "zerstoerung": 1, "oeko": True, "wissen": True},
+               "zerstoerung": 1, "oeko": True, "wissen": True, "eingreifen": True},
 }
 
 # Name, Tier im Portrait, Spruch zu Beginn, Lieblingskategorien (Faktor auf den Kartenwert), Lieblingspfade im Mutationsbaum
@@ -99,6 +101,7 @@ class Bot:
         # Wachstum pro Zug je Tierart (1 = bleibt gleich, None = unbekannt)
         self.wachstum = {art: None for art in TIERE}
         self.schnappschuss = None
+        self.auftrag = None  # Geheimauftrag (auftraege.py), setzt der Client
 
     # ---------------- Hilfen ----------------
     def eigene(self):
@@ -189,10 +192,50 @@ class Bot:
         bestand.update(dazu)
         return oekologie.oekoIndex(bestand, ARTSTATS)["faktor"] - vorher, vorher
 
+    def monoFaktor(self, art, dazu):
+        """Wie viel von zusaetzlichen Punkten dieser Art nach dem Abzug fuer Monokulturen uebrig bleibt (0 bis 1)."""
+        werte = self.game.artenwerte(self.player, POINTS)
+        if len(werte) < 3:
+            return 1.0  # am Anfang ist jede Art noch ein grosser Anteil
+        vorher = oekologie.wertung(werte)
+        werte[art] = werte.get(art, 0) + 3 * dazu
+        return max(0.1, min(1.0, (oekologie.wertung(werte) - vorher) / (3 * dazu)))
+
     def vorliebe(self, name):
         """Lieblingskarten des Charakters. In den ersten Runden zaehlt der Geschmack staerker, damit sich die Gegner
         schon in der Eroeffnung unterscheiden."""
-        return self.charakter["liebt"].get(name, 1.0) ** (2.2 if self.game.runde() < 4 else 1)
+        return self.charakter["liebt"].get(name, 1.0) ** (1.4 if self.game.runde() < 4 else 1)
+
+    def auftragsFaktor(self, name):
+        """Karten, die dem Geheimauftrag helfen, sind mehr wert, solange er nicht erfuellt ist (am Ende immer mehr)."""
+        if self.auftrag is None or not self.cfg.get("oeko") or not auftraege.kartenHilft(
+                self.auftrag, self.game, self.player, name):
+            return 1.0
+        if self.auftrag["pruefen"](self.game, self.player)[0]:
+            return 1.1
+        return 1.3 + 0.7 * self.game.frames / (GAMELENGTH * FPSGAME)
+
+    # ---------------- Eingriffe zwischen den Zuegen ----------------
+    def eingreifen(self):
+        """Alle KRAFT_SEKUNDEN eine kleine Hilfe, wie beim Menschen: Raeuber verscheuchen oder hungrigen Herden Futter bringen."""
+        if not self.cfg.get("eingreifen"):
+            return None
+        eigene = self.eigene()
+        bestes, wert = None, 0
+        for t in eigene:
+            if t.opferImAuge is None and t.basestats["HerbiV"]:
+                w = herdenWert(t) * min(1, t.hunger)
+                if w > wert:
+                    bestes, wert = ("Regenguss", t.getPos()), w
+        for t in self.game.livingThings:
+            opfer = t.opferImAuge
+            if t.player != self.player and opfer is not None and opfer.alive and opfer.player == self.player:
+                w = 1.5 * herdenWert(opfer)
+                if w > wert:
+                    bestes, wert = ("Verscheuchen", opfer.getPos()), w
+        if bestes is not None:
+            self.game.eingreifen(*bestes, self.player)
+        return bestes
 
     # ---------------- Orte bewerten ----------------
     def terrainOk(self, tierKlasse, pos):
@@ -356,23 +399,23 @@ class Bot:
             if self.cfg.get("oeko"):  # was die Art fuer das ganze Oekosystem bringt
                 anzahl = TIERE[karte.art].basestats["Startpop"] * karte.anz
                 gewinn, faktor = self.oekoGewinn({(karte.art, None): anzahl}, herden)
-                wert = wert * (faktor + gewinn) + basis * gewinn * self.horizont() * min(1, 0.4 + guete)
+                wert = wert * self.monoFaktor(karte.art, POINTS[karte.art] * anzahl) * (faktor + gewinn) + basis * gewinn * self.horizont() * min(1, 0.4 + guete)
             elif karte.art not in {t.desc for t in herden if t.player == self.player}:
                 wert += basis * 0.08 * self.horizont()
-            return wert * self.vorliebe(karte.art)
+            return wert * self.vorliebe(karte.art) * self.auftragsFaktor(karte.art)
         eigene = sorted((t for t in herden if t.player == self.player), key=herdenWert, reverse=True)
         faktor = self.game.oekosystem(self.player)["faktor"] if self.cfg.get("oeko") else 1
         if karte.type == "Mutiere":
             frei = self.game.unlockedMutations[self.player]
             ziele = [t for t in eigene if naechsteKnoten(t.mutationen, frei)][:karte.targetNbr]
-            return 0.66 * self.wert(ziele) * self.horizont() * faktor * self.vorliebe("Mutiere")
+            return self.cfg.get("mutationen", 0.25) * self.wert(ziele) * self.horizont() * faktor * self.vorliebe("Mutiere") * self.auftragsFaktor("Mutiere")
         if karte.type == "Evolution":
             wert = 0.15 * self.wert(eigene[:karte.targetNbr]) * self.horizont() * faktor
             if self.cfg.get("oeko"):  # neue Unterarten zaehlen im Index
                 reif = [t for t in eigene if self.fastUnterart(t)][:karte.targetNbr]
                 gewinn, _ = self.oekoGewinn({(t.desc, "neu%i" % k): t.popGroesse for k, t in enumerate(reif)}, herden)
                 wert += self.wert(eigene) * gewinn * self.horizont() * 0.9
-            return wert * self.vorliebe("Evolutionsschub")
+            return wert * self.vorliebe("Evolutionsschub") * self.auftragsFaktor("Evolutionsschub")
         if karte.type == "Genfluss":
             _, gewinn = self.genflussZiel(eigene)
             return 0.36 * gewinn * self.horizont() * faktor * self.vorliebe("Genfluss")
@@ -426,7 +469,7 @@ class Bot:
             return None  # zufaellig
         jaeger = bool(tier.basestats["Targets"]) and not tier.basestats["HerbiV"]
         gejagt = any(True for _ in self.game.raeuberVon(tier.desc))
-        teuer = POINTS[tier.desc] >= 12
+        teuer = POINTS[tier.desc] >= 11
         landtier = tier.basestats["Swim"] == 0 and not tier.canFly()
         artgenossen = sum(t.desc == tier.desc for t in self.eigene())
         nutzen = {"robust": 7, "genuegsam": 6, "flink": 5 if gejagt or jaeger else 3, "schlau": 6,
@@ -548,6 +591,13 @@ class Bot:
         return aktionen
 
 
+def eingriffeDerBots(game, bots):
+    """Nach jedem Spielschritt aufrufen."""
+    if bots and game.frames % (KRAFT_SEKUNDEN * FPSGAME) == 0:
+        for bot in bots:
+            bot.eingreifen()
+
+
 def erstelleBot(game, player, staerke, charakter=None):
     """Leicht/Mittel/Schwer = Regel-Bots oben, Experte = Schwer + gelerntes Wertnetz (ki_netz.py)."""
     if staerke == "Experte":
@@ -560,6 +610,9 @@ def erstelleBot(game, player, staerke, charakter=None):
 def simuliere(staerken, mapNr=1, minuten=22.5, ausgabe=True):
     game = Game(mapNr)
     bots = [erstelleBot(game, i, s) for i, s in enumerate(staerken)]
+    auftrag = auftraege.verteilen(len(bots))
+    for bot, a in zip(bots, auftrag):
+        bot.auftrag = a
     game.wildtiereAussetzen()
     punkte = [0] * len(bots)
     ende = int(minuten * 60 * FPSGAME)
@@ -568,10 +621,12 @@ def simuliere(staerken, mapNr=1, minuten=22.5, ausgabe=True):
             for bot in bots:
                 bot.zugMachen()
         game.step()
+        eingriffeDerBots(game, bots)
         game.retrieveNotifications()
         if game.frames % (FPSGAME * SEKUNDENPUNKTE) == 0:
             for i, p in enumerate(game.getpoints(len(bots), POINTS)):
                 punkte[i] += p
+    punkte = [p + (auftraege.bonus(p) if a["pruefen"](game, i)[0] else 0) for i, (p, a) in enumerate(zip(punkte, auftrag))]
     if ausgabe:
         print("  " + "  ".join("%s: %i" % (b.name, p) for b, p in zip(bots, punkte)))
     return punkte

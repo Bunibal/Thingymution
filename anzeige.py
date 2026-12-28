@@ -58,6 +58,9 @@ class AnzeigeMixin:
         elif not self.zugpause and any(r.collidepoint(pos) for r, _ in self.tierKnoepfe):
             art = next(a for r, a in self.tierKnoepfe if r.collidepoint(pos))
             self.tiere = [] if self.tiere == [art] else [art]
+        elif any(r.collidepoint(pos) for r, _ in self.spielerZeilen):  # nur die Herden dieses Spielers zeigen
+            p = next(p for r, p in self.spielerZeilen if r.collidepoint(pos))
+            self.nurSpieler = None if self.nurSpieler == p else p
         else:
             return False
         toene.spielen("klick")
@@ -91,12 +94,12 @@ class AnzeigeMixin:
         if self.tierKnoepfe:
             self.tierKnoepfeZeichnen()
         y = self.leisteOben
-        grenze = HOEHE - (130 if imZug else 14)
+        grenze = HOEHE - ((184 if HOEHE >= 800 and self.rueckgaengigMoeglich() and self.phase == "spielen" else 130) if imZug else 14)
         if self.bots:
             y = self.punktePanel(y, ["Du"] + [bot.kurz for bot in self.bots]) + 10
         y = self.indexZeichnen(y) + 10
         if self.herausforderung:
-            y = self.zielPanel(y)
+            y = self.zielPanel(y, grenze)
         elif self.bots:
             y = self.auftragPanel(y, grenze)
         if not imZug:
@@ -126,6 +129,7 @@ class AnzeigeMixin:
         rangliste = sorted(range(self.playerCount), key=lambda p: -self.points[p])
         zeilenH = 27
         mitZeit = self.singleplayer
+        self.spielerZeilen = []
         box = self.leistenPanel(y, 16 + zeilenH * self.playerCount + (34 if mitZeit else 0))
         zy = box.top + 8
         for p in rangliste:
@@ -134,6 +138,10 @@ class AnzeigeMixin:
             else:
                 pygame.draw.circle(self.screen, FARBENSPIELER[p], (box.left + 21, zy + 13), 9)
                 pygame.draw.circle(self.screen, TINTE, (box.left + 21, zy + 13), 9, 2)
+            zeile = pygame.Rect(box.left + 4, zy, box.width - 8, zeilenH)
+            self.spielerZeilen.append((zeile, p))
+            if self.nurSpieler == p:
+                pygame.draw.rect(self.screen, FARBENSPIELER[p], zeile, 3, border_radius=8)
             self.screen.blit((FONT3B if p == self.eigeneSpielerNr() else FONT3).render(namen[p], 1, TINTE), (box.left + 40, zy + 1))
             wert = FONT3B.render(tausender(self.points[p]), 1, TINTE)
             self.screen.blit(wert, wert.get_rect(topright=(box.right - 12, zy + 1)))
@@ -172,7 +180,7 @@ class AnzeigeMixin:
         return box.bottom + 10
 
     def hilfeZeichnen(self, y, grenze):
-        zeilen = ["Leertaste: Pause", "1 bis 3: Tempo, S: Zahlen", "Herde anklicken: Infos",
+        zeilen = ["Leertaste: Pause", "1 bis 3: Tempo, S: Zahlen", "Q W E: Eingriffe", "Name anklicken: nur diese",
                   "Zoom: Mausrad, + -" if einstellungen.werte["mausrad_zoomt"] else "Zoom: Strg/Cmd+Rad", "Esc: Menü"]
         if y + 20 * len(zeilen) > grenze:
             return
@@ -426,7 +434,7 @@ class AnzeigeMixin:
     def hinweisLeiste(self, text):
         bild = passend(text, BARBREITE - 60, FONT2B, FONT3).render(text, 1, TINTE)
         box = bild.get_rect().inflate(32, 14)
-        box.midbottom = (BARBREITE // 2, HOEHE - (48 if self.singleplayer else 16))
+        box.midbottom = (BARBREITE // 2, HOEHE - (16 if not self.singleplayer else 48 if self.zugpause else 140))  # ueber Ticker und Eingriffen
         pygame.draw.rect(self.screen, HOLZHELL, box, border_radius=14)
         pygame.draw.rect(self.screen, TINTE, box, 2, border_radius=14)
         self.screen.blit(bild, bild.get_rect(center=box.center))
@@ -540,7 +548,7 @@ class AnzeigeMixin:
         return None
 
     # ---------------------------------------------------------------- Effekte auf der Karte
-    DAUER = {"text": 3500, "explosion": 1000, "meteor": 1100, "welle": 1800, "wolke": 1600}
+    DAUER = {"text": 3500, "explosion": 1000, "meteor": 1100, "welle": 1800, "wolke": 1600, "ring": 900}
 
     def effekteZeichnen(self):
         if self.singleplayer:
@@ -577,6 +585,10 @@ class AnzeigeMixin:
             return
         x, y = self.getScreenPos(e["pos"])
         z = self.zoomfaktor
+        if typ == "ring":  # Eingriff: ein Ring breitet sich aus
+            r = int((20 + 90 * t) * z)
+            pygame.draw.circle(self.screen, e["farbe"], (int(x), int(y)), r, max(1, int(7 * (1 - t))))
+            return
         if typ == "wolke":
             for k in range(7):
                 a = k * 0.9 + t

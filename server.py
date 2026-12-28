@@ -1,5 +1,7 @@
 """Server fuer Mehrspieler-Partien:  python server.py [Kartennummer]   (0 = grosse Insel, 1 = kleine Insel)"""
 import sys
+import threading
+import traceback
 from _thread import start_new_thread
 
 from gameclass import *
@@ -29,45 +31,50 @@ gameover = False
 over = False
 points = []
 notifications = []
+# Die Simulation und jeder Spieler laufen in eigenen Threads: wer das Spiel liest oder veraendert, haelt diese Sperre
+sperre = threading.RLock()
 
 
 def threaded_simulation():
-    global forcePausing, over, points, gameover, notifications
     print("Simulation gestartet")
     uhr = Clock()
-    gameLaeuft = True
     lastFrames = 0
     lastTime = get_ticks()
-    while gameLaeuft:
+    while True:
         uhr.tick(FPSGAME * SPIELTEMPO)
-        if not isBlocking():
-            game.step()
-            if (game.frames - lastFrames) >= 5*FPSGAME:
-                now = get_ticks()
-                print("Game Laeuft, Kreaturen:", len(game.livingThings))
-                print("FPS:", (game.frames - lastFrames) / (now-lastTime) * 1000)
-                lastTime = get_ticks()
-                lastFrames = game.frames
-            if game.frames >= FPSGAME * GAMELENGTH:
-                gameover = True
-            elif game.frames % (FPSGAME * SEKUNDENZUG) == 0:
-                forcePausing = playerCount * [True]
-            if game.frames % (FPSGAME * SEKUNDENPUNKTE) == 0:
-                pointsRN = game.getpoints(playerCount, POINTS)
-                for i in range(len(points)):
-                    points[i] += pointsRN[i]
-        else:
-            if game.frames > lastFrames:
-                now = get_ticks()
-                print("FPS:", (game.frames - lastFrames) / (now-lastTime) * 1000)
-                lastFrames = game.frames
+        with sperre:
+            lastFrames, lastTime = simulationsschritt(lastFrames, lastTime)
+
+
+def simulationsschritt(lastFrames, lastTime):
+    global forcePausing, gameover
+    if not isBlocking():
+        game.step()
+        if (game.frames - lastFrames) >= 5*FPSGAME:
+            now = get_ticks()
+            print("Game Laeuft, Kreaturen:", len(game.livingThings))
+            print("FPS:", (game.frames - lastFrames) / (now-lastTime) * 1000)
             lastTime = get_ticks()
-        newNots = game.retrieveNotifications()
-        for notf in newNots:
-            for plI in activePlayers:
-                notifications[plI].append(notf)
-
-
+            lastFrames = game.frames
+        if game.frames >= FPSGAME * GAMELENGTH:
+            gameover = True
+        elif game.frames % (FPSGAME * SEKUNDENZUG) == 0:
+            forcePausing = playerCount * [True]
+        if game.frames % (FPSGAME * SEKUNDENPUNKTE) == 0:
+            pointsRN = game.getpoints(playerCount, POINTS)
+            for i in range(len(points)):
+                points[i] += pointsRN[i]
+    else:
+        if game.frames > lastFrames:
+            now = get_ticks()
+            print("FPS:", (game.frames - lastFrames) / (now-lastTime) * 1000)
+            lastFrames = game.frames
+        lastTime = get_ticks()
+    newNots = game.retrieveNotifications()
+    for notf in newNots:
+        for plI in activePlayers:
+            notifications[plI].append(notf)
+    return lastFrames, lastTime
 
 
 def isBlocking():
@@ -87,37 +94,43 @@ def threaded_client(conn, player):
         senden(conn, (player, mapNr))
         while True:
             msg = empfangen(conn)
-            amKartenSpielen = msg[0]
-            doingTurn[player] = amKartenSpielen
-            for i in range(1, len(msg)):
-                if msg[i][0] == SPAWNTIER:
-                    for j in range(msg[i][3]):
-                        game.addCreature(TIERE[msg[i][1]], msg[i][2], player)
-                elif msg[i][0] == EVOLUTION:
-                    game.evolutionsschub(msg[i][1], player)
-                elif msg[i][0] == GENFLUSS:
-                    game.genfluss(msg[i][1], player)
-                elif msg[i][0] == DOEVENT:
-                    EVENTS[msg[i][1]](game, msg[i][2])
-                elif msg[i][0] == MOUSETILE:
-                    tile = msg[i][1]
-                elif msg[i][0] == ADVANCE:
-                    game.mutate(msg[i][1], player)
-                elif msg[i][0] == INFOANIMALS:
-                    infoAnimals = msg[i][1]
-                elif msg[i][0] == UNLOCK:
-                    game.unlockMutation(msg[i][1], player)
-                elif msg[i][0] == KILLSERVER:
-                    over = True
-            senden(conn, msgToClient(player, tile, infoAnimals))
+            with sperre:
+                amKartenSpielen = msg[0]
+                doingTurn[player] = amKartenSpielen
+                for i in range(1, len(msg)):
+                    if msg[i][0] == SPAWNTIER:
+                        for j in range(msg[i][3]):
+                            game.addCreature(TIERE[msg[i][1]], msg[i][2], player)
+                    elif msg[i][0] == EVOLUTION:
+                        game.evolutionsschub(msg[i][1], player)
+                    elif msg[i][0] == GENFLUSS:
+                        game.genfluss(msg[i][1], player)
+                    elif msg[i][0] == DOEVENT:
+                        EVENTS[msg[i][1]](game, msg[i][2])
+                    elif msg[i][0] == MOUSETILE:
+                        tile = msg[i][1]
+                    elif msg[i][0] == ADVANCE:
+                        game.mutate(msg[i][1], player)
+                    elif msg[i][0] == INFOANIMALS:
+                        infoAnimals = msg[i][1]
+                    elif msg[i][0] == UNLOCK:
+                        game.unlockMutation(msg[i][1], player)
+                    elif msg[i][0] == KILLSERVER:
+                        over = True
+                antwort = msgToClient(player, tile, infoAnimals)
+            senden(conn, antwort)
     except (OSError, EOFError, pickle.UnpicklingError) as e:
         print("Spieler %i ist weg: %s" % (player, e))
-    activePlayers.remove(player)
-    conn.close()
+    except Exception:  # eine kaputte Nachricht darf nur diesen Spieler kosten, nicht die Partie der anderen
+        print("Spieler %i wird getrennt, unerwarteter Fehler:" % player)
+        traceback.print_exc()
+    finally:  # sonst wartet das Spiel fuer immer auf seinen Zug
+        with sperre:
+            activePlayers.remove(player)
+        conn.close()
 
 
 def msgToClient(player, tilemouse, infoAnimals):
-    global forcePausing
     startturn = forcePausing[player]
     if startturn:
         forcePausing[player] = False
@@ -149,13 +162,14 @@ while True:
         if playerCount == 0:
             start_new_thread(threaded_simulation, ())
 
-        activePlayers.append(playerCount)
-        doingTurn.append(False)
-        forcePausing.append(True)
-        points.append(0)
-        notifications.append([])
-        game.addPlayer()
-        start_new_thread(threaded_client, (conn, playerCount))
-        playerCount += 1
+        with sperre:
+            activePlayers.append(playerCount)
+            doingTurn.append(False)
+            forcePausing.append(True)
+            points.append(0)
+            notifications.append([])
+            game.addPlayer()
+            start_new_thread(threaded_client, (conn, playerCount))
+            playerCount += 1
     if over:
         break

@@ -220,13 +220,19 @@ class WeltMixin:
                 self.screen.blit(FONT4.render(zeile, 1, (130, 100, 60)), (rect.left, y + 2))
                 y += 17
 
-    def zielPanel(self, y):
+    def zielPanel(self, y, grenze):
         """Ziele in der Seitenleiste, bei "Erste Schritte" darunter der naechste Hinweis."""
         breite = BREITE - BARBREITE - 48
         texte = []
         for ziel in self.ziele:
             texte.append((ziel, umbrechen(ziel["text"], FONT4, breite - 26)))
-        box = self.leistenPanel(y, 14 + sum(17 * (len(t) + 1) + 6 for _, t in texte))
+        hoehe = 14 + sum(17 * (len(t) + 1) + 6 for _, t in texte)
+        if y + hoehe > grenze:  # wenig Platz: nur Sterne und Zwischenstand
+            texte = [(ziel, []) for ziel, _ in texte]
+            hoehe = 14 + 23 * len(texte)
+        if y + hoehe > grenze:
+            return y
+        box = self.leistenPanel(y, hoehe)
         zy = box.top + 8
         for ziel, zeilen in texte:
             self.stern((box.left + 21, zy + 10), 10, ziel["erreicht"])
@@ -246,10 +252,11 @@ class WeltMixin:
         breite = min(560, BARBREITE - 500) if schmal else 560
         zeilen = umbrechen(herausforderungen.lehrerText(self), FONT3, breite)
         box = pygame.Rect(0, 0, breite + 100, 22 + 23 * len(zeilen))
-        platz = self.zugpause and self.phase != "spielen" or BARBREITE >= 1180  # sonst steht links oben das Thermometer im Weg
-        box.midtop = (BARBREITE // 2 + 40, 60 if platz else 112)
+        platz = self.zugpause and self.phase != "spielen" or BARBREITE >= 1400  # sonst steht links oben das Thermometer im Weg
+        box.midtop = (BARBREITE // 2 + 40, 60 if platz else 150)
         if schmal:
             box.right = BARBREITE - 390
+        self.lehrerUnten = box.bottom
         panel(self.screen, box, fuellung=(255, 248, 214), rand=(214, 150, 60), radius=18)
         bild = self.tierbilder.holen("Kaninchen", False, None, 54, False)
         self.screen.blit(bild, bild.get_rect(center=(box.left + 40, box.centery + 3 * math.sin(pygame.time.get_ticks() / 300))))

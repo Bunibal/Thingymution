@@ -8,9 +8,10 @@ import ereignisse
 import speicher
 import toene
 from anzeige import AnzeigeMixin
-from bots import CHARAKTERE, erstelleBot
+from bots import CHARAKTERE, eingriffeDerBots, erstelleBot
 from darstellung import TIERSTARTPOP, DarstellungMixin, Tierbilder
 from gameelements import *
+from eingriffe import EingriffMixin
 from menues import MenueMixin
 from network import *
 from oekoansicht import OekoMixin
@@ -34,7 +35,7 @@ def naechsterSong():
 # Die Teile liegen in eigenen Dateien: menues.py (Menues), zug.py (dein Zug), anzeige.py (Leiste und Infofenster),
 # darstellung.py (Insel und Tiere zeichnen), oekoansicht.py (Nahrungsnetz, Bestaende, Index), welt.py (Ticker, Auftraege)
 
-class Execute(MenueMixin, WeltMixin, DarstellungMixin, OekoMixin, AnzeigeMixin, ZugMixin):
+class Execute(MenueMixin, WeltMixin, DarstellungMixin, OekoMixin, AnzeigeMixin, ZugMixin, EingriffMixin):
     def __init__(self, screen, images):
         self.origImages = images
         self.tierbilder = Tierbilder(images)
@@ -145,7 +146,10 @@ class Execute(MenueMixin, WeltMixin, DarstellungMixin, OekoMixin, AnzeigeMixin, 
         self.zugBestand = self.zugTode = None
         self.oekoStart()
         self.weltStart(neu=stand is None)  # Wildtiere, Geheimauftraege, Ticker, Partikel
+        for bot, auftrag in zip(self.bots, self.auftraege[1:]):
+            bot.auftrag = auftrag
         self.darstellungStart()
+        self.eingriffStart()
         self.bestandMerken()
         if stand is not None:
             speicher.einsetzen(self, stand)
@@ -216,7 +220,7 @@ class Execute(MenueMixin, WeltMixin, DarstellungMixin, OekoMixin, AnzeigeMixin, 
                 self.interpretServerMsg(incMsg)
             else:
                 # pro gezeichnetem Bild so viele Spielschritte, dass die Spielzeit SPIELTEMPO-mal so schnell laeuft
-                if not self.angehalten:
+                if not self.angehalten and not self.inskilltree:  # der Mutationsbaum verdeckt die Insel: so lange steht die Zeit
                     schrittGuthaben += FPSGAME * einstellungen.werte["tempo"] / BILDRATE
                 while schrittGuthaben >= 1 and not self.gameover:
                     schrittGuthaben -= 1
@@ -227,6 +231,8 @@ class Execute(MenueMixin, WeltMixin, DarstellungMixin, OekoMixin, AnzeigeMixin, 
                         self.botZuege()
                         self.zugMerken()
                     self.game.step()
+                    self.kraftLaden()
+                    eingriffeDerBots(self.game, self.bots)
                     self.punkteZaehlen()
                     if self.gameover:
                         speicher.loeschen()
@@ -254,8 +260,12 @@ class Execute(MenueMixin, WeltMixin, DarstellungMixin, OekoMixin, AnzeigeMixin, 
         links = event.type == pygame.MOUSEBUTTONDOWN and event.button == pygame.BUTTON_LEFT
         if event.type == pygame.KEYDOWN:
             if event.key == pygame.K_ESCAPE:
+                if self.gameover:
+                    return "menue"
                 if self.ansicht is not None or self.inskilltree:
                     self.ansicht, self.inskilltree = None, False
+                elif self.singleplayer and self.eingriff:
+                    self.eingriff = None
                 elif self.tiere:
                     self.tiere = []
                 elif self.pauseMenu() == "menue":
@@ -266,6 +276,8 @@ class Execute(MenueMixin, WeltMixin, DarstellungMixin, OekoMixin, AnzeigeMixin, 
                 self.tempoSetzen(0)
             elif event.key in (pygame.K_1, pygame.K_2, pygame.K_3) and self.singleplayer:
                 self.tempoSetzen(event.key - pygame.K_0)
+            elif self.singleplayer and not self.gameover and not self.inskilltree:
+                self.eingriffTaste(event.key)
             self.gemeinsameTaste(event)
         elif event.type == pygame.KEYUP:
             self.gemeinsameTaste(event)
@@ -280,7 +292,9 @@ class Execute(MenueMixin, WeltMixin, DarstellungMixin, OekoMixin, AnzeigeMixin, 
         elif event.type == pygame.MOUSEBUTTONUP and event.button == pygame.BUTTON_LEFT:
             # Klick (kein Verschieben) auf die Karte: Tier setzen, Herde auswaehlen bzw. Auswahl aufheben
             if self.verschieben and self.istKlick(event):
-                if self.tiere and self.sandbox:
+                if self.singleplayer and self.eingriff:
+                    self.eingriffAnwenden(event.pos)
+                elif self.tiere and self.sandbox:
                     self.sandboxSetzen(event.pos)
                 else:
                     self.auswaehlen(self.herdeBei(event.pos))
@@ -289,6 +303,7 @@ class Execute(MenueMixin, WeltMixin, DarstellungMixin, OekoMixin, AnzeigeMixin, 
             return None
         elif event.button == pygame.BUTTON_RIGHT:
             self.tiere = []
+            self.eingriff = None
         elif links and self.leisteKlick(event.pos):
             pass
         elif self.inskilltree:
@@ -297,6 +312,10 @@ class Execute(MenueMixin, WeltMixin, DarstellungMixin, OekoMixin, AnzeigeMixin, 
             pass
         elif links and self.singleplayer and any(r.collidepoint(event.pos) for r in self.tempoRects()):
             self.tempoSetzen(next(n for n, r in enumerate(self.tempoRects()) if r.collidepoint(event.pos)))
+        elif links and self.singleplayer and self.eingriffKlick(event.pos):
+            pass
+        elif links and self.minikarteKlick(event.pos):
+            pass
         elif links and not self.zoomKnopfKlick(event.pos, BARBREITE) and event.pos[0] < BARBREITE:
             self.verschiebenStart()
 
@@ -361,17 +380,21 @@ class Execute(MenueMixin, WeltMixin, DarstellungMixin, OekoMixin, AnzeigeMixin, 
             self.herdenInfoZeichnen()
             self.umgebungsAnzeige(self.tiere[0] if self.tiere else None)
             if self.singleplayer:
-                self.saisonAnzeige(BARBREITE)
+                if not self.gameover:
+                    self.saisonAnzeige(BARBREITE)
+                    self.eingriffeZeichnen()
                 self.tickerZeichnen(BARBREITE)
-                self.bannerZeichnen()
                 self.tempoZeichnen()
             if self.zeigeStats:
                 self.statistikZeichnen()
             self.zoomKnoepfeZeichnen()
             if self.angehalten:
                 self.hinweisLeiste("Pause – weiter mit der Leertaste")
+            self.minikarteZeichnen()
             if self.ansicht is None:
                 self.lehrerZeichnen()
+            if self.singleplayer and not self.gameover:
+                self.bannerZeichnen()
         self.ansichtZeichnen()
         self.leisteZeichnen()
         if self.steckbriefSpaeter:
@@ -593,6 +616,8 @@ class Execute(MenueMixin, WeltMixin, DarstellungMixin, OekoMixin, AnzeigeMixin, 
         """Naechste Herde im Umkreis der Bildschirmposition, eigene Herden zuerst."""
         beste, auswahl = None, None
         for obj in self.gameInfo:
+            if self.getId(obj) in self.verborgen:
+                continue  # steckt in einer Gruppe, die Anfuehrerin steht dort
             eigen = self.getPlayer(obj) == self.eigeneSpielerNr()
             if nurEigene and not eigen:
                 continue
@@ -689,7 +714,7 @@ class Execute(MenueMixin, WeltMixin, DarstellungMixin, OekoMixin, AnzeigeMixin, 
         toene.spielen("setzen")
         if self.singleplayer:
             for i in range(anzahl):
-                self.game.addCreature(TIERE[tierDesc], pos, 0)
+                self.letzteHerde = self.game.addCreature(TIERE[tierDesc], pos, 0)
         else:
             self.msg.append((SPAWNTIER, tierDesc, pos, anzahl))
 

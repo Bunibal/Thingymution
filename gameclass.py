@@ -95,6 +95,8 @@ class Game:
         self.unterartenBekannt = set()  # (Spieler, Art, Unterart), schon gemeldet
         self.tode = {}              # (Spieler, Art) -> Counter {Todesursache: Tiere}
         self.todeAlt = {}           # Stand vor hoechstens 30 Sekunden
+        self.lebtSeit = {}          # (Spieler, Art) -> Schritt, seit dem die Art ohne Unterbrechung da ist
+        self.vereinigt = set()      # Herden, die in einer anderen aufgegangen sind (der Client zeigt sie nicht als tot)
         self.lebtNoch = set()       # (Spieler, Art) mit lebenden Tieren
         self.indexCache = {}
         self.wildZiel = 0
@@ -126,6 +128,18 @@ class Game:
             self.modifiers = [m for m in self.modifiers
                               if m.duration < 0 or self.frames - m.starttime < m.duration * FPSGAME]
 
+    def herdenVereinigen(self):
+        """Kleine Herden derselben Art und Form, die auf demselben Feld stehen, schliessen sich zusammen."""
+        platz = {}
+        for t in self.livingThings:
+            if t.alive and not t.istKrank():
+                schluessel = (t.tile, t.player, t.desc, t.unterart, tuple(t.mutationen))
+                andere = platz.get(schluessel)
+                if andere is None or andere.popGroesse + t.popGroesse > 0.8 * t.getSplitpop():
+                    platz[schluessel] = t
+                else:
+                    andere.aufnehmen(t)
+
     def toteEntfernen(self):
         if any(not obj.alive for obj in self.livingThings):
             for obj in self.livingThings:
@@ -146,6 +160,8 @@ class Game:
         self.schutzgebiete = [s for s in self.schutzgebiete if self.frames < s["bis"]]
         if self.feuchtgebiete:
             self.daemmePruefen()
+        self.vereinigt.clear()
+        self.herdenVereinigen()
         self.aasZersetzen()
         self.bodenPflegen()
         self.seuchenAusbreiten()
@@ -202,6 +218,7 @@ class Game:
         if info is None:  # neu gesetzt (nicht durch Teilung entstanden), fuer die Statistik der Bots
             self.gespawnt[newCreature.desc] = self.gespawnt.get(newCreature.desc, 0) + newCreature.popGroesse
         self.livingThings.append(newCreature)
+        self.lebtSeit.setdefault((player, newCreature.desc), self.frames)
         self.indexCache.pop(player, None)  # die Anzeige soll neue Tiere sofort zaehlen
         self.herdenNachArt.setdefault(newCreature.desc, []).append(newCreature)
         return newCreature
@@ -453,8 +470,22 @@ class Game:
     def oekosystem(self, spieler):
         """Bewertung des Oekosystems eines Spielers, siehe oekologie.oekoIndex (hoechstens einmal pro Sekunde gerechnet)."""
         if spieler not in self.indexCache:
-            self.indexCache[spieler] = oekologie.oekoIndex(oekologie.bestandVon(self.livingThings, spieler), ARTSTATS)
+            self.indexCache[spieler] = oekologie.oekoIndex(oekologie.bestandVon(self.livingThings, spieler), ARTSTATS,
+                                                             self.reife(spieler))
         return self.indexCache[spieler]
+
+    def reife(self, spieler):
+        """{Art: 0 bis 1}: wie lange die Arten eines Spielers schon ohne Unterbrechung auf der Insel leben."""
+        dauer = oekologie.REIFE_RUNDEN * SEKUNDENZUG * FPSGAME
+        return {art: min(1.0, (self.frames - seit) / dauer) for (s, art), seit in self.lebtSeit.items() if s == spieler}
+
+    def artenwerte(self, spieler, amount):
+        """{Art: Punkte ihrer Tiere} eines Spielers, noch ohne Faktor und Abzug."""
+        werte = {}
+        for tier in self.livingThings:
+            if tier.alive and tier.player == spieler:
+                werte[tier.desc] = werte.get(tier.desc, 0) + amount[tier.desc] * tier.popGroesse * tier.punktwert()
+        return werte
 
     def artenProSpieler(self):
         arten = {}
@@ -464,12 +495,8 @@ class Game:
         return arten
 
     def getpoints(self, players, amount):
-        """Punkte dieser Wertung: Wert aller lebenden Tiere, mal Oekosystem-Faktor (1 bis 3)."""
-        punkte = [0] * players
-        for tier in self.livingThings:
-            if tier.alive and 0 <= tier.player < players:
-                punkte[tier.player] += amount[tier.desc] * tier.popGroesse * tier.punktwert()
-        return [p * self.oekosystem(i)["faktor"] for i, p in enumerate(punkte)]
+        """Punkte dieser Wertung: Wert aller lebenden Tiere (weniger fuer Monokulturen), mal Oekosystem-Faktor (1 bis 3)."""
+        return [oekologie.wertung(self.artenwerte(i, amount)) * self.oekosystem(i)["faktor"] for i in range(players)]
 
     # ---------------------------------------------------------------- Kaempfe
     def macheZuEssen(self, obj, menge, grund):
@@ -524,8 +551,51 @@ class Game:
             grund = max(neu, key=neu.get) if neu else None
             self.sendNotification("Ausgestorben", {"art": art, "spieler": spieler, "grund": grund})
         self.lebtNoch = jetzt
+        self.lebtSeit = {k: self.lebtSeit.get(k, self.frames) for k in jetzt}
         if self.frames % (30 * FPSGAME) == 0:
             self.todeAlt = {k: v.copy() for k, v in self.tode.items()}
+
+    # ---------------------------------------------------------------- Eingriffe (siehe eingriffe.py)
+    def aufDerKarte(self, pos):
+        return 0 <= pos[0] < self.tilenbrx * 16 and 0 <= pos[1] < self.tilenbry * 16
+
+    def eingreifen(self, name, pos, spieler, radius=110):
+        """Kleine Hilfe eines Spielers rund um pos. Gibt zurueck, auf wie viele Herden sie gewirkt hat."""
+        nah = [t for t in self.livingThings if t.alive and math.dist(t.getPos(), pos) < radius]
+        if name == "Regenguss":
+            maximum = self.pflanzenMaximum()
+            weite = radius // 16
+            for x in range(max(0, int(pos[0]) // 16 - weite), min(self.tilenbrx, int(pos[0]) // 16 + weite + 1)):
+                for y in range(max(0, int(pos[1]) // 16 - weite), min(self.tilenbry, int(pos[1]) // 16 + weite + 1)):
+                    if math.dist((x * 16 + 8, y * 16 + 8), pos) < radius:
+                        self.pflanzen[x, y] = max(self.pflanzen[x, y], min(maximum[x, y], self.pflanzen[x, y] + 0.6 * maximum[x, y]))
+            return len(nah)
+        if name == "Locken":
+            nah = [t for t in nah if t.player == spieler and t.erreichbar(pos)]
+            for t in nah:
+                t.ziehen(pos)
+        else:  # Verscheuchen
+            for t in nah:
+                if t.player == spieler:
+                    t.wachsamBis = self.frames + 10 * FPSGAME
+            nah = [t for t in nah if t.player != spieler and t.basestats["Targets"]]
+            for t in nah:
+                x, y = t.getPos()
+                d = math.dist((x, y), pos) or 1
+                t.ziehen((x + (x - pos[0]) / d * 160, y + (y - pos[1]) / d * 160))
+        return len(nah)
+
+    def zuruecknehmen(self, herde):
+        """Eine gerade gesetzte Herde wieder von der Insel nehmen."""
+        self.livingThings.remove(herde)
+        self.tileMatrix[herde.tile[0]][herde.tile[1]]["Lebewesen"].remove(herde)
+        self.herdenNachArt[herde.desc].remove(herde)
+        self.gespawnt[herde.desc] -= herde.popGroesse
+        herde.alive = False
+        self.indexCache.pop(herde.player, None)
+        if not any(t.desc == herde.desc and t.player == herde.player for t in self.livingThings):
+            self.lebtSeit.pop((herde.player, herde.desc), None)
+            self.lebtNoch.discard((herde.player, herde.desc))
 
     def geschuetzt(self, tile):
         return any(s["rect"].collidepoint(tile) for s in self.schutzgebiete)

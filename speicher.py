@@ -10,12 +10,12 @@ import Bildermusicsounds as bms
 import herausforderungen
 
 DATEI = os.path.join(os.path.dirname(os.path.abspath(__file__)), "spielstand.pickle")
-VERSION = 1
+VERSION = 2
 
 # Alles, was Execute ueber eine Partie weiss und was sich nicht aus dem Spiel selbst neu berechnen laesst
 FELDER = ("game bots mapNr spielRunden sandbox playerCount points punkteVerlauf artenPunkte artenVerlauf skilltreePoints "
           "freigeschaltet zugBestand zugTode bestandVerlauf inselVerlauf auftraege auftragErfuellt auftragsBonus abgerechnet "
-          "chronikStand saisonZuletzt ersteNacht daemmeGemeldet baueGemeldet botLog endeAuswahl").split()
+          "chronikStand saisonZuletzt ersteNacht daemmeGemeldet baueGemeldet botLog endeAuswahl kraft").split()
 
 
 def sichern(client):

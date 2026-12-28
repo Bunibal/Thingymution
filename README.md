@@ -28,6 +28,9 @@ The main menu (the game itself is in German):
 | `Space`, `1` `2` `3` | pause, game speed |
 | `n`, `p` | food web, population curves |
 | `s`, `c` | statistics, player markers |
+| `Q` `W` `E` | interventions while time runs: lure your herds, rain, scare predators |
+| `Z` | take back the animal you just placed |
+| click a name in the ranking | show only that player's herds |
 | `Enter` | end your turn |
 | `Esc` | close a window, pause menu |
 
@@ -42,7 +45,8 @@ All rules live in `oekologie.py` (genes, index, epidemics), `animals.py` (behavi
 - **Subspecies**: when a gene drifts far enough, a new subspecies appears (*Schneekaninchen*, *Riesenkrabbe*, *Schattenmaus* ...), with its own look.
 - **Mutation tree**: five paths, each ending in a choice of two special forms: many young or giants, wings or poison, lightning hunters or packs, amphibians or omnivores, symbiosis or glowing guards. A herd can carry only one, you can see it on the animals, and it changes how they behave. The card *Mutiere* offers three of your unlocked mutations per herd; offspring inherit them and mating slowly spreads them through nearby herds. *Evolutionsschub* fast-forwards evolution, *Genfluss* spreads traits to neighbours.
 - **Epidemics** break out in crowded populations; survivors become more resistant.
-- **Ecosystem index** (0 to 100): diversity 32, food web 33, balance 19, subspecies and special forms 16. All points are multiplied by 1 + index / 50.
+- **Ecosystem index** (0 to 100): diversity 32 (13 species), food web 33, balance 19, subspecies and special forms 16. A species counts half at first and fully after two rounds. All points are multiplied by 1 + index / 50, and whatever one species earns beyond 30 % of your total counts only a quarter, so mass never beats diversity.
+- **Interventions** (`eingriffe.py`): between turns you spend sparks of power (one per 30 game seconds) to lure herds, bring rain or scare off predators. The opponents do the same.
 - **Island events** (`ereignisse.py`): drought, frost, volcano, wolf pack, bird migration and rain hit everyone, announced one round ahead.
 - **Seasons, day and night**, secret missions, wild animals that keep immigrating, and cards that change weather and terrain.
 
@@ -54,22 +58,22 @@ A match has 15 rounds of 90 game seconds, about 6 real minutes plus your turns. 
 |---|---|
 | Leicht | random stones and cards, drops animals almost anywhere |
 | Mittel | rates cards with noise, learns during the game which species grow |
-| Schwer | knows how well each species does, builds a complete food web, puts predators next to *your* prey |
-| Experte | Schwer plus a learned value network (`ki_netz.py`, numpy only) that predicts how well a herd will do at any spot |
+| Schwer | knows how well each species does, builds a complete food web, puts predators next to *your* prey, pursues its secret mission, but misjudges a card now and then |
+| Experte | Schwer without the misjudgements, values mutations properly, plus a learned value network (`ki_netz.py`, numpy only) that predicts how well a herd will do at any spot |
 
-Twelve matches with one opponent of each strength on the small island:
+Sixteen matches with one opponent of each strength on the small island:
 
 | | wins | average share of all points |
 |---|---|---|
-| Experte | 7 | 34 % |
-| Schwer | 5 | 33 % |
-| Mittel | 0 | 23 % |
+| Experte | 13 | 40 % |
+| Schwer | 2 | 28 % |
+| Mittel | 1 | 22 % |
 | Leicht | 0 | 10 % |
 
-Train the expert again after changing species or rules (about 10 minutes):
+Train the expert again after changing species or rules (about 20 minutes on four cores):
 
 ```bash
-.venv/bin/python trainieren.py --partien 60 --experte
+.venv/bin/python trainieren.py --partien 120 --experte
 ```
 
 Let bots play each other without a window, e.g. to balance a change:
