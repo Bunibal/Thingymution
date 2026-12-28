@@ -13,7 +13,7 @@ python -m venv .venv
 The main menu (the game itself is in German):
 
 - **Weiterspielen**: continues the last solo match. It is saved at the start of every turn (`spielstand.pickle`).
-- **Neues Spiel**: small, big or random island, 0 (sandbox) to 3 computer opponents, four strengths.
+- **Neues Spiel**: small, big or random island, 0 (sandbox, where you can also trigger disasters and remove herds) to 3 computer opponents, four strengths.
 - **Herausforderungen**: eight solo scenarios with three stars each. *Erste Schritte* is a guided tutorial.
 - **Artenbuch**: every subspecies you ever evolved, 180 to discover (saved in `artenbuch.json`).
 - **Mehrspieler**: start `python server.py 1` on one machine (`0` = big island, `1` = small) and connect to its IP. Only for people you trust on your own network. It is the basic game: no interventions, index display or events.
@@ -40,14 +40,14 @@ All rules live in `oekologie.py` (genes, index, epidemics), `animals.py` (behavi
 
 - **18 species in five roles**: herbivores, hunters, apex predators, scavengers (vulture, crab) and engineers (bees pollinate, beavers dam rivers into wetlands).
 - **Plants grow logistically.** Overgrazed ground turns bare and recovers slowly, so herds migrate. Carcasses fertilise the soil, but rotting ones spread disease.
-- **Predators follow scent.** Small herds are hard to find and clever prey digs burrows, and a species down to its last animals is harder to find and breeds faster. Predator and prey numbers swing in waves; when a species does collapse, the round report says why.
+- **Predators follow scent.** Small herds are hard to find and clever prey digs burrows, and a species down to its last animals is harder to find and breeds faster. Only well-fed animals raise young, and hunters starve fast, so there are always far fewer predators than prey, and their numbers follow each other in waves; when a species does collapse, the round report says why.
 - **Genes**: every herd carries five (climate, size, speed, camouflage, immunity). They drift when herds split and shift by natural selection: cold favours cold-loving animals, famine small ones, attacks camouflaged ones. Each has a cost.
 - **Subspecies**: when a gene drifts far enough, a new subspecies appears (*Schneekaninchen*, *Riesenkrabbe*, *Schattenmaus* ...), with its own look.
 - **Mutation tree**: five paths, each ending in a choice of two special forms: many young or giants, wings or poison, lightning hunters or packs, amphibians or omnivores, symbiosis or glowing guards. A herd can carry only one, you can see it on the animals, and it changes how they behave. The card *Mutiere* offers three of your unlocked mutations per herd; offspring inherit them and mating slowly spreads them through nearby herds. *Evolutionsschub* fast-forwards evolution, *Genfluss* spreads traits to neighbours.
 - **Epidemics** break out in crowded populations; survivors become more resistant.
-- **Ecosystem index** (0 to 100): diversity 32 (13 species), food web 33, balance 19, subspecies and special forms 16. A species counts half at first and fully after two rounds. All points are multiplied by 1 + index / 50, and whatever one species earns beyond 30 % of your total counts only a quarter, so mass never beats diversity.
+- **Ecosystem index** (0 to 100): diversity 32 (13 species), food web 33, balance 19, subspecies and special forms 16. A species counts fully only once it has lived for two rounds and grown beyond a few animals, and a predator-prey link only as far as your prey can feed your predators. All points are multiplied by 1 + index / 50, and whatever one species earns beyond 30 % of your total counts only a quarter, so mass never beats diversity.
 - **Evolved herds are worth more**: every mutation adds 8 % to the points of an animal, a special form another 25 % (giants 60 %).
-- **Interventions** (`eingriffe.py`): between turns you spend sparks of power (one per 30 game seconds) to lure herds, bring rain or scare off predators. The opponents do the same.
+- **Interventions** (`eingriffe.py`): between turns you spend sparks of power (one per 30 game seconds) to lure herds, bring rain or scare off predators. The stronger opponents do the same.
 - **Island events** (`ereignisse.py`): drought, frost, volcano, wolf pack, bird migration and rain hit everyone, announced one round ahead.
 - **Seasons, day and night**, secret missions (up to +20 %, paid for each of the last 8 rounds you hold them), wild animals that keep immigrating, and cards that change weather and terrain.
 
@@ -59,19 +59,19 @@ A match has 15 rounds of 90 game seconds, about 6 real minutes plus your turns. 
 |---|---|
 | Leicht | random stones and cards, drops animals almost anywhere |
 | Mittel | rates cards with noise, learns during the game which species grow |
-| Schwer | knows how well each species does, builds a complete food web, puts predators next to *your* prey, pursues its secret mission, but misjudges a card now and then |
+| Schwer | knows how well each species does, builds a complete food web, puts predators next to *your* prey, pursues its secret mission, times its interventions, but misjudges a card now and then |
 | Experte | Schwer without the misjudgements, values mutations properly, plus a learned value network (`ki_netz.py`, numpy only) that predicts how well a herd will do at any spot |
 
-Twelve matches with one opponent of each strength on the small island:
+Twenty matches with one opponent of each strength on the small island:
 
 | | wins | average share of all points |
 |---|---|---|
-| Experte | 7 | 35 % |
-| Schwer | 3 | 30 % |
-| Mittel | 2 | 23 % |
-| Leicht | 0 | 11 % |
+| Experte | 16 | 42 % |
+| Schwer | 4 | 29 % |
+| Mittel | 0 | 19 % |
+| Leicht | 0 | 10 % |
 
-Bots only compared with each other can all be bad, so there is a yardstick outside the game: `Faustregel` plays nothing but animals, always the species it has least of. One against one, Experte beat it in 14 of 16 matches (37 % more points), Schwer in 7 of 12 (16 % more).
+Bots only compared with each other can all be bad, so there is a yardstick outside the game: `Faustregel` plays nothing but animals, always the species it has least of. One against one, Experte beat it in 42 of 50 matches (41 % more points). Schwer is only slightly better than the yardstick (7 of 12, 10 % more). Single matches vary a lot, so compare over at least 50.
 
 Train the expert again after changing species or rules (about 20 minutes on four cores):
 

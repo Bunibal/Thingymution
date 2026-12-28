@@ -102,7 +102,7 @@ class NetzBot(Bot):
         self.netz = netz or Wertnetz.laden()
         self._umfeld = (None, None)
         Bot.__init__(self, game, player, "Schwer", charakter)
-        self.cfg = dict(self.cfg, rauschen=0.0, positionen=60, mutationen=0.66)  # ohne Fehlgriffe, kennt den Wert der Mutationen
+        self.cfg = dict(self.cfg, rauschen=0.0, positionen=60, mutationen=1.2)  # ohne Fehlgriffe, kennt den Wert der Mutationen
         self.staerke, self.name = "Experte", "KI (Experte)"
 
     def umfeld(self, herden):

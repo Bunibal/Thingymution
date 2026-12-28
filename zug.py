@@ -243,10 +243,12 @@ class ZugMixin:
 
     def handMischen(self):
         karten = handkarten(self.stonetype)
-        for n, art in enumerate(self.wunschkarten()):
-            if not any(k.type in TIERKARTEN and k.art in art for k in karten):
-                moeglich = [k for kat in KARTEN_VORHANDEN.values() for k in kat if k().type in TIERKARTEN and k().art in art]
-                karten[n] = random.choice(moeglich)()
+        wuensche = self.wunschkarten()
+        for arten in wuensche:
+            if not any(getattr(k, "art", None) in arten for k in karten):
+                moeglich = [k for kat in KARTEN_VORHANDEN.values() for k in kat if getattr(k, "art", None) in arten]
+                stelle = next(i for i, k in enumerate(karten) if not any(getattr(k, "art", None) in w for w in wuensche))
+                karten[stelle] = random.choice(moeglich)()
         if not any(t.player == 0 for t in self.game.livingThings):
             tierkarten = [k for k in karten if k.type in TIERKARTEN]
             for n in range(2 - len(tierkarten)):

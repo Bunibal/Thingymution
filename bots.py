@@ -34,7 +34,7 @@ import random
 from gameelements import *
 import auftraege
 import oekologie
-from eingriffe import KRAFT_SEKUNDEN
+from eingriffe import KRAFT_MAX, KRAFT_SEKUNDEN, RADIUS
 from skilltrees import skilltreeslug, zweigVon, ZWEIGE, kosten, freischaltbar, naechsteKnoten
 
 STAERKEN = {
@@ -42,7 +42,7 @@ STAERKEN = {
                "skilltree": "zufall", "zielen": "grob", "innen": False, "lernen": None},
     "Mittel": {"steine": "mittelwert", "kartenwahl": "wert", "positionen": 15, "rauschen": 0.6,
                "skilltree": "breit", "zielen": "mittel", "innen": True, "lernen": "beobachten",
-               "zerstoerung": 1, "eingreifen": True},
+               "zerstoerung": 1},
     "Schwer": {"steine": "plan", "kartenwahl": "wert", "positionen": 40, "rauschen": 0.15,
                "skilltree": "plan", "zielen": "genau", "innen": True, "lernen": "beobachten",
                "zerstoerung": 1, "oeko": True, "wissen": True, "eingreifen": True},
@@ -70,6 +70,7 @@ if os.path.exists(_WISSEN_DATEI):
     with open(_WISSEN_DATEI) as _f:
         WISSEN = json.load(_f)
 
+EINGRIFF_TAKT = 5  # so oft (Spielsekunden) schaut ein Bot, ob sich ein Eingriff lohnt
 SPAWNTYPEN = ("Landtier", "Wassertier", "Flieger")
 KATEGORIEN = (MUTATIONEN, UMWELT, FLIEGER, LANDTIERE, WASSERTIERE)
 
@@ -93,6 +94,7 @@ class Bot:
         # gleiche Schnittstelle wie Execute im client, damit karte.spielen(self) funktioniert
         self.tiere = []
         self.mutations_list = []
+        self.kraft, self.eingriffSchnitt = 1.0, 0.0
         while len(game.unlockedMutations) <= player:
             game.addPlayer()
         self.skillpunkte = SKILLPUNKTESTART - SKILLPUNKTEPROZUG  # gleiche Regeln wie beim Menschen
@@ -217,32 +219,49 @@ class Bot:
 
     # ---------------- Eingriffe zwischen den Zuegen ----------------
     def eingreifen(self):
-        """Alle KRAFT_SEKUNDEN eine kleine Hilfe, wie beim Menschen: Raeuber verscheuchen oder hungrigen Herden Futter bringen."""
+        """Kleine Hilfe wie beim Menschen. Die Kraft laedt sich genauso schnell auf; der Bot wartet damit auf einen Moment, der
+        besser ist als die bisherigen, statt sie sofort auszugeben."""
         if not self.cfg.get("eingreifen"):
             return None
+        self.kraft = min(KRAFT_MAX, self.kraft + EINGRIFF_TAKT / KRAFT_SEKUNDEN)
+        if self.kraft < 1:
+            return None
+        bestes, wert = self.besterEingriff()
+        gut = wert > 1.2 * self.eingriffSchnitt or self.kraft >= KRAFT_MAX - 0.5
+        self.eingriffSchnitt += 0.15 * (wert - self.eingriffSchnitt)
+        if bestes is None or not gut:
+            return None
+        self.kraft -= 1
+        self.game.eingreifen(*bestes, self.player)
+        return bestes
+
+    def besterEingriff(self):
         eigene = self.eigene()
         bestes, wert = None, 0
-        for t in eigene:
-            if t.opferImAuge is None and t.basestats["HerbiV"]:
-                w = herdenWert(t) * min(1, t.hunger)
-                if w > wert:
-                    bestes, wert = ("Regenguss", t.getPos()), w
-        for t in self.game.livingThings:
-            opfer = t.opferImAuge
-            if t.player != self.player and opfer is not None and opfer.alive and opfer.player == self.player:
-                w = 1.5 * herdenWert(opfer)
-                if w > wert:
-                    bestes, wert = ("Verscheuchen", opfer.getPos()), w
+        # Regen dort, wo viele eigene hungrige Pflanzenfresser zusammenstehen
+        hungrig = [(t.getPos(), herdenWert(t) * min(1, t.hunger / t.getHungerResistence())) for t in eigene if t.basestats["HerbiV"]]
+        for pos, _ in hungrig:
+            w = sum(n for p, n in hungrig if math.dist(p, pos) < RADIUS)
+            if w > wert:
+                bestes, wert = ("Regenguss", pos), w
+        # Raeuber, die gleich zuschlagen
+        jaeger = [t for t in self.game.livingThings if t.player != self.player and t.opferImAuge is not None
+                  and t.opferImAuge.alive and t.opferImAuge.player == self.player
+                  and math.dist(t.getPos(), t.opferImAuge.getPos()) < RADIUS]
+        for t in jaeger:
+            pos = t.opferImAuge.getPos()
+            w = sum(herdenWert(j.opferImAuge) * min(1, 2 * j.popGroesse / j.opferImAuge.popGroesse)
+                    for j in jaeger if math.dist(j.getPos(), pos) < RADIUS)
+            if w > wert:
+                bestes, wert = ("Verscheuchen", pos), w
         for t in eigene:  # hungrige Jaeger ohne Beute in Sicht zur naechsten fremden Herde locken
             if t.opferImAuge is None and t.fleischfresser and t.hunger > 0.5 * t.getHungerResistence():
                 beute = [b for b in self.game.livingThings if b.alive and b.player != self.player and b.desc in t.getAttackList()
-                         and math.dist(b.getPos(), t.getPos()) < 105 and t.erreichbar(b.getPos())]
-                w = 1.2 * herdenWert(t)
+                         and math.dist(b.getPos(), t.getPos()) < RADIUS and t.erreichbar(b.getPos())]
+                w = 0.5 * herdenWert(t)
                 if beute and w > wert:
                     bestes, wert = ("Locken", min(beute, key=lambda b: math.dist(b.getPos(), t.getPos())).getPos()), w
-        if bestes is not None:
-            self.game.eingreifen(*bestes, self.player)
-        return bestes
+        return bestes, wert
 
     # ---------------- Orte bewerten ----------------
     def terrainOk(self, tierKlasse, pos):
@@ -425,7 +444,7 @@ class Bot:
             return wert * self.vorliebe("Evolutionsschub") * self.auftragsFaktor("Evolutionsschub")
         if karte.type == "Genfluss":
             _, gewinn = self.genflussZiel(eigene)
-            return 0.36 * gewinn * self.horizont() * faktor * self.vorliebe("Genfluss")
+            return 0.6 * self.cfg.get("mutationen", 0.6) * gewinn * self.horizont() * faktor * self.vorliebe("Genfluss")
         if karte.type == "Umwelt":
             feinde = [t for t in herden if t.player not in (self.player, -1)]
             h = min(self.horizont(), self.cfg.get("zerstoerung", 99))
@@ -525,8 +544,10 @@ class Bot:
             summe = 0
             for _ in range(haende):
                 kats = random.choices(range(len(v)), gewichte, k=HANDKARTEN)
-                hand = sorted((wert[random.choice(KARTEN_VORHANDEN[kat])] for kat in kats), reverse=True)
-                summe += sum(hand[:ANZAHLKARTENSPIELEN])
+                hand = kartenZiehen(kats)
+                # die zweite gleiche Karte bringt weniger als die erste
+                werte = sorted((wert[k] * (0.75 if k in hand[:i] else 1) for i, k in enumerate(hand)), reverse=True)
+                summe += sum(werte[:ANZAHLKARTENSPIELEN])
             if summe > besterWert:
                 beste, besterWert = v, summe
         return beste
@@ -628,7 +649,7 @@ class Faustregel(Bot):
 
 def eingriffeDerBots(game, bots):
     """Nach jedem Spielschritt aufrufen."""
-    if bots and game.frames % (KRAFT_SEKUNDEN * FPSGAME) == 0:
+    if bots and game.frames % (EINGRIFF_TAKT * FPSGAME) == 0:
         for bot in bots:
             bot.eingreifen()
 
