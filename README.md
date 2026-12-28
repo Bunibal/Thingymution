@@ -69,12 +69,12 @@ A match has 15 rounds of 90 game seconds, about 6 real minutes plus your turns. 
 
 | | wins | average share of all points |
 |---|---|---|
-| Experte | 16 | 38 % |
-| Schwer | 8 | 32 % |
+| Experte | 21 | 39 % |
+| Schwer | 3 | 32 % |
 | Mittel | 0 | 20 % |
-| Leicht | 0 | 11 % |
+| Leicht | 0 | 9 % |
 
-Bots only compared with each other can all be bad, so there is a yardstick outside the game: `Faustregel` plays nothing but animals, always the species it has least of. One against one, Experte beat it in 17 of 24 matches (22 % more points). Single matches vary a lot (a drought or a wolf pack can turn them), so compare over many.
+Bots only compared with each other can all be bad, so there is a yardstick outside the game: `Faustregel` plays nothing but animals, always the species it has least of. One against one, Experte beat it in 18 of 25 matches (16 % more points) and Schwer in 16 of 25 (11 % more). Single matches vary a lot (a drought or a wolf pack can turn them), so compare over many.
 
 Diversity is meant to win, and it does: in 12 matches between three equal Experte bots, the one with the highest average ecosystem index won 11 times.
 
