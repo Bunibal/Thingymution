@@ -69,7 +69,8 @@ ANLEITUNG = [
       "Jeder Pfad endet in zwei Spezialformen: Kinderreich oder Riesenwuchs, Flügel oder Giftig, Blitzjäger oder Rudeljagd, "
       "Amphibisch oder Allesfresser, Symbiose oder Leuchtwächter. Eine Herde kann nur eine davon tragen, und man sieht sie ihr an.",
       "Mit der Karte „Mutiere“ gibst du bis zu drei Herden je eine Mutation. Du wählst aus drei Vorschlägen. "
-      "Nachkommen erben sie, und durch Paarung breiten sie sich langsam unter Artgenossen in der Nähe aus."]),
+      "Nachkommen erben sie, und durch Paarung breiten sie sich langsam unter Artgenossen in der Nähe aus.",
+      "Jede Mutation macht ein Tier 8 % wertvoller, eine Spezialform noch einmal 25 %, Riesenwuchs sogar 60 %."]),
     ("Die Insel lebt", "Falke",
      ["Alle 2 Runden wechselt die Jahreszeit. Der Sommer ist heiß, im Winter ist es kalt und es wächst kaum Futter. "
       "Bären halten dann Winterschlaf.",
@@ -79,7 +80,8 @@ ANLEITUNG = [
       "Inselereignisse wie Dürre, Frost, Vogelzug oder ein Vulkan treffen alle. Die Vorhersage steht eine Runde vorher im "
       "Rundenbericht: Bereite dich vor!",
       "Umweltkarten verändern das Wetter und das Gelände. Schutzgebiete bewahren Beutetiere vor der Jagd.",
-      "Geheimauftrag: In der Seitenleiste steht dein Ziel. Erfüllst du es am Ende, gibt es 20 % Punkte dazu."]),
+      "Geheimauftrag: In der Seitenleiste steht dein Ziel. Es zählt am Ende jeder der letzten 8 Runden: Hältst du es immer, "
+      "gibt es 20 % Punkte dazu, sonst einen Teil davon."]),
     ("Steuerung", "Singvogel",
      ["Karte verschieben: ziehen, Pfeiltasten oder zwei Finger / Mausrad.",
       "Zoomen: die runden Knöpfe + und −, Strg/Cmd + Mausrad oder die Tasten + und −.",
@@ -210,6 +212,8 @@ class MenueMixin:
                         karte = self.inselErzeugen(wahl["groesse"], wahl["stil"])
                         if karte is None:
                             continue
+                    if not self.darfUeberschreiben():
+                        continue
                     anzahl = 0 if wahl["gegner"][0] == "k" else int(wahl["gegner"])
                     self.startSinglePlayerGame(karte, [wahl["staerke"]] * anzahl)
                     return
@@ -313,6 +317,8 @@ class MenueMixin:
                     for r, eintrag in felder:
                         if r.collidepoint(event.pos):
                             toene.spielen("klick")
+                            if not self.darfUeberschreiben():
+                                break
                             self.startSinglePlayerGame(eintrag["map"], eintrag["gegner"], eintrag)
 
     # ---------------------------------------------------------------- Artenbuch
@@ -461,6 +467,31 @@ class MenueMixin:
         self.screen.blit(bild, bild.get_rect(midtop=(BREITE // 2, y)))
 
     # ---------------------------------------------------------------- Pause
+    def darfUeberschreiben(self):
+        """Es gibt nur einen Spielstand: vor einem neuen Spiel nachfragen, wenn noch eine Partie laeuft."""
+        if not speicher.vorhanden():
+            return True
+        hintergrund = self.abgedunkelt()
+        knoepfe = self.menueKnoepfe(["Neu beginnen", "Zurück"])
+        while True:
+            self.uhr.tick(FPSMENU)
+            self.screen.blit(hintergrund, (0, 0))
+            self.ueberschrift("Neu beginnen?", HOEHE // 8)
+            t = FONT2B.render("Deine angefangene Partie („Weiterspielen“) geht dabei verloren.", 1, (250, 240, 215))
+            self.screen.blit(t, t.get_rect(midtop=(BREITE // 2, HOEHE // 8 + 100)))
+            for k in knoepfe:
+                k.blitButton(self.screen)
+            pygame.display.flip()
+            for event in pygame.event.get():
+                self.standardHandling(event)
+                if event.type == pygame.KEYDOWN and event.key == pygame.K_ESCAPE:
+                    return False
+                if event.type == pygame.MOUSEBUTTONDOWN and event.button == pygame.BUTTON_LEFT:
+                    for k in knoepfe:
+                        if k.checkCollision(event.pos):
+                            toene.spielen("klick")
+                            return k.label == "Neu beginnen"
+
     def pauseMenu(self):
         """Esc im Spiel. Gibt "weiter" oder "menue" zurueck (beenden schliesst das Programm)."""
         hintergrund = self.abgedunkelt()

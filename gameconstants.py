@@ -80,7 +80,8 @@ NACHT_PRAEZISION = 1.5  # nachtaktive Jaeger treffen nachts besser ...
 NACHT_TEMPO = 1.3       # ... und jagen schneller
 WILDHERDEN_PRO_FELD = 0.011  # wilde Herden beim Start: 40 auf der kleinen Insel, auf grossen hoechstens WILDHERDEN_MAX
 WILDHERDEN_MAX = 90
-AUFTRAGBONUS = 0.2  # erfuellter Geheimauftrag: +20 % der eigenen Punkte
+AUFTRAGBONUS = 0.2  # Geheimauftrag in allen AUFTRAGRUNDEN letzten Runden erfuellt: +20 % der eigenen Punkte, sonst anteilig
+AUFTRAGRUNDEN = 8
 # Intelligenz: wer einen Raeuber bemerkt, sprintet kurz davon und weicht eine Weile besser aus
 FLUCHTTEMPO = 1.6
 FLUCHTSEKUNDEN = 2
@@ -107,7 +108,9 @@ PAARUNG_CHANCE = 0.05     # pro Sekunde: eine Mutation springt auf eine Artgenos
 PAARUNG_RADIUS = 48       # Pixel
 WACHT_RADIUS = 72         # Pixel: so weit reicht das Licht der Leuchtwaechter
 RUDEL_RADIUS = 80         # Pixel
-RIESEN_PUNKTE = 1.6       # so viel zaehlt ein Tier mit Riesenwuchs
+MUTATION_PUNKTE = 0.08    # jede Mutation macht ein Tier um so viel wertvoller ...
+SPEZIAL_PUNKTE = 0.25     # ... eine Spezialform noch einmal um so viel
+RIESEN_PUNKTE = 0.6       # statt SPEZIAL_PUNKTE bei Riesenwuchs
 GIFT_WIRKUNG = 0.6        # Anteil der gerissenen Beute, den der Raeuber selbst an Tieren verliert
 # Seltene Arten: die letzten Tiere finden Nischen, brauchen wenig und werden seltener entdeckt
 SELTEN_NACHWUCHS = 0.015

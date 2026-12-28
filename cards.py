@@ -50,7 +50,7 @@ Spawnshark = _tierkarte("Hai", cardshark, "Wassertier", 2)
 class Mutate(Karte):
     image = cardmutate
     type = desc = "Mutiere"
-    text = "Klicke bis zu 3 eigene Herden an. Du wählst für jede aus bis zu 3 Mutationen, die du im Mutationsbaum freigeschaltet hast."
+    text = "Klicke bis zu 3 eigene Herden an. Du wählst für jede aus bis zu 3 Mutationen, die du im Mutationsbaum freigeschaltet hast. Jede macht die Tiere 8 % mehr Punkte wert, eine Spezialform noch 25 % mehr."
     targetNbr = 3
 
 

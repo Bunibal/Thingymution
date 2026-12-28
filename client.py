@@ -175,6 +175,7 @@ class Execute(MenueMixin, WeltMixin, DarstellungMixin, OekoMixin, AnzeigeMixin, 
             self.chronik()
             if self.herausforderung and self.zielePruefen():
                 self.gameover = True
+        self.auftraegeZaehlen()
         if not self.sandbox and self.game.frames >= FPSGAME * SEKUNDENZUG * self.spielRunden:
             self.auftraegeAbrechnen()
             self.gameover = True
@@ -184,7 +185,7 @@ class Execute(MenueMixin, WeltMixin, DarstellungMixin, OekoMixin, AnzeigeMixin, 
         """Laeuft bis zum Spielende oder Abbruch. Ergebnis: "menue" oder "nochmal"."""
         # Kamera auf die Kartenmitte (grosse Karten starten sonst im Meer links oben)
         mapw, maph = self.mapPicture.get_size()
-        self.zoomfaktor = max(1, min(1.5, BARBREITE / mapw, HOEHE / maph))
+        self.zoomfaktor = max(1 if mapw < 2000 else 0.55, min(1.5, BARBREITE / mapw, HOEHE / maph))  # die grosse Insel zuerst von weiter weg
         self.posmap = self.kartenGrenze((BARBREITE // 2 - mapw * self.zoomfaktor / 2, HOEHE // 2 - maph * self.zoomfaktor / 2), BARBREITE)
         self.karteNeuBreite = BARBREITE
         self.inGame = True
@@ -217,7 +218,11 @@ class Execute(MenueMixin, WeltMixin, DarstellungMixin, OekoMixin, AnzeigeMixin, 
                 self.msg.append((INFOANIMALS, self.specialInfoAnimals))
                 incMsg = self.theNetwork.send(self.msg)
                 self.msg = [False]
+                self.zumMenue = False
                 self.interpretServerMsg(incMsg)
+                if self.zumMenue:  # im Zug ueber die Pause ins Hauptmenue
+                    self.theNetwork.schliessen()
+                    return "menue"
             else:
                 # pro gezeichnetem Bild so viele Spielschritte, dass die Spielzeit SPIELTEMPO-mal so schnell laeuft
                 if not self.angehalten and not self.inskilltree:  # der Mutationsbaum verdeckt die Insel: so lange steht die Zeit
@@ -324,7 +329,7 @@ class Execute(MenueMixin, WeltMixin, DarstellungMixin, OekoMixin, AnzeigeMixin, 
         if self.kannLeben(art, mapPos):
             self.spawn(art, mapPos)
         else:
-            self.hinweis(mapPos, "Hier kann %s nicht leben" % art)
+            self.hinweis(mapPos, "%s: kann hier nicht leben" % art)
 
     # ---------------------------------------------------------------- Eingaben, die im Spiel und im Zug gleich sind
     def gemeinsameTaste(self, event):

@@ -39,6 +39,7 @@ class AnzeigeMixin:
         self.netzKnopf = pygame.Rect(x, 64, halb, 38)
         self.bestandKnopf = pygame.Rect(x + breite - halb, 64, halb, 38)
         self.leisteOben = 112
+        self.spielerZeilen = []     # (Rechteck, Spieler) der Rangliste, siehe punktePanel
         self.tierKnoepfe = []
         if self.sandbox:  # hier darf man beliebig viele Tiere aussetzen
             spalten, w = 4, (breite - 3 * 6) // 4
@@ -106,7 +107,10 @@ class AnzeigeMixin:
             self.hilfeZeichnen(y, grenze)
 
     def tierKnoepfeZeichnen(self):
-        self.screen.blit(FONT4.render("Tier wählen, dann auf die Insel klicken", 1, (110, 90, 70)), (BARBREITE + 14, 114))
+        text = "Tier wählen, dann auf die Insel klicken"
+        if FONT4.size(text)[0] > BREITE - BARBREITE - 24:
+            text = "Wählen, dann Insel anklicken"
+        self.screen.blit(FONT4.render(text, 1, (110, 90, 70)), (BARBREITE + 14, 114))
         for rect, art in self.tierKnoepfe:
             hover = rect.collidepoint(self.mauspos)
             pygame.draw.rect(self.screen, (255, 252, 240) if hover else (250, 238, 214), rect, border_radius=10)
@@ -167,7 +171,17 @@ class AnzeigeMixin:
         zeilen += [(FONT4, z, TINTE) for z in umbrechen(auftrag["text"], FONT4, breite)]
         zeilen += [(FONT4, z, (60, 140, 60) if erfuellt else (130, 110, 90))
                    for z in umbrechen(("erfüllt! " if erfuellt else "") + fortschritt, FONT4, breite)]
+        ersteRunde = self.spielRunden - AUFTRAGRUNDEN + 1
+        if self.game.runde() + 1 < ersteRunde:
+            text = "zählt ab Runde %i" % ersteRunde
+        else:
+            text = "%i Runden gehalten: +%s%%" % (self.auftragGehalten[0], ("%g" % (
+                100 * AUFTRAGBONUS * self.auftragGehalten[0] / AUFTRAGRUNDEN)).replace(".", ","))
+        zeilen += [(FONT4, z, (130, 110, 90)) for z in umbrechen(text, FONT4, breite)]
         hoehe = sum(f.get_linesize() for f, _, _ in zeilen) + 16
+        if y + hoehe > grenze:  # wenig Platz: nur Name und Fortschritt
+            zeilen = zeilen[:1] + [z for z in zeilen if fortschritt[:4] in z[1]][-1:]
+            hoehe = sum(f.get_linesize() for f, _, _ in zeilen) + 12
         if y + hoehe > grenze:
             return y
         box = self.leistenPanel(y, hoehe)
@@ -399,6 +413,9 @@ class AnzeigeMixin:
 
         namen = list(self.getMutations(herde))
         zeile(FONT3B, "Mutationen (%i von %i)" % (len(knotenDerHerde(namen)), MAX_MUTATIONEN), abstand=8)
+        if self.singleplayer and herde.punktwert() > 1:
+            zeile(FONT4, "Jedes Tier zählt dadurch %s Punkte statt %i" % (("%.1f" % (POINTS[art] * herde.punktwert())).replace(".", ","),
+                                                                       POINTS[art]), (150, 100, 30))
         if namen:
             chips, x, y = [], 0, 0
             for name in namen:
@@ -515,8 +532,8 @@ class AnzeigeMixin:
                     text = "Index %i" % self.game.oekosystem(player)["index"]
                     if self.playerCount > 1:  # Geheimauftraege werden aufgedeckt
                         text += "  ·  %s: %s" % (self.auftraege[player]["name"], "+" + tausender(self.auftragsBonus[player])
-                                                  if self.auftragErfuellt[player] else "verfehlt")
-                    info = FONT3.render(text, 1, (60, 130, 60) if self.auftragErfuellt[player] else (120, 100, 84))
+                                                  if self.auftragGehalten[player] else "verfehlt")
+                    info = FONT3.render(text, 1, (60, 130, 60) if self.auftragGehalten[player] else (120, 100, 84))
                     self.screen.blit(info, info.get_rect(midleft=(links + 250, r.centery)))
                 y += 40
         if mitDiagramm:

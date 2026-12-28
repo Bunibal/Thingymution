@@ -185,6 +185,25 @@ class OekoMixin:
         else:
             self.bestandZeichnen(inhalt)
 
+    @staticmethod
+    def netzKurve(a, b, hindernisse, punkte=24):
+        """Bogen von a nach b, der moeglichst an keiner anderen Art vorbeistreift (sonst sieht sie wie Beute aus)."""
+        dx, dy = b[0] - a[0], b[1] - a[1]
+        beste, wenigste = None, None
+        for bauch in (0, 0.12, -0.12, 0.25, -0.25, 0.4, -0.4, 0.55, -0.55):
+            mx, my = (a[0] + b[0]) / 2 - dy * bauch, (a[1] + b[1]) / 2 + dx * bauch
+            kurve = []
+            for k in range(punkte + 1):
+                f = k / punkte
+                kurve.append((int((1 - f) ** 2 * a[0] + 2 * f * (1 - f) * mx + f * f * b[0]),
+                              int((1 - f) ** 2 * a[1] + 2 * f * (1 - f) * my + f * f * b[1])))
+            treffer = sum(1 for h in hindernisse if any(math.dist(h, p) < 40 for p in kurve))
+            if wenigste is None or treffer < wenigste:
+                beste, wenigste = kurve, treffer
+            if treffer == 0:
+                break
+        return beste
+
     def netzZeichnen(self, rect):
         """Alle Arten nach Rolle; Linien von der Beute zum Raeuber. Fehlende Arten sind blass."""
         bestand = {}
@@ -216,11 +235,12 @@ class OekoMixin:
                 farbe = (206, 90, 60) if hervor else (150, 120, 96)
                 if not da:
                     farbe = (206, 190, 170)
-                pygame.draw.line(self.screen, farbe, a, b, 4 if hervor else 2)
+                kurve = self.netzKurve(a, b, [p for art, p in orte.items() if art not in (beute, jaeger)])
+                pygame.draw.lines(self.screen, farbe, False, kurve, 4 if hervor else 2)
                 if da:  # Energie fliesst von der Beute zum Jaeger
                     for k in range(2):
                         f = (t * 0.35 + k / 2) % 1
-                        pygame.draw.circle(self.screen, (240, 176, 60), (int(a[0] + (b[0] - a[0]) * f), int(a[1] + (b[1] - a[1]) * f)), 4)
+                        pygame.draw.circle(self.screen, (240, 176, 60), kurve[int(f * len(kurve))], 4)
         for art, (x, y) in orte.items():
             n = bestand.get(art, 0)
             radius = int(min(reihenH * 0.36, 26 + 5 * math.log1p(n) if n else 26))
@@ -232,7 +252,8 @@ class OekoMixin:
                 bild = bild.copy()
                 bild.set_alpha(80)
             self.screen.blit(bild, bild.get_rect(center=(x, y)))
-            schild = FONT4.render("%s %i" % (art, n) if n else art, 1, TINTE if n else (150, 140, 128))
+            wenig = 0 < n < oekologie.MINDESTBESTAND  # zaehlt noch nicht als Verbindung
+            schild = FONT4.render("%s %i%s" % (art, n, " (zu wenige)" if wenig else "") if n else art, 1, TINTE if n else (150, 140, 128))
             grund = schild.get_rect(midtop=(x, y + radius - 4)).inflate(10, 2)
             pygame.draw.rect(self.screen, PERGAMENT, grund, border_radius=8)
             self.screen.blit(schild, schild.get_rect(center=grund.center))

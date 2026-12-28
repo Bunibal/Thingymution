@@ -25,7 +25,7 @@ ROLLENFARBEN = {"Pflanzenfresser": (92, 158, 74), "Jäger": (204, 92, 66), "Spit
 
 
 # Todesursache -> kurzer Text im Rundenbericht (bei Raeubern steht die Art selbst als Grund)
-TODESGRUENDE = {"verhungert": "Hunger", "ertrunken": "ertrunken", "gestrandet": "gestrandet", "zu eng": "zu eng", "Seuche": "Seuche"}
+TODESGRUENDE = {"verhungert": "Hunger", "ertrunken": "ertrunken", "gestrandet": "gestrandet", "zu eng": "zu eng", "Seuche": "Seuche", "Kampf": "im Kampf"}
 
 
 def todesgrund(grund):
@@ -34,7 +34,7 @@ def todesgrund(grund):
         return ""
     return {"verhungert": "sie sind verhungert", "ertrunken": "sie sind ertrunken", "gestrandet": "sie sind gestrandet", "zu eng": "ihr Revier war zu eng",
             "Seuche": "eine Seuche", "Hitze": "zu heiß", "Kälte": "zu kalt", "Gift": "vergiftete Beute", "Meteor": "ein Meteor",
-            "Granate": "eine Granate", "Vulkan": "der Vulkan"}.get(grund, "gefressen (%s)" % grund)
+            "Granate": "eine Granate", "Kampf": "im Kampf verloren", "Vulkan": "der Vulkan"}.get(grund, "gefressen (%s)" % grund)
 
 
 class ZugMixin:
@@ -646,7 +646,7 @@ class ZugMixin:
         if karte.type in TIERKARTEN:
             art = self.tiere[0]
             if not self.kannLeben(art, mapPos):
-                self.hinweis(mapPos, "Hier kann %s nicht leben" % art)
+                self.hinweis(mapPos, "%s: kann hier nicht leben" % art)
                 return
             self.tiere.pop(0)
             self.kartenGenutzt += 1

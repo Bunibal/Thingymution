@@ -41,6 +41,9 @@ class Network:
         """(eigene Spielernummer, Kartennummer)"""
         return self.startInfo
 
+    def schliessen(self):
+        self.client.close()
+
     def send(self, data):
         """Schickt die eigenen Aktionen und gibt den neuen Spielstand zurueck."""
         senden(self.client, data)

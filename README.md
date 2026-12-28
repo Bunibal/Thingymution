@@ -16,7 +16,7 @@ The main menu (the game itself is in German):
 - **Neues Spiel**: small, big or random island, 0 (sandbox) to 3 computer opponents, four strengths.
 - **Herausforderungen**: eight solo scenarios with three stars each. *Erste Schritte* is a guided tutorial.
 - **Artenbuch**: every subspecies you ever evolved, 180 to discover (saved in `artenbuch.json`).
-- **Mehrspieler**: start `python server.py 1` on one machine (`0` = big island, `1` = small) and connect to its IP. Only for people you trust on your own network.
+- **Mehrspieler**: start `python server.py 1` on one machine (`0` = big island, `1` = small) and connect to its IP. Only for people you trust on your own network. It is the basic game: no interventions, index display or events.
 - **Anleitung** (rules, 8 pages) and **Optionen** (volume, speed, scroll wheel; saved in `einstellungen.json`).
 
 | Key / mouse | Action |
@@ -46,9 +46,10 @@ All rules live in `oekologie.py` (genes, index, epidemics), `animals.py` (behavi
 - **Mutation tree**: five paths, each ending in a choice of two special forms: many young or giants, wings or poison, lightning hunters or packs, amphibians or omnivores, symbiosis or glowing guards. A herd can carry only one, you can see it on the animals, and it changes how they behave. The card *Mutiere* offers three of your unlocked mutations per herd; offspring inherit them and mating slowly spreads them through nearby herds. *Evolutionsschub* fast-forwards evolution, *Genfluss* spreads traits to neighbours.
 - **Epidemics** break out in crowded populations; survivors become more resistant.
 - **Ecosystem index** (0 to 100): diversity 32 (13 species), food web 33, balance 19, subspecies and special forms 16. A species counts half at first and fully after two rounds. All points are multiplied by 1 + index / 50, and whatever one species earns beyond 30 % of your total counts only a quarter, so mass never beats diversity.
+- **Evolved herds are worth more**: every mutation adds 8 % to the points of an animal, a special form another 25 % (giants 60 %).
 - **Interventions** (`eingriffe.py`): between turns you spend sparks of power (one per 30 game seconds) to lure herds, bring rain or scare off predators. The opponents do the same.
 - **Island events** (`ereignisse.py`): drought, frost, volcano, wolf pack, bird migration and rain hit everyone, announced one round ahead.
-- **Seasons, day and night**, secret missions, wild animals that keep immigrating, and cards that change weather and terrain.
+- **Seasons, day and night**, secret missions (up to +20 %, paid for each of the last 8 rounds you hold them), wild animals that keep immigrating, and cards that change weather and terrain.
 
 ## Playing against the AI
 
@@ -61,14 +62,16 @@ A match has 15 rounds of 90 game seconds, about 6 real minutes plus your turns. 
 | Schwer | knows how well each species does, builds a complete food web, puts predators next to *your* prey, pursues its secret mission, but misjudges a card now and then |
 | Experte | Schwer without the misjudgements, values mutations properly, plus a learned value network (`ki_netz.py`, numpy only) that predicts how well a herd will do at any spot |
 
-Sixteen matches with one opponent of each strength on the small island:
+Twelve matches with one opponent of each strength on the small island:
 
 | | wins | average share of all points |
 |---|---|---|
-| Experte | 13 | 40 % |
-| Schwer | 2 | 28 % |
-| Mittel | 1 | 22 % |
-| Leicht | 0 | 10 % |
+| Experte | 7 | 35 % |
+| Schwer | 3 | 30 % |
+| Mittel | 2 | 23 % |
+| Leicht | 0 | 11 % |
+
+Bots only compared with each other can all be bad, so there is a yardstick outside the game: `Faustregel` plays nothing but animals, always the species it has least of. One against one, Experte beat it in 14 of 16 matches (37 % more points), Schwer in 7 of 12 (16 % more).
 
 Train the expert again after changing species or rules (about 20 minutes on four cores):
 
@@ -79,7 +82,7 @@ Train the expert again after changing species or rules (about 20 minutes on four
 Let bots play each other without a window, e.g. to balance a change:
 
 ```bash
-.venv/bin/python bots.py Mittel Schwer --spiele 10 --map 1
+.venv/bin/python bots.py Faustregel Experte --spiele 10 --map 1
 ```
 
 ## Tests

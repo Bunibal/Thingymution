@@ -142,10 +142,15 @@ class Skilltree:
         titel = titelFont.render(mutation["Titel"], 1, schrift)
         screen.blit(titel, titel.get_rect(midleft=(rect.left + 14, rect.top + 27)))
         y = rect.top + 46
-        for zeile in umbrechen(mutation["Effekt"], FONT4, rect.width - 26)[:2]:
+        anzahl = herdenProMutation.get(mutation["Name"], 0)
+        platz = (rect.bottom - y - (24 if anzahl else 4)) // 18  # was nicht passt, steht in der Erklaerung beim Zeigen
+        zeilen = umbrechen(mutation["Effekt"], FONT4, rect.width - 40)
+        if len(zeilen) > max(1, min(2, platz)):
+            zeilen = zeilen[:max(1, min(2, platz))]
+            zeilen[-1] += " …"
+        for zeile in zeilen:
             screen.blit(FONT4.render(zeile, 1, schrift), (rect.left + 14, y))
             y += 18
-        anzahl = herdenProMutation.get(mutation["Name"], 0)
         if anzahl:
             text = FONT4.render("%i deiner Herden" % anzahl, 1, schrift)
             screen.blit(text, (rect.left + 14, rect.bottom - text.get_height() - 7))

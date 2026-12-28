@@ -241,6 +241,8 @@ def lehrerText(client):
             return winter + "Wähle bis zu drei Karten. Räuber überleben nur, wenn ihre Beute in der Nähe lebt."
         if client.phase == "fertig":
             return "Alle Karten sind gespielt. Mit „Rückgängig“ kannst du das letzte Tier noch versetzen, sonst beende den Zug."
+        if client.mutationWahl is not None:
+            return "Wähle eine der drei Mutationen. Sie verändert, wie diese Herde lebt, und macht jedes Tier wertvoller."
         if client.aktiveKarte.type in ("Mutiere", "Evolution", "Genfluss"):
             return "Klicke eine deiner Herden an (sie haben einen farbigen Ring). Große Herden vererben die Mutation am schnellsten."
         return ("Klicke auf eine grüne Stelle der Insel, um das Tier auszusetzen: Dort passen Klima und Nahrung. Räuber gehören "

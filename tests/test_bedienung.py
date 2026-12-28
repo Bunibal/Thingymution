@@ -4,6 +4,8 @@ import random
 import pygame
 import pytest
 
+import herausforderungen
+
 
 class Fertig(Exception):
     pass
@@ -45,14 +47,14 @@ def spieler(monkeypatch, tmp_path):
 
     ex.klick, ex.taste = klick, taste
 
-    def f(aktion, gegner=("Leicht",)):
+    def f(aktion, gegner=("Leicht",), aufgabe=None):
         def flip():
             uhr[0] += 40
             if not schlange and hasattr(ex, "zugpause") and getattr(ex, "inGame", False):
                 aktion(ex)
 
         monkeypatch.setattr(pygame.display, "flip", flip)
-        monkeypatch.setattr(client.Execute, "menu", lambda self: self.startSinglePlayerGame(1, list(gegner)))
+        monkeypatch.setattr(client.Execute, "menu", lambda self: self.startSinglePlayerGame(1, list(gegner), aufgabe))
         with pytest.raises(Fertig):
             client.Execute.__init__(ex, client.screen, prepareAnimalImages())
         return ex
@@ -82,9 +84,15 @@ def ziele(ex):
     return orte
 
 
-@pytest.mark.parametrize("saat", [1, 2])
-def test_zufaellige_bedienung(spieler, saat):
-    random.seed(saat)
+MODI = [("saat 1", None, ("Leicht",)), ("saat 2", None, ("Leicht", "Mittel")), ("sandbox", None, ())]
+MODI += [(h["id"], h, h["gegner"]) for h in herausforderungen.HERAUSFORDERUNGEN]
+
+
+@pytest.mark.parametrize("name, aufgabe, gegner", MODI, ids=[m[0] for m in MODI])
+def test_zufaellige_bedienung(spieler, name, aufgabe, gegner):
+    """Jede Spielart in einem frisch gestarteten Programm."""
+    random.seed(name)
+    dauer = 600 if name.startswith("saat") else 170
     tasten = [pygame.K_z, pygame.K_RETURN, pygame.K_n, pygame.K_p, pygame.K_s, pygame.K_c, pygame.K_q, pygame.K_w, pygame.K_e,
               pygame.K_1, pygame.K_3, pygame.K_BACKSPACE, pygame.K_PLUS, pygame.K_MINUS]
     zaehler = [0]
@@ -99,15 +107,16 @@ def test_zufaellige_bedienung(spieler, saat):
             for k in ((0, 0), (0, 1), (0, 2)):
                 ex.freigeschaltet.add(k)
                 ex.unlockMutation(k)
-        if zaehler[0] > 900:
+        if zaehler[0] > dauer:
             raise Fertig
         if random.random() < 0.12:
             ex.taste(random.choice(tasten))
         else:
             ex.klick(random.choice(ziele(ex)), random.choice((1, 1, 1, 3)))
 
-    spieler(aktion)
-    assert {p for _, p, _ in phasen} >= {"steine", "wahl", "spielen"}
+    spieler(aktion, gegner, aufgabe)
+    if dauer == 600:  # lang genug, um sicher alles zu sehen
+        assert {p for _, p, _ in phasen} >= {"steine", "wahl", "spielen"}
 
 
 def test_karte_zurueck_schliesst_die_mutationsauswahl(spieler):

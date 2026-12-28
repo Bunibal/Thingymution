@@ -400,8 +400,9 @@ class Lebewesen:
         return self.kann("fluegel") and self.game.frames < self.wachsamBis and not jaeger.canFly()
 
     def punktwert(self):
-        """So viel zaehlt ein Tier dieser Herde im Vergleich zu seinen Artgenossen."""
-        return RIESEN_PUNKTE if self.spezial == "riese" else 1.0
+        """So viel zaehlt ein Tier dieser Herde im Vergleich zu einem Artgenossen ohne Mutationen."""
+        spezial = 0 if self.spezial is None else RIESEN_PUNKTE if self.spezial == "riese" else SPEZIAL_PUNKTE
+        return 1 + MUTATION_PUNKTE * len(self.mutationen) + spezial
 
     # ---------------------------------------------------------------- Fressen und Vermehren
     def grasen(self, mindestens=0.01):

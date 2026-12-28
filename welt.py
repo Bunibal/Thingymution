@@ -38,6 +38,7 @@ class WeltMixin:
             self.game.ereignisse = ereignisse.planen(self.spielRunden)
         self.auftraege = auftraege.verteilen(self.playerCount)
         self.auftragErfuellt = [False] * self.playerCount
+        self.auftragGehalten = [0] * self.playerCount  # in so vielen gezaehlten Runden war er erfuellt
         self.auftragsBonus = [0] * self.playerCount
         self.abgerechnet = False
         self.ticker = []        # [Text, Farbe, x-Position]
@@ -93,7 +94,7 @@ class WeltMixin:
         # eigener Geheimauftrag gerade erfuellt?
         erfuellt, _ = self.auftraege[0]["pruefen"](self.game, 0)
         if erfuellt and not self.auftragErfuellt[0]:
-            self.melden("Geheimauftrag „%s“ gerade erfüllt - halte es bis zum Ende!" % self.auftraege[0]["name"], (255, 220, 120))
+            self.melden("Geheimauftrag „%s“ erfüllt! Halte es, das zahlt sich jede Runde aus." % self.auftraege[0]["name"], (255, 220, 120))
         self.auftragErfuellt[0] = erfuellt
 
     def weltPruefen(self):
@@ -166,7 +167,7 @@ class WeltMixin:
     def vorhersageZeichnen(self, ueber):
         """Kleines Schild unter der Jahreszeit: welches Inselereignis steht bevor?"""
         naechstes = ereignisse.vorhersage(self.game)
-        if naechstes is None or (self.herausforderung and self.herausforderung.get("anleitung")) or self.phase == "steine" and self.zugpause:
+        if naechstes is None or (self.herausforderung and self.herausforderung.get("anleitung")) or self.phase in ("steine", "wahl") and self.zugpause:
             return  # beim Steinelegen steht die Vorhersage im Rundenbericht
         name, in_runden = naechstes
         text = FONT3B.render("%s: %s" % ("Gleich" if in_runden == 0 else "Nächste Runde", name), 1, TINTE)
@@ -177,16 +178,24 @@ class WeltMixin:
         self.screen.blit(text, text.get_rect(center=schild.center))
 
     # ---------------------------------------------------------------- Geheimauftraege
+    def auftraegeZaehlen(self):
+        """Nach jedem Spielschritt: am Rundenende festhalten, wer seinen Auftrag gerade erfuellt."""
+        if not self.bots or not auftraege.wirdGezaehlt(self.game.frames, self.spielRunden):
+            return
+        for spieler in range(self.playerCount):
+            self.auftragGehalten[spieler] += self.auftraege[spieler]["pruefen"](self.game, spieler)[0]
+        if self.game.frames == (self.spielRunden - 1) * SEKUNDENZUG * FPSGAME:
+            self.melden("Die letzte Runde beginnt!", (255, 220, 120))
+
     def auftraegeAbrechnen(self):
         if self.abgerechnet or not self.bots:
             return
         self.abgerechnet = True
         for spieler in range(self.playerCount):
-            erfuellt, _ = self.auftraege[spieler]["pruefen"](self.game, spieler)
-            self.auftragErfuellt[spieler] = erfuellt
-            if erfuellt:
-                self.auftragsBonus[spieler] = auftraege.bonus(self.points[spieler])
+            if self.auftragGehalten[spieler]:
+                self.auftragsBonus[spieler] = auftraege.bonus(self.points[spieler], self.auftragGehalten[spieler])
                 self.points[spieler] += self.auftragsBonus[spieler]
+        self.punkteVerlauf.append(list(self.points))  # die Kurve soll beim Endstand aufhoeren
 
     # ---------------------------------------------------------------- Tiere zeichnen (mit Animation)
 

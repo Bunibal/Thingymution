@@ -523,11 +523,11 @@ class Game:
             if beute.alive:
                 beute.angriffUeberstanden(menge)
         elif kraft2 > kraft1:
-            self.macheZuEssen(angreifer, min(menge, angreifer.popGroesse), beute.desc)
+            self.macheZuEssen(angreifer, min(menge, angreifer.popGroesse), "Kampf")
         else:
             tode = int(np.random.binomial(menge, 0.5))
             self.macheZuEssen(beute, tode, angreifer.desc)
-            self.macheZuEssen(angreifer, min(menge - tode, angreifer.popGroesse), beute.desc)  # bei Gleichstand verlieren beide
+            self.macheZuEssen(angreifer, min(menge - tode, angreifer.popGroesse), "Kampf")  # bei Gleichstand verlieren beide
 
     def beuteTeilen(self, jaeger):
         """Rudeljagd: alle Herden des Rudels fressen mit und sind danach gleich satt."""
@@ -643,12 +643,23 @@ class Game:
         self.sendNotification("Mutation", {"id": creature.id, "pos": creature.getPos(), "text": text,
                                            "geklappt": geklappt, "player": player})
 
+    @staticmethod
+    def mutationHilft(creature, knoten):
+        """Jagd-Mutationen nuetzen nur Raeubern, Fluegel nur Tieren, die noch nicht fliegen, und so weiter."""
+        name = skilltreeslug[knoten[0]][knoten[1]]["Mutation"]["Name"]
+        if name in ("scharfsinnig", "gefraessig", "rudel"):
+            return bool(creature.basestats["Targets"])
+        if name in ("fluegel", "amphibisch"):
+            return not creature.canFly() and creature.basestats["Swim"] == 0
+        return True
+
     def mutationsAuswahl(self, creatureId, player, anzahl=3):
         """Bis zu drei Knoten des Mutationsbaums, aus denen der Spieler fuer diese Herde waehlen darf."""
         creature = self.getCreatureById(creatureId)
         if creature is None:
             return []
         moeglich = naechsteKnoten(creature.mutationen, self.unlockedMutations[player])
+        moeglich = [k for k in moeglich if self.mutationHilft(creature, k)] or moeglich
         return random.sample(moeglich, min(anzahl, len(moeglich)))
 
     def mutate(self, creatureId, player, wahl=None):

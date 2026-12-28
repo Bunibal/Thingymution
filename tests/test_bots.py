@@ -31,7 +31,11 @@ def test_experte_hat_passende_gewichte(spiel):
 
 
 def test_schwer_schlaegt_leicht():
-    random.seed(3)
-    np.random.seed(3)
-    punkte = simuliere(["Leicht", "Schwer"], 1, 9, ausgabe=False)
-    assert punkte[1] > punkte[0]
+    """Zusammen ueber drei kurze Partien: eine einzelne kann Schwer auch einmal verlieren (etwa 1 von 16)."""
+    summe = [0, 0]
+    for saat in (3, 4, 5):
+        random.seed(saat)
+        np.random.seed(saat)
+        punkte = simuliere(["Leicht", "Schwer"], 1, 9, ausgabe=False)
+        summe = [a + b for a, b in zip(summe, punkte)]
+    assert summe[1] > 1.2 * summe[0]

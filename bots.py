@@ -43,7 +43,7 @@ STAERKEN = {
     "Mittel": {"steine": "mittelwert", "kartenwahl": "wert", "positionen": 15, "rauschen": 0.6,
                "skilltree": "breit", "zielen": "mittel", "innen": True, "lernen": "beobachten",
                "zerstoerung": 1, "eingreifen": True},
-    "Schwer": {"steine": "plan", "kartenwahl": "wert", "positionen": 30, "rauschen": 0.25,
+    "Schwer": {"steine": "plan", "kartenwahl": "wert", "positionen": 40, "rauschen": 0.15,
                "skilltree": "plan", "zielen": "genau", "innen": True, "lernen": "beobachten",
                "zerstoerung": 1, "oeko": True, "wissen": True, "eingreifen": True},
 }
@@ -408,7 +408,7 @@ class Bot:
         if karte.type == "Mutiere":
             frei = self.game.unlockedMutations[self.player]
             ziele = [t for t in eigene if naechsteKnoten(t.mutationen, frei)][:karte.targetNbr]
-            return self.cfg.get("mutationen", 0.25) * self.wert(ziele) * self.horizont() * faktor * self.vorliebe("Mutiere") * self.auftragsFaktor("Mutiere")
+            return self.cfg.get("mutationen", 0.6) * self.wert(ziele) * self.horizont() * faktor * self.vorliebe("Mutiere") * self.auftragsFaktor("Mutiere")
         if karte.type == "Evolution":
             wert = 0.15 * self.wert(eigene[:karte.targetNbr]) * self.horizont() * faktor
             if self.cfg.get("oeko"):  # neue Unterarten zaehlen im Index
@@ -591,6 +591,34 @@ class Bot:
         return aktionen
 
 
+class Faustregel(Bot):
+    """Massstab fuer die anderen Bots, im Spiel nicht waehlbar: nur Tierkarten, immer die Art, von der er am wenigsten hat,
+    Raeuber neben Beute. Keine Mutationen, keine Umweltkarten, keine Eingriffe. Wer gut spielt, muss ihn klar schlagen."""
+
+    def __init__(self, game, player):
+        Bot.__init__(self, game, player, "Leicht")
+        self.name = "Faustregel"
+
+    def zugMachen(self):
+        steine = [0] * len(ZUGBUTTONS)
+        steine[(LANDTIERE, WASSERTIERE, FLIEGER)[self.game.runde() % 3]] = STEINEANZAHL
+        hand = [k for k in handkarten(steine) if k.type in SPAWNTYPEN]
+        for _ in range(min(ANZAHLKARTENSPIELEN, len(hand))):
+            bestand = collections.Counter()
+            for t in self.eigene():
+                bestand[t.desc] += t.popGroesse
+            karte = min(hand, key=lambda k: bestand[k.art])
+            hand.remove(karte)
+            klasse = TIERE[karte.art]
+            for _ in range(karte.anz):
+                orte = [o for o in (self.game.passenderOrt(klasse) for _ in range(12)) if o]
+                if orte:
+                    self.game.addCreature(klasse, max(orte, key=lambda o: sum(
+                        t.popGroesse for t in self.game.livingThings
+                        if t.desc in klasse.basestats["Targets"] and math.dist(t.getPos(), o) < 120)), self.player)
+        return []
+
+
 def eingriffeDerBots(game, bots):
     """Nach jedem Spielschritt aufrufen."""
     if bots and game.frames % (KRAFT_SEKUNDEN * FPSGAME) == 0:
@@ -600,6 +628,8 @@ def eingriffeDerBots(game, bots):
 
 def erstelleBot(game, player, staerke, charakter=None):
     """Leicht/Mittel/Schwer = Regel-Bots oben, Experte = Schwer + gelerntes Wertnetz (ki_netz.py)."""
+    if staerke == "Faustregel":
+        return Faustregel(game, player)
     if staerke == "Experte":
         from ki_netz import NetzBot
         return NetzBot(game, player, charakter)
@@ -613,6 +643,7 @@ def simuliere(staerken, mapNr=1, minuten=22.5, ausgabe=True):
     auftrag = auftraege.verteilen(len(bots))
     for bot, a in zip(bots, auftrag):
         bot.auftrag = a
+    gehalten = [0] * len(bots)
     game.wildtiereAussetzen()
     punkte = [0] * len(bots)
     ende = int(minuten * 60 * FPSGAME)
@@ -626,7 +657,10 @@ def simuliere(staerken, mapNr=1, minuten=22.5, ausgabe=True):
         if game.frames % (FPSGAME * SEKUNDENPUNKTE) == 0:
             for i, p in enumerate(game.getpoints(len(bots), POINTS)):
                 punkte[i] += p
-    punkte = [p + (auftraege.bonus(p) if a["pruefen"](game, i)[0] else 0) for i, (p, a) in enumerate(zip(punkte, auftrag))]
+        if auftraege.wirdGezaehlt(game.frames, int(GAMELENGTH // SEKUNDENZUG)):
+            for i, a in enumerate(auftrag):
+                gehalten[i] += a["pruefen"](game, i)[0]
+    punkte = [p + auftraege.bonus(p, n) for p, n in zip(punkte, gehalten)]
     if ausgabe:
         print("  " + "  ".join("%s: %i" % (b.name, p) for b, p in zip(bots, punkte)))
     return punkte
@@ -635,7 +669,7 @@ def simuliere(staerken, mapNr=1, minuten=22.5, ausgabe=True):
 if __name__ == "__main__":
     import argparse
     parser = argparse.ArgumentParser(description="Bots gegeneinander spielen lassen")
-    parser.add_argument("staerken", nargs="*", default=["Leicht", "Mittel", "Schwer"], choices=list(STAERKEN) + ["Experte"])
+    parser.add_argument("staerken", nargs="*", default=["Leicht", "Mittel", "Schwer"], choices=list(STAERKEN) + ["Experte", "Faustregel"])
     parser.add_argument("--spiele", type=int, default=3)
     parser.add_argument("--minuten", type=float, default=22.5)
     parser.add_argument("--map", type=int, default=1, help="1 = Kleine Insel, 0 = Grosse Insel")

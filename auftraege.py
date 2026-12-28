@@ -1,8 +1,9 @@
-"""Geheime Auftraege: jeder Spieler zieht zu Beginn einen. Wer ihn am Spielende erfuellt, bekommt
-AUFTRAGBONUS (z.B. 20 %) seiner Punkte dazu. pruefen(game, spieler) gibt (erfuellt, Fortschritt als Text)."""
+"""Geheime Auftraege: jeder Spieler zieht zu Beginn einen. In den letzten AUFTRAGRUNDEN Runden wird am Rundenende geprueft,
+ob er erfuellt ist; jedes Mal gibt es einen Teil von AUFTRAGBONUS (20 %) der eigenen Punkte dazu, ausgezahlt am Spielende.
+pruefen(game, spieler) gibt (erfuellt, Fortschritt als Text)."""
 import random
 
-from gameconstants import AUFTRAGBONUS
+from gameconstants import AUFTRAGBONUS, AUFTRAGRUNDEN, FPSGAME, SEKUNDENZUG
 from gameelements import ARTSTATS
 
 WASSERTIERE = {"Doktorfisch", "Krabbe", "Hai", "Aal", "Frosch", "Biber"}
@@ -82,25 +83,25 @@ def _neuerRaeuber(game, s, karte):
 
 # hilft: Karten, die den Auftrag voranbringen (fuer die KIs), als Menge oder als Funktion(game, spieler, Kartenname)
 AUFTRAEGE = [
-    {"name": "Artenvielfalt", "text": "Habe am Ende 8 verschiedene Tierarten.", "pruefen": _artenvielfalt,
+    {"name": "Artenvielfalt", "text": "Habe 8 verschiedene Tierarten.", "pruefen": _artenvielfalt,
      "hilft": _neueArt},
-    {"name": "Raubtierpark", "text": "Habe am Ende 4 verschiedene Räuberarten.", "pruefen": _raubtierpark,
+    {"name": "Raubtierpark", "text": "Habe 4 verschiedene Räuberarten.", "pruefen": _raubtierpark,
      "hilft": _neuerRaeuber},
-    {"name": "Meeresreich", "text": "Habe am Ende 150 Tiere, die am oder im Wasser leben.", "pruefen": _meeresreich,
+    {"name": "Meeresreich", "text": "Habe 150 Tiere, die am oder im Wasser leben.", "pruefen": _meeresreich,
      "hilft": WASSERTIERE},
-    {"name": "Herdentrieb", "text": "Habe am Ende 400 Tiere.", "pruefen": _herdentrieb,
+    {"name": "Herdentrieb", "text": "Habe 400 Tiere.", "pruefen": _herdentrieb,
      "hilft": KLEINTIERE},
-    {"name": "Großwild", "text": "Habe am Ende zusammen 40 Ziegen, Wölfe und Bären.", "pruefen": _grosswild,
+    {"name": "Großwild", "text": "Habe zusammen 40 Ziegen, Wölfe und Bären.", "pruefen": _grosswild,
      "hilft": {"Ziege", "Wolf", "Bär"}},
-    {"name": "Evolution", "text": "Habe am Ende eine Herde mit 4 Mutationen.", "pruefen": _evolution,
+    {"name": "Evolution", "text": "Habe eine Herde mit 4 Mutationen.", "pruefen": _evolution,
      "hilft": {"Mutiere"}},
-    {"name": "Luftherrschaft", "text": "Habe am Ende 100 fliegende Tiere.", "pruefen": _luftherrschaft,
+    {"name": "Luftherrschaft", "text": "Habe 100 fliegende Tiere.", "pruefen": _luftherrschaft,
      "hilft": FLIEGER},
-    {"name": "Nahrungskette", "text": "Habe am Ende 6 Paare aus eigenem Räuber und eigener Beute.", "pruefen": _nahrungskette,
+    {"name": "Nahrungskette", "text": "Habe 6 Paare aus eigenem Räuber und eigener Beute.", "pruefen": _nahrungskette,
      "hilft": _neueArt},
-    {"name": "Artenschmiede", "text": "Habe am Ende 5 verschiedene Unterarten.", "pruefen": _artenschmiede,
+    {"name": "Artenschmiede", "text": "Habe 5 verschiedene Unterarten.", "pruefen": _artenschmiede,
      "hilft": {"Evolutionsschub"}},
-    {"name": "Harmonie", "text": "Habe am Ende einen Ökosystem-Index von 80.", "pruefen": _harmonie,
+    {"name": "Harmonie", "text": "Habe einen Ökosystem-Index von 80.", "pruefen": _harmonie,
      "hilft": _neueArt},
 ]
 
@@ -116,5 +117,12 @@ def verteilen(anzahlSpieler):
         [random.choice(AUFTRAEGE) for _ in range(anzahlSpieler)]
 
 
-def bonus(punkte):
-    return punkte * AUFTRAGBONUS
+def wirdGezaehlt(schritt, runden):
+    """Am Ende jeder der letzten AUFTRAGRUNDEN Runden wird nachgesehen, wer seinen Auftrag gerade erfuellt."""
+    dauer = SEKUNDENZUG * FPSGAME
+    return schritt % dauer == 0 and runden - AUFTRAGRUNDEN < schritt // dauer <= runden
+
+
+def bonus(punkte, gehalten):
+    """Zuschlag fuer so viele Runden, in denen der Auftrag erfuellt war."""
+    return punkte * AUFTRAGBONUS * gehalten / AUFTRAGRUNDEN
