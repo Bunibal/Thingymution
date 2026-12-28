@@ -185,10 +185,11 @@ def oekoIndex(bestand, artStats, reife=None):
     vielfalt = min(1.0, sum(gewicht.values()) / VIELFALT_ZIEL)
     netz = 0.5 * len(rollen) / len(ROLLEN) + 0.5 * min(1.0, sum(min(gewicht[a], gewicht[b]) * (0.3 + 0.7 * satt[a]) for a, b in ketten) / KETTEN_ZIEL)
     gleich = 0.0
-    if len(arten) > 1:  # Shannon-Gleichverteilung ueber die Biomasse, mit Wurzel gedaempft (Raeuber sind immer selten)
-        masse = [math.sqrt(n * artStats[a]["Size"]) for a, n in arten.items()]
+    if len(arten) > 1:  # Shannon-Gleichverteilung ueber die Biomasse, etwas gedaempft (Raeuber sind immer selten)
+        masse = [(n * artStats[a]["Size"]) ** 0.75 for a, n in arten.items()]
         summe = sum(masse)
         gleich = -sum(m / summe * math.log(m / summe) for m in masse) / math.log(max(4, len(masse)))
+        gleich *= min(1.0, 1.6 * (1 - max(masse) / summe))  # eine Art, die alles beherrscht, kostet extra
     gene = min(1.0, unterarten / UNTERARTEN_ZIEL)
     teile = {"vielfalt": INDEX_VIELFALT * vielfalt, "netz": INDEX_NETZ * netz,
              "gleichgewicht": INDEX_GLEICHGEWICHT * gleich, "gene": INDEX_GENE * gene}

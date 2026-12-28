@@ -96,6 +96,7 @@ class Game:
         self.tode = {}              # (Spieler, Art) -> Counter {Todesursache: Tiere}
         self.todeAlt = {}           # Stand vor hoechstens 30 Sekunden
         self.runden = int(GAMELENGTH // SEKUNDENZUG)  # so lange dauert die Partie (Herausforderungen: andere Laenge)
+        self.ueberfuellt = collections.Counter()  # Art -> Bestand der ganzen Insel, 1 = gerade noch gut vertraeglich
         self.lebtSeit = {}          # (Spieler, Art) -> Schritt, seit dem die Art ohne Unterbrechung da ist
         self.vereinigt = set()      # Herden, die in einer anderen aufgegangen sind (der Client zeigt sie nicht als tot)
         self.lebtNoch = set()       # (Spieler, Art) mit lebenden Tieren
@@ -273,7 +274,8 @@ class Game:
         vorhanden = collections.Counter(t.desc for t in self.livingThings)
         wild = sum(t.player == -1 for t in self.livingThings)
         anzahl = 2 + max(0, int(0.6 * self.wildZiel) - wild) // 4
-        kandidaten = sorted(set(WILDTIERE), key=lambda k: (min(vorhanden[k.desc], 3), random.random()))
+        plage = {art for art, voll in self.ueberfuellt.items() if voll > 1 and vorhanden[art]}  # viel Beute lockt Jaeger an
+        kandidaten = sorted(set(WILDTIERE), key=lambda k: (not plage & set(k.basestats["Targets"]), min(vorhanden[k.desc], 3), random.random()))
         for klasse in kandidaten[:min(anzahl, 6)]:
             # Raeuber kommen nur, wenn es Beute fuer sie gibt
             beute = klasse.basestats["Targets"]
@@ -359,6 +361,10 @@ class Game:
             if not liste:
                 self.aasFelder.discard(tile)
 
+    def vertraeglich(self, art):
+        """So viele Tiere einer Art haben auf der ganzen Insel gut Platz."""
+        return INSEL_ANTEIL * ARTSTATS[art]["Revier"] * self.tilenbrx * self.tilenbry / 25
+
     def naechstesAas(self, tile, radius):
         felder = [f for f in self.aasFelder if abs(f[0] - tile[0]) <= radius and abs(f[1] - tile[1]) <= radius]
         return min(felder, key=lambda f: math.dist(f, tile), default=None)
@@ -371,9 +377,11 @@ class Game:
         for t in self.livingThings:
             bestand[(t.player, t.desc)] += t.popGroesse
             dichte[(t.desc, t.tile[0] // 5, t.tile[1] // 5)] += t.popGroesse
+        for _, art in bestand:
+            self.ueberfuellt[art] = sum(n for (_, a), n in bestand.items() if a == art) / self.vertraeglich(art)
         for t in self.livingThings:
             voll = dichte[(t.desc, t.tile[0] // 5, t.tile[1] // 5)] / t.basestats["Revier"]
-            t.enge = min(3.0, max(0.0, voll - 1))
+            t.enge = min(3.0, max(0.0, voll - 1) + max(0.0, self.ueberfuellt[t.desc] - 1))
             t.selten = max(0.0, 1 - bestand[(t.player, t.desc)] / (2 * t.basestats["Startpop"]))
         for art, herden in self.herdenNachArt.items():
             kranke = [t for t in herden if t.alive and t.istKrank()]

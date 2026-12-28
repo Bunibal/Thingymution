@@ -114,7 +114,8 @@ class Lebewesen:
                 if not self.begehbar(newTerrain) and self.kannUebersetzen():
                     self.imFlug = True
                 elif not self.begehbar(newTerrain):
-                    if self.popGroesse > 3 and not self.aufmerksam() and random.random() < 0.3:  # nicht aufgepasst: ein Teil ertrinkt, der Rest dreht um
+                    if (self.popGroesse > 3 and self.basestats["Swim"] <= 1 and not self.aufmerksam()
+                            and random.random() < 0.06):  # nicht aufgepasst: ein Teil ertrinkt, der Rest dreht um
                         self.verlieren(max(1, round(self.popGroesse * ERTRINKEN)), self.falschesGelaende())
                     self.umdrehen()
                 elif (terrainVorher in self.affinitaet and newTerrain not in self.affinitaet
@@ -521,16 +522,26 @@ class Lebewesen:
         return "gestrandet" if self.basestats["Swim"] > 1 else "ertrunken"
 
     def ausDemWasser(self):
-        """Die Herde ist im falschen Gelaende gelandet: zurueck ans Ufer, falls es das noch gibt (sonst: ueberflutet)."""
-        if self.festerBoden is not None and self.begehbar(self.game.getTerrain(self.festerBoden)):
-            x, y = self.festerBoden
+        """Die Herde ist im falschen Gelaende gelandet: zurueck ans Ufer. Nur wenn weit und breit keines ist, ist sie verloren."""
+        ufer = self.festerBoden
+        if ufer is None or not self.begehbar(self.game.getTerrain(ufer)):
+            ufer = self.naechstesUfer()
+        if ufer is not None:
+            x, y = ufer
             self.moveBy(x - self.posx, y - self.posy)
             self.testForTerrain()
             self.umdrehen()
-            if not self.aufmerksam():
-                self.verlieren(max(1, round(self.popGroesse * ERTRINKEN)), self.falschesGelaende())
         else:
             self.verlieren(self.popGroesse, self.falschesGelaende())
+
+    def naechstesUfer(self):
+        """Naechster Ort im Umkreis von drei Feldern, an dem die Herde stehen oder schwimmen kann."""
+        for r in range(6, 49, 6):
+            orte = [(self.posx + r * math.cos(k * math.pi / 6), self.posy + r * math.sin(k * math.pi / 6)) for k in range(12)]
+            orte = [o for o in orte if not self.ausserhalb(*o) and self.begehbar(self.game.getTerrain(o))]
+            if orte:
+                return random.choice(orte)
+        return None
 
     def begehbar(self, terrain):
         """Kann die Herde hier stehen oder schwimmen?"""

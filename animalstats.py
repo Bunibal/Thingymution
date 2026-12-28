@@ -82,7 +82,7 @@ WOLFBASESTATS = _art(
     Temprange=21, Evasion=1, Precision=3, Power=7, Int=3, HerbiV=False, CarniV=True, Hunter=True, Rolle="Spitzenräuber")
 
 HAIBASESTATS = _art(
-    Revier=8, Speed=10, SpeedHUNT=24, Eatspeed=2, Hungerres=2.2, Hungerpersec=0.016, Fitness=1.007, Decinterval=3, Startpop=2,
+    Revier=8, Speed=10, SpeedHUNT=24, Eatspeed=2, Hungerres=2.2, Hungerpersec=0.016, Fitness=1.007, Decinterval=3, Startpop=3,
     Splitpop=9, Size=12, Targets=["Doktorfisch", "Krabbe", "Frosch", "Aal"], Sicht=8, OptimalTemp=12, Temprange=20,
     Evasion=1, Precision=2, Power=6, Int=2, Swim=3, HerbiV=False, CarniV=True, Hunter=True, Rolle="Spitzenräuber",
     ValidTerrains=[OCEAN, COASTWATER])
@@ -90,7 +90,7 @@ HAIBASESTATS = _art(
 # Allesfresser: Beeren und Gras, Fische aus dem Fluss, Honig; haelt im Winter Winterschlaf
 BAERBASESTATS = _art(
     Revier=2, Winterschlaf=True, Speed=11, SpeedHUNT=25, Eatspeed=0.8, Hungerres=2.4, Hungerpersec=0.085, Fitness=1.006,
-    Decinterval=4, Startpop=2, Splitpop=7, Size=18, Targets=["Aal", "Biene", "Ziege", "Biber", "Krabbe"], Sicht=5,
+    Decinterval=4, Startpop=3, Splitpop=7, Size=18, Targets=["Aal", "Biene", "Ziege", "Biber", "Krabbe"], Sicht=5,
     OptimalTemp=14, Temprange=22, Evasion=0, Precision=1, Power=9, Int=3, Swim=1, CarniV=True, Hunter=True,
     Rolle="Spitzenräuber")
 

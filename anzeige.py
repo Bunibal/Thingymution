@@ -203,7 +203,7 @@ class AnzeigeMixin:
         zeilen += [(FONT4, z, (130, 110, 90)) for z in umbrechen(text, FONT4, breite)]
         hoehe = sum(f.get_linesize() for f, _, _ in zeilen) + 16
         if y + hoehe > grenze:  # wenig Platz: nur Name und Fortschritt
-            zeilen = zeilen[:1] + stand
+            zeilen = [(FONT4, auftrag["name"], (150, 90, 30))] + stand
             hoehe = sum(f.get_linesize() for f, _, _ in zeilen) + 12
         if y + hoehe > grenze:
             return y

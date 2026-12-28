@@ -12,6 +12,7 @@ from bots import CHARAKTERE, eingriffeDerBots, erstelleBot
 from darstellung import TIERSTARTPOP, DarstellungMixin, Tierbilder
 from gameelements import *
 from eingriffe import EingriffMixin
+from entscheidungen import EntscheidungMixin
 from menues import MenueMixin
 from network import *
 from oekoansicht import OekoMixin
@@ -35,7 +36,7 @@ def naechsterSong():
 # Die Teile liegen in eigenen Dateien: menues.py (Menues), zug.py (dein Zug), anzeige.py (Leiste und Infofenster),
 # darstellung.py (Insel und Tiere zeichnen), oekoansicht.py (Nahrungsnetz, Bestaende, Index), welt.py (Ticker, Auftraege)
 
-class Execute(MenueMixin, WeltMixin, DarstellungMixin, OekoMixin, AnzeigeMixin, ZugMixin, EingriffMixin):
+class Execute(MenueMixin, WeltMixin, DarstellungMixin, OekoMixin, AnzeigeMixin, ZugMixin, EingriffMixin, EntscheidungMixin):
     def __init__(self, screen, images):
         self.origImages = images
         self.tierbilder = Tierbilder(images)

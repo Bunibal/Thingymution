@@ -506,7 +506,7 @@ class DarstellungMixin:
             self.gruppenAlt = {}
             return
         auswahl, anfuehrer, neu = self.auswahlId, {}, {}
-        grund = self.GRUPPE_RADIUS * min(2.0, max(1.0, len(self.gameInfo) / 130))  # je voller die Insel, desto groesser die Gruppen
+        grund = self.GRUPPE_RADIUS * min(2.8, max(1.0, len(self.gameInfo) / 90))  # je voller die Insel, desto groesser die Gruppen
         for obj in self.gameInfo:  # die Reihenfolge ist fest, also bleiben auch die Anfuehrerinnen dieselben
             herdenId = self.getId(obj)
             unterart, _, _, _, versteckt, spezial = self.tierInfo(obj)
@@ -621,7 +621,7 @@ class DarstellungMixin:
                 self.richtung[herdenId] = cosinus < 0
             links = self.richtung.get(herdenId, False)
             startpop = TIERSTARTPOP[art]
-            gezeigt = min(7 if len(self.gameInfo) < 130 else 4, max(1, round(math.sqrt(anzahl / startpop) * 2.3))) if anzahl > 1 else 1
+            gezeigt = min(7 if len(self.gameInfo) < 120 else 4 if len(self.gameInfo) < 180 else 3, max(1, round(math.sqrt(anzahl / startpop) * 2.3))) if anzahl > 1 else 1
             breite = self.spriteBreite(art, (0.82 if spieler == -1 and len(self.gameInfo) > self.GRUPPE_AB else 1) * (1 + 0.085 * gene[oekologie.GROESSE]) * (0.86 if gezeigt > 2 else 1)
                                        * (1.35 if spezial == "riese" else 1))
             bild = self.tierbilder.holen(art, fliegt, unterart, breite, links, krank, spezial)
@@ -636,7 +636,9 @@ class DarstellungMixin:
             if spezial == "leuchtend":  # nachts weithin sichtbar
                 d = int((2.2 * streuung + 2.0 * bw) * (1 + 0.05 * math.sin(t * 2 + herdenId))) // 4 * 4 + 4
                 self.screen.blit(lichtschein(d, 110 if nacht else 50), (x - d // 2, y - d // 2))
-            if herden > 1 and spieler != -1:
+            # voll: Kopfzahlen nur fuer die eigenen Herden und die unter der Maus
+            if herden > 1 and spieler != -1 and (len(self.gameInfo) < 110 or spieler == self.eigeneSpielerNr()
+                                                 or math.dist((x, y), self.mauspos) < 60):
                 zahlen.append((x, y + bh * 0.62 + 6, anzahl, spieler))
             imWasser = art in WASSERTIERE and art != "Krabbe"
             for dx, dy, phase in self.formation(herdenId, gezeigt):

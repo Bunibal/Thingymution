@@ -25,7 +25,7 @@ ROLLENFARBEN = {"Pflanzenfresser": (92, 158, 74), "Jäger": (204, 92, 66), "Spit
 
 
 # Todesursache -> kurzer Text im Rundenbericht (bei Raeubern steht die Art selbst als Grund)
-TODESGRUENDE = {"verhungert": "Hunger", "ertrunken": "ertrunken", "gestrandet": "gestrandet", "zu eng": "zu eng", "Seuche": "Seuche", "Kampf": "im Kampf"}
+TODESGRUENDE = {"verhungert": "Hunger", "ertrunken": "ertrunken", "gestrandet": "gestrandet", "zu eng": "zu eng", "Seuche": "Seuche", "Kampf": "im Kampf", "Umsiedlung": "umgesiedelt"}
 
 
 def todesgrund(grund):
@@ -34,7 +34,7 @@ def todesgrund(grund):
         return ""
     return {"verhungert": "sie sind verhungert", "ertrunken": "sie sind ertrunken", "gestrandet": "sie sind gestrandet", "zu eng": "ihr Revier war zu eng",
             "Seuche": "eine Seuche", "Hitze": "zu heiß", "Kälte": "zu kalt", "Gift": "vergiftete Beute", "Meteor": "ein Meteor",
-            "Granate": "eine Granate", "Kampf": "im Kampf verloren", "Vulkan": "der Vulkan"}.get(grund, "gefressen (%s)" % grund)
+            "Granate": "eine Granate", "Kampf": "im Kampf verloren", "Vulkan": "der Vulkan", "Umsiedlung": "umgesiedelt"}.get(grund, "gefressen (%s)" % grund)
 
 
 class ZugMixin:
@@ -64,11 +64,13 @@ class ZugMixin:
         self.eingriff = None
         self.letzteHerde = self.letzteKarte = None  # fuer "Rueckgaengig"
         self.beendenBis = 0          # so lange gilt der zweite Klick auf "Zug beenden" als Bestaetigung
+        self.auswahlId = None
         self.zugpause = True
         if self.singleplayer:
             self.berichtErstellen()
         self.verschieben = False
         self.auswahlErlaubt = False
+        self.entscheidungStart()
         while self.zugpause:
             self.uhr.tick(BILDRATE)
             if not self.singleplayer:
@@ -114,6 +116,8 @@ class ZugMixin:
         if self.phase == "steine":
             self.steinPanelZeichnen()
             self.hinweisLeiste("Lege %i Steine auf die Kategorien (Rechtsklick: alle auf eine)" % self.steineOnTable)
+        elif self.phase == "entscheidung":
+            self.entscheidungZeichnen()
         elif self.phase == "fertig":
             self.hinweisLeiste("Alle Karten gespielt: Beende den Zug mit der Eingabetaste oder dem Knopf rechts unten")
         elif self.phase == "wahl":
@@ -198,6 +202,9 @@ class ZugMixin:
                 self.mutationWahl = None
         elif links and self.phase in ("spielen", "fertig") and self.minikarteKlick(event.pos):
             pass
+        elif self.phase == "entscheidung":
+            if links:
+                self.entscheidungKlick(event.pos)
         elif self.phase == "steine":
             if event.button in (pygame.BUTTON_LEFT, pygame.BUTTON_RIGHT):
                 self.steinLegen(event.pos, alle=event.button == pygame.BUTTON_RIGHT)
@@ -264,7 +271,7 @@ class ZugMixin:
         grasfresser = [a for a in eigene if ARTSTATS[a]["HerbiV"]]
         if not grasfresser:
             return [("Kaninchen", "Maus"), ("Schnecke",)]
-        if not any(ARTSTATS[a]["Rolle"] in ("Jäger", "Spitzenräuber") for a in eigene):
+        if not self.game.oekosystem(0)["ketten"]:
             return [[j for j in ("Fuchs", "Falke", "Singvogel", "Wolf") if set(ARTSTATS[j]["Targets"]) & set(grasfresser)] or ["Bär"]]
         return []
 
@@ -406,25 +413,27 @@ class ZugMixin:
         y += 28
         if self.bericht:
             spalte = breite // 2
-            for n, (art, vorher, jetzt, grund) in enumerate(self.bericht[:6]):
+            knapp = HOEHE < 760 and ereignisse.vorhersage(self.game) is not None  # Platz fuer die Vorhersage lassen
+            zeigen = self.bericht[:4 if knapp else 6]
+            for n, (art, vorher, jetzt, grund) in enumerate(zeigen):
                 zx, zy = x + (n % 2) * spalte, y + (n // 2) * 28
                 bild = self.tierbilder.holen(art, False, None, 26, False)
                 self.screen.blit(bild, bild.get_rect(center=(zx + 14, zy + 12)))
                 farbe = (70, 150, 70) if jetzt > vorher else (196, 80, 56) if jetzt < vorher else (130, 112, 96)
-                text = FONT3.render("%s %i" % (art, vorher), 1, TINTE)
+                text = FONT3.render("%s %i" % (art, vorher) if jetzt != vorher else art, 1, TINTE)
                 self.screen.blit(text, (zx + 34, zy))
                 px = zx + 34 + text.get_width() + 8
                 if jetzt != vorher:
                     r = 1 if jetzt > vorher else -1
                     pygame.draw.polygon(self.screen, farbe, [(px, zy + 13 + 5 * r), (px + 12, zy + 13 + 5 * r), (px + 6, zy + 13 - 6 * r)])
                 wert = FONT3B.render("%i" % jetzt if jetzt else "weg", 1, farbe)
-                self.screen.blit(wert, (px + 18, zy))
+                self.screen.blit(wert, (px + (18 if jetzt != vorher else 0), zy))
                 if jetzt < 0.8 * vorher and grund:  # Einbruch: gleich dazusagen, warum
                     frei = x + (n % 2 + 1) * spalte - (px + 26 + wert.get_width())
                     kurz = TODESGRUENDE.get(grund, grund)
                     if FONT4.size(kurz)[0] <= frei:
                         self.screen.blit(FONT4.render(kurz, 1, (150, 90, 70)), (px + 24 + wert.get_width(), zy + 3))
-            y += 28 * min(3, (len(self.bericht[:6]) + 1) // 2) + 4
+            y += 28 * min(3, (len(zeigen) + 1) // 2) + 4
         naechstes = ereignisse.vorhersage(self.game)
         if naechstes is not None:  # wichtiger als der allgemeine Tipp
             name, in_runden = naechstes
@@ -433,9 +442,7 @@ class ZugMixin:
             schild = kopf.get_rect(topleft=(x + 10, y + 2)).inflate(20, 4)
             pygame.draw.rect(self.screen, farbe, schild, border_radius=10)
             self.screen.blit(kopf, kopf.get_rect(center=schild.center))
-            for n, zeile in enumerate(umbrechen(text, FONT3, breite)[:2]):
-                if y + 28 + 22 * (n + 1) < links.bottom:
-                    self.screen.blit(FONT3.render(zeile, 1, (90, 74, 62)), (x, y + 30 + 22 * n))
+            self.textEinpassen(text, x, y + 28, breite, links.bottom - 4)
         else:
             self.tippZeichnen(x, y, breite, links.bottom)
         if not rechtsInhalt:
@@ -450,9 +457,17 @@ class ZugMixin:
     def tippZeichnen(self, x, y, breite, unten):
         pygame.draw.circle(self.screen, (246, 196, 70), (x + 10, y + 13), 9)  # Gluehbirne
         pygame.draw.rect(self.screen, (120, 104, 90), (x + 6, y + 21, 8, 5), border_radius=2)
-        for n, zeile in enumerate(umbrechen(self.oekoTipp(), FONT3, breite - 30)[:3]):
-            if y + 22 * (n + 1) < unten:
-                self.screen.blit(FONT3.render(zeile, 1, (90, 74, 62)), (x + 28, y + 22 * n))
+        self.textEinpassen(self.oekoTipp(), x + 28, y, breite - 30, unten - 4)
+
+    def textEinpassen(self, text, x, y, breite, unten):
+        """Bricht den Text um, in der kleineren Schrift, wenn er sonst nicht ganz hineinpasst."""
+        for font, h in ((FONT3, 22), (FONT4, 18), (FONT4, 16)):
+            zeilen = umbrechen(text, font, breite)
+            if y + h * len(zeilen) <= unten:
+                break
+        for n, zeile in enumerate(zeilen):
+            if y + h * n + 14 <= unten:
+                self.screen.blit(font.render(zeile, 1, (90, 74, 62)), (x, y + h * n))
 
     def gegnerBericht(self, rect):
         erster = not self.botLog

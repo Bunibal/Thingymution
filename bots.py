@@ -33,6 +33,7 @@ import random
 
 from gameelements import *
 import auftraege
+import entscheidungen
 import oekologie
 from eingriffe import KRAFT_MAX, KRAFT_SEKUNDEN, RADIUS
 from skilltrees import skilltreeslug, zweigVon, ZWEIGE, kosten, freischaltbar, naechsteKnoten
@@ -595,11 +596,24 @@ class Bot:
             return name
         return karte.desc
 
+    def mutationspunktGeben(self):
+        self.skillpunkte += 1
+
+    def entscheiden(self):
+        """Dieselben Entscheidungen wie beim Menschen (entscheidungen.py); Leicht und Mittel waehlen auf gut Glueck."""
+        if not entscheidungen.faellig(self.game.runde()):
+            return
+        e = entscheidungen.entscheidungFuer(self.game, self.player)
+        if e:
+            wahl = max(e["wahl"], key=lambda w: w[3]) if self.cfg.get("oeko") else random.choice(e["wahl"])
+            wahl[2](self)
+
     def zugMachen(self):
         """Spielt einen kompletten Zug und gibt eine Liste mit Beschreibungen der Aktionen zurueck."""
         if self.cfg["lernen"]:
             self.beobachten()
         self.skillpunkte += SKILLPUNKTEPROZUG
+        self.entscheiden()
         self.skilltreeFreischalten()
         herden = [t for t in self.game.livingThings if t.alive]
         hand = handkarten(self.steineVerteilen(herden))

@@ -169,22 +169,22 @@ HERAUSFORDERUNGEN = [
      "tipp": "Ziegen, Biber und Wölfe mögen es kühl. Im Lauf der Generationen entstehen Schnee-Unterarten.",
      "ziele": [("Bringe 200 Tiere durch", tiere(200), False), ("Lass 3 Schnee-Unterarten entstehen", unterarten(3, ("Schnee",)), False),
                ("Erreiche einen Index von 50", index(50), False)]},
-    {"id": "plage", "name": "Kaninchenplage", "tier": "Fuchs", "map": 1, "runden": 8, "gegner": (), "start": _plage,
+    {"id": "plage", "name": "Kaninchenplage", "tier": "Fuchs", "map": 1, "runden": 8, "gegner": (), "start": _plage, "raeuberZuerst": True,
      "text": "Wilde Kaninchen fressen die Insel kahl. Bring das Gleichgewicht zurück, am besten mit ihren natürlichen Feinden.",
      "tipp": "Füchse, Wölfe und Falken jagen Kaninchen. Mutationen im Pfad Jagd machen sie noch besser.",
-     "ziele": [("Höchstens 120 wilde Kaninchen", hoechstensWild("Kaninchen", 120), False),
-               ("Habe 3 Räuberarten zugleich", arten(3, RAEUBER), False),
-               ("Am Ende: höchstens 60 wilde Kaninchen", hoechstensWild("Kaninchen", 60), True)]},
+     "ziele": [("Höchstens 90 wilde Kaninchen", hoechstensWild("Kaninchen", 90), False),
+               ("Habe 4 Räuberarten zugleich", arten(4, RAEUBER), False),
+               ("Am Ende: höchstens 30 wilde Kaninchen", hoechstensWild("Kaninchen", 30), True)]},
     {"id": "labor", "name": "Evolutionslabor", "tier": "Schnecke", "map": 1, "runden": 10, "gegner": (), "start": _labor,
      "text": "Du bekommst Kaninchen, Käfer, Ziegen und Fische. Wie viele neue Unterarten können bei dir entstehen?",
      "tipp": "Fremdes Klima, kleine Herden, die Karte Evolutionsschub und die Mutation Wandelbar beschleunigen die Evolution.",
-     "ziele": [("Lass 7 Unterarten entstehen", unterarten(7), False), ("Lass 9 Unterarten entstehen", unterarten(9), False),
-               ("Lass 12 Unterarten entstehen", unterarten(12), False)]},
+     "ziele": [("Lass 8 Unterarten entstehen", unterarten(8), False), ("Lass 11 Unterarten entstehen", unterarten(11), False),
+               ("Lass 14 Unterarten entstehen", unterarten(14), False)]},
     {"id": "flut", "name": "Land unter", "tier": "Hai", "map": 1, "runden": 10, "gegner": (), "start": _flut,
      "text": "Das Meer ist gestiegen und hat die halbe Insel verschluckt. Erschaffe ein Reich unter Wasser.",
      "tipp": "Doktorfische und Krabben sind die Grundlage, Aale und Haie halten sie im Zaum.",
      "ziele": [("Habe 4 Arten von Wassertieren", arten(4, WASSER), False), ("Habe 100 Wassertiere", tiere(100, WASSER), False),
-               ("Habe 6 Haie", tiere(6, {"Hai"}), False)]},
+               ("Habe 10 Haie", tiere(10, {"Hai"}), False)]},
     {"id": "koenig", "name": "Inselkönig", "tier": "Bär", "map": 1, "runden": 12, "gegner": ("Schwer", "Schwer", "Schwer"),
      "start": wildnis(), "text": "Drei starke Gegner und nur eine Insel. Wer baut das beste Ökosystem?",
      "tipp": "Ein hoher Index vervielfacht alle deine Punkte. Setze Räuber dorthin, wo die Gegner viel Beute haben.",
@@ -204,7 +204,7 @@ def lehrerText(client):
     runde = game.runde()
     eigene = _bestand(game)
     pflanzenfresser = [a for a in eigene if ARTSTATS[a]["HerbiV"]]
-    raeuber = [a for a in eigene if ARTSTATS[a]["Rolle"] in ("Jäger", "Spitzenräuber")]
+    raeuber = game.oekosystem(0)["ketten"]  # erst wer eigene Beute hat, schliesst die Kette
     mutiert = max((len(t.mutationen) for t in game.livingThings if t.player == 0), default=0)
     if client.inskilltree:
         if not client.freigeschaltet:
@@ -242,7 +242,7 @@ def lehrerText(client):
         if client.phase == "fertig":
             return "Alle Karten sind gespielt. Mit „Rückgängig“ kannst du das letzte Tier noch versetzen, sonst beende den Zug."
         if client.mutationWahl is not None:
-            return "Wähle eine der drei Mutationen. Sie verändert, wie diese Herde lebt, und macht jedes Tier wertvoller."
+            return "Wähle eine Mutation. Sie verändert, wie diese Herde lebt, und macht jedes Tier wertvoller."
         if client.aktiveKarte.type in ("Mutiere", "Evolution", "Genfluss"):
             return "Klicke eine deiner Herden an (sie haben einen farbigen Ring). Große Herden vererben die Mutation am schnellsten."
         return ("Klicke auf eine grüne Stelle der Insel, um das Tier auszusetzen: Dort passen Klima und Nahrung. Räuber gehören "

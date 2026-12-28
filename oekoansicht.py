@@ -110,7 +110,14 @@ class OekoMixin:
         """Was dem eigenen Oekosystem gerade am meisten fehlt."""
         o = self.game.oekosystem(0)
         if not o["arten"]:
+            if self.herausforderung and self.herausforderung.get("raeuberZuerst"):
+                return "Hier leben schon viele wilde Kaninchen: Setze gleich Räuber aus, sie finden reichlich Beute."
             return "Setze zuerst Pflanzenfresser aus: Sie sind die Grundlage für alles andere."
+        voll = max({t.desc for t in self.game.livingThings if t.player == 0}, key=lambda a: self.game.ueberfuellt[a], default=None)
+        if voll is not None and self.game.ueberfuellt[voll] > 1.3:
+            jaeger = [a for a, s in ARTSTATS.items() if voll in s["Targets"]]
+            return "Die Insel ist voll mit der Art %s: Sie wächst nicht mehr. %s" % (
+                voll, "Jäger wie %s bringen Balance." % " und ".join(jaeger[:2]) if jaeger else "Stärke andere Arten.")
         fehlt = [r for r in oekologie.ROLLEN if r not in o["rollen"]]
         if fehlt:
             r = fehlt[0]
@@ -442,7 +449,7 @@ def genBalken(gene, unterart, breite):
     """Kleine Grafik der fuenf Gene: Ausschlag nach links (niedrig) oder rechts (hoch)."""
     zeile = 21
     bild = pygame.Surface((breite, zeile * len(gene)), pygame.SRCALPHA)
-    mitte, halb = int(breite * 0.44), int(breite * 0.15)
+    mitte, halb = int(breite * 0.36), int(breite * 0.12)
     for i, (name, g) in enumerate(zip(oekologie.GENE, gene)):
         y = i * zeile
         bild.blit(FONT4.render(name, 1, TINTE), (0, y))

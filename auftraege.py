@@ -50,7 +50,7 @@ def _grosswild(game, s):
 
 def _evolution(game, s):
     n = max((len(t.mutationen) for t in _herden(game, s)), default=0)
-    return n >= 4, "beste Herde: %i/4 Mutationen" % n
+    return n >= 5, "beste Herde: %i/5 Mutationen" % n
 
 
 def _luftherrschaft(game, s):
@@ -60,12 +60,12 @@ def _luftherrschaft(game, s):
 
 def _nahrungskette(game, s):
     n = len(game.oekosystem(s)["ketten"])
-    return n >= 7, "%i/7 Verbindungen" % n
+    return n >= 6, "%i/6 Verbindungen" % n
 
 
 def _artenschmiede(game, s):
     n = game.oekosystem(s)["unterarten"]
-    return n >= 4, "%i/4 Unterarten" % n
+    return n >= 5, "%i/5 Unterarten" % n
 
 
 def _harmonie(game, s):
@@ -93,13 +93,13 @@ AUFTRAEGE = [
      "hilft": KLEINTIERE},
     {"name": "Großwild", "text": "Habe zusammen 40 Ziegen, Wölfe und Bären.", "pruefen": _grosswild,
      "hilft": {"Ziege", "Wolf", "Bär"}},
-    {"name": "Evolution", "text": "Habe eine Herde mit 4 Mutationen.", "pruefen": _evolution,
+    {"name": "Evolution", "text": "Habe eine Herde mit 5 Mutationen.", "pruefen": _evolution,
      "hilft": {"Mutiere"}},
     {"name": "Luftherrschaft", "text": "Habe 80 fliegende Tiere.", "pruefen": _luftherrschaft,
      "hilft": FLIEGER},
-    {"name": "Nahrungskette", "text": "Habe 7 Paare aus eigenem Räuber und eigener Beute.", "pruefen": _nahrungskette,
+    {"name": "Nahrungskette", "text": "Habe 6 Paare aus eigenem Räuber und eigener Beute.", "pruefen": _nahrungskette,
      "hilft": _neueArt},
-    {"name": "Artenschmiede", "text": "Habe 4 verschiedene Unterarten.", "pruefen": _artenschmiede,
+    {"name": "Artenschmiede", "text": "Habe 5 verschiedene Unterarten.", "pruefen": _artenschmiede,
      "hilft": {"Evolutionsschub"}},
     {"name": "Harmonie", "text": "Habe einen Ökosystem-Index von 65.", "pruefen": _harmonie,
      "hilft": _neueArt},

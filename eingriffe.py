@@ -5,12 +5,11 @@ import math
 import pygame
 
 import toene
-from gameconstants import FPSGAME
+from gameconstants import FPSGAME, KRAFT_MAX
 from graphicalconstants import *
 from helpfunctions import *
 from oekoansicht import PERGAMENT
 
-KRAFT_MAX = 3
 KRAFT_SEKUNDEN = 30     # Spielsekunden, bis ein Funke Kraft nachgeladen ist
 RADIUS = 110            # Wirkung rund um den Klick, in Kartenpixeln
 

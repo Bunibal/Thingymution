@@ -69,7 +69,9 @@ def ziele(ex):
     if ex.inskilltree:
         return orte[-1:] + [r.center for r in ex.testsktr.rects.values()][:4]
     if ex.zugpause:
-        if ex.phase == "steine":
+        if ex.phase == "entscheidung":
+            orte += [r.center for r in ex.entscheidungRects()[1]]
+        elif ex.phase == "steine":
             orte += [r.center for r in ex.steinfelder]
         elif ex.phase == "wahl":
             orte += [k.rect.center for k in ex.karten]
@@ -107,7 +109,7 @@ def test_zufaellige_bedienung(spieler, name, aufgabe, gegner):
             for k in ((0, 0), (0, 1), (0, 2)):
                 ex.freigeschaltet.add(k)
                 ex.unlockMutation(k)
-        if zaehler[0] > dauer:
+        if zaehler[0] > dauer and (dauer < 600 or zaehler[0] > 4 * dauer or {p for _, p, _ in phasen} >= {"steine", "wahl", "spielen"}):
             raise Fertig
         if random.random() < 0.12:
             ex.taste(random.choice(tasten))
@@ -213,3 +215,28 @@ def test_anleitung_teilt_passende_karten_aus(spieler):
         assert ex.game.runden == 8
         raise Fertig
     spieler(aktion, gegner=(), aufgabe=herausforderungen.nachId("start"))
+
+
+def test_entscheidungen_haben_folgen(spieler):
+    from entscheidungen import entscheidungFuer
+    from gameelements import TIERE
+    schritt = [0]
+
+    def aktion(ex):
+        schritt[0] += 1
+        if schritt[0] == 1:
+            ort = ex.game.passenderOrt(TIERE["Kaninchen"])
+            ex.hase = ex.game.addCreature(TIERE["Kaninchen"], ort, 0)
+            ex.hase.popGroesse = 2
+            ex.entscheidung = entscheidungFuer(ex.game, 0)
+            assert ex.entscheidung["titel"] == "Die Letzten ihrer Art"
+            ex.phase = "entscheidung"
+            ex.klick(ex.entscheidungRects()[1][0].center)
+        else:
+            assert ex.phase == "steine" and sum(t.desc == "Kaninchen" and t.player == 0 for t in ex.game.livingThings) == 2
+            punkte = ex.skilltreePoints
+            ex.entscheidung = entscheidungFuer(ex.game, 0)  # noch immer selten oder Treibgut
+            ex.entscheidung["wahl"][1][2](ex)
+            assert ex.skilltreePoints == punkte + 1
+            raise Fertig
+    spieler(aktion)

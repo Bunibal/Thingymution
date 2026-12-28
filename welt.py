@@ -169,7 +169,7 @@ class WeltMixin:
     def vorhersageZeichnen(self, ueber):
         """Kleines Schild unter der Jahreszeit: welches Inselereignis steht bevor?"""
         naechstes = ereignisse.vorhersage(self.game)
-        if naechstes is None or (self.herausforderung and self.herausforderung.get("anleitung")) or self.phase in ("steine", "wahl") and self.zugpause:
+        if naechstes is None or (self.herausforderung and self.herausforderung.get("anleitung")) or self.phase in ("steine", "wahl", "entscheidung") and self.zugpause:
             return  # beim Steinelegen steht die Vorhersage im Rundenbericht
         name, in_runden = naechstes
         text = FONT3B.render("%s: %s" % ("Gleich" if in_runden == 0 else "Nächste Runde", name), 1, TINTE)
