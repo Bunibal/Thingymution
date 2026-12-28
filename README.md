@@ -57,7 +57,14 @@ A match has 15 rounds of 90 game seconds, about 6 real minutes plus your turns. 
 | Schwer | knows how well each species does, builds a complete food web, puts predators next to *your* prey |
 | Experte | Schwer plus a learned value network (`ki_netz.py`, numpy only) that predicts how well a herd will do at any spot |
 
-@@TABELLE@@
+Twelve matches with one opponent of each strength on the small island:
+
+| | wins | average share of all points |
+|---|---|---|
+| Experte | 7 | 34 % |
+| Schwer | 5 | 33 % |
+| Mittel | 0 | 23 % |
+| Leicht | 0 | 10 % |
 
 Train the expert again after changing species or rules (about 10 minutes):
 

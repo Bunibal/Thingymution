@@ -4,8 +4,8 @@ from gameclass import *
 # Punkte pro lebendem Tier (alle SEKUNDENPUNKTE), dazu kommt der Oekosystem-Faktor (oekologie.oekoIndex).
 # So gewaehlt, dass jede Spawn-Karte ueber ein Spiel ungefaehr gleich viele Punkte bringt: wer wenig wert ist,
 # vermehrt sich stark (Schnecke) - wer viel wert ist, ist selten oder schwer am Leben zu halten (Baer).
-POINTS = {"Schnecke": 3, "Biene": 3, "Doktorfisch": 3, "Käfer": 5, "Krabbe": 5, "Maus": 8, "Kaninchen": 9, "Biber": 12, "Ziege": 13,
-          "Geier": 13, "Frosch": 14, "Singvogel": 14, "Falke": 20, "Aal": 22, "Wolf": 26, "Fuchs": 28, "Bär": 38, "Hai": 50}
+POINTS = {"Schnecke": 3, "Biene": 3, "Doktorfisch": 3, "Käfer": 5, "Krabbe": 5, "Maus": 11, "Kaninchen": 12, "Biber": 12, "Ziege": 13,
+          "Geier": 13, "Frosch": 16, "Singvogel": 15, "Falke": 18, "Aal": 22, "Wolf": 20, "Fuchs": 28, "Bär": 46, "Hai": 42}
 TIERE = ARTEN  # Name -> Klasse
 EVENTS = {"Meteor": Game.meteorShower, "Coolwave": Game.coolWave,
           "Heatwave": Game.heatWave, "Granade": Game.granade,

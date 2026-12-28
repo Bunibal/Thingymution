@@ -499,7 +499,7 @@ class DarstellungMixin:
         self.baueZeichnen(sichtbreite)
         self.schutzZeichnen()
         self.aasZeichnen(sichtbreite)
-        nacht = self.game.istNacht()
+        nacht = einzeln and self.game.istNacht()
         zeichnen = []  # (y, Bild, x, y oben) - von hinten nach vorne
         rand = 60 * max(1, z)
         for obj in self.gameInfo:

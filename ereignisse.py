@@ -3,7 +3,6 @@ auf dem Bildschirm, man kann sich also vorbereiten (kaelte- oder hitzefeste Arte
 import math
 import random
 
-from gameconstants import FPSGAME
 from terrainstats import SWIMIN
 
 ERSTE_RUNDE = 3        # frueheste Runde (ab 0 gezaehlt)

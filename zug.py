@@ -4,9 +4,7 @@ Execute (client.py) erbt von ZugMixin. Der Zug hat drei Phasen (self.phase):
 import math
 import random
 
-import einstellungen
 import ereignisse
-import oekologie
 import speicher
 import toene
 from Bildermusicsounds import *
@@ -23,14 +21,14 @@ KATEGORIEFARBEN = {MUTATIONEN: (178, 126, 214), UMWELT: (232, 164, 84), FLIEGER:
 
 
 # Todesursache -> kurzer Text im Rundenbericht (bei Raeubern steht die Art selbst als Grund)
-TODESGRUENDE = {"verhungert": "Hunger", "ertrunken": "ertrunken", "zu eng": "zu eng", "Seuche": "Seuche"}
+TODESGRUENDE = {"verhungert": "Hunger", "ertrunken": "ertrunken", "gestrandet": "gestrandet", "zu eng": "zu eng", "Seuche": "Seuche"}
 
 
 def todesgrund(grund):
     """Ganzer Satzteil fuer Meldungen, zum Beispiel "gefressen von Fuchs"."""
     if grund is None:
         return ""
-    return {"verhungert": "sie sind verhungert", "ertrunken": "sie sind ertrunken", "zu eng": "ihr Revier war zu eng",
+    return {"verhungert": "sie sind verhungert", "ertrunken": "sie sind ertrunken", "gestrandet": "sie sind gestrandet", "zu eng": "ihr Revier war zu eng",
             "Seuche": "eine Seuche", "Hitze": "zu heiß", "Kälte": "zu kalt", "Gift": "vergiftete Beute", "Meteor": "ein Meteor",
             "Granate": "eine Granate", "Vulkan": "der Vulkan"}.get(grund, "gefressen (%s)" % grund)
 
@@ -83,7 +81,7 @@ class ZugMixin:
 
     def zugZeichnen(self):
         self.karteZeichnen()
-        if self.phase == "spielen" and self.aktiveKarte.type in TIERKARTEN and self.tiere:
+        if self.singleplayer and self.phase == "spielen" and self.aktiveKarte.type in TIERKARTEN and self.tiere:
             self.eignungZeichnen(self.tiere[0])
         self.gesTiere = 0
         self.herdenZeichnen(BARBREITE)

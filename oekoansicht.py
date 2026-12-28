@@ -9,11 +9,10 @@ import oekologie
 import toene
 from Bildermusicsounds import *
 from gameconstants import *
-from gameelements import ARTSTATS, TIERE
+from gameelements import ARTSTATS
 from menues import ARTENFARBEN, PERGAMENT
-from mutations import MUTATION_NACH_NAME
 from skilltreeclass import umbrechen
-from skilltrees import SPEZIAL, ZWEIGE, skilltreeslug, zweigVon
+from skilltrees import ZWEIGE, skilltreeslug, zweigVon
 
 INDEXTEILE = [("vielfalt", "Vielfalt", oekologie.INDEX_VIELFALT, (104, 170, 90)),
               ("netz", "Netz", oekologie.INDEX_NETZ, (222, 128, 62)),

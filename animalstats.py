@@ -77,7 +77,7 @@ FALKEBASESTATS = _art(
     Rolle="Spitzenräuber")
 
 WOLFBASESTATS = _art(
-    Revier=9, Nachtaktiv=True, Speed=14, SpeedHUNT=32, Eatspeed=2, Hungerres=2.0, Hungerpersec=0.026, Fitness=1.007, Decinterval=3,
+    Revier=6, Nachtaktiv=True, Speed=14, SpeedHUNT=32, Eatspeed=2, Hungerres=2.0, Hungerpersec=0.026, Fitness=1.007, Decinterval=3,
     Startpop=3, Splitpop=10, Size=12, Targets=["Ziege", "Kaninchen", "Biber", "Fuchs"], Sicht=10, OptimalTemp=9,
     Temprange=21, Evasion=1, Precision=3, Power=7, Int=3, HerbiV=False, CarniV=True, Hunter=True, Rolle="Spitzenräuber")
 
@@ -89,7 +89,7 @@ HAIBASESTATS = _art(
 
 # Allesfresser: Beeren und Gras, Fische aus dem Fluss, Honig; haelt im Winter Winterschlaf
 BAERBASESTATS = _art(
-    Revier=5, Winterschlaf=True, Speed=11, SpeedHUNT=25, Eatspeed=0.8, Hungerres=2.4, Hungerpersec=0.05, Fitness=1.006,
+    Revier=3, Winterschlaf=True, Speed=11, SpeedHUNT=25, Eatspeed=0.8, Hungerres=2.4, Hungerpersec=0.05, Fitness=1.006,
     Decinterval=4, Startpop=2, Splitpop=7, Size=18, Targets=["Aal", "Biene", "Ziege", "Biber", "Krabbe"], Sicht=5,
     OptimalTemp=14, Temprange=22, Evasion=0, Precision=1, Power=9, Int=3, Swim=1, CarniV=True, Hunter=True,
     Rolle="Spitzenräuber")

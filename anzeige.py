@@ -7,7 +7,6 @@ import oekologie
 import toene
 from Bildermusicsounds import *
 from gameelements import *
-from mutations import anzeigeName
 from oekoansicht import genBalken, panel, passend
 from skilltreeclass import umbrechen
 from skilltrees import *

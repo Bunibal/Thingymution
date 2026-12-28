@@ -113,7 +113,7 @@ class Lebewesen:
                     self.imFlug = True
                 elif not self.begehbar(newTerrain):
                     if self.popGroesse > 3 and not self.aufmerksam() and random.random() < 0.3:  # nicht aufgepasst: ein Teil ertrinkt, der Rest dreht um
-                        self.verlieren(max(1, round(self.popGroesse * ERTRINKEN)), "ertrunken")
+                        self.verlieren(max(1, round(self.popGroesse * ERTRINKEN)), self.falschesGelaende())
                     self.umdrehen()
                 elif (terrainVorher in self.affinitaet and newTerrain not in self.affinitaet
                       and self.game.frames > self.wanderBis and self.aufmerksam()):
@@ -497,6 +497,9 @@ class Lebewesen:
         self.speedMultTerrain = 1 if self.imFlug else self.getSpeedMultInTerrain()
         self.vorherigesterrain = self.terrain
 
+    def falschesGelaende(self):
+        return "gestrandet" if self.basestats["Swim"] > 1 else "ertrunken"
+
     def ausDemWasser(self):
         """Die Herde ist im falschen Gelaende gelandet: zurueck ans Ufer, falls es das noch gibt (sonst: ueberflutet)."""
         if self.festerBoden is not None and self.begehbar(self.game.getTerrain(self.festerBoden)):
@@ -505,9 +508,9 @@ class Lebewesen:
             self.testForTerrain()
             self.umdrehen()
             if not self.aufmerksam():
-                self.verlieren(max(1, round(self.popGroesse * ERTRINKEN)), "ertrunken")
+                self.verlieren(max(1, round(self.popGroesse * ERTRINKEN)), self.falschesGelaende())
         else:
-            self.verlieren(self.popGroesse, "ertrunken")
+            self.verlieren(self.popGroesse, self.falschesGelaende())
 
     def begehbar(self, terrain):
         """Kann die Herde hier stehen oder schwimmen?"""
@@ -667,7 +670,7 @@ class Lebewesen:
         w -= REVIERKAMPF * self.enge
         if self.symbiose:
             w += SYMBIOSE_BONUS
-        w += SELTEN_NACHWUCHS * self.selten
+        w += min(SELTEN_NACHWUCHS, 1.2 * (self.basestats["Fitness"] - 1)) * self.selten  # langsame Arten bleiben langsam
         return w * math.exp(-abweichung ** 2 / 2 * TEMPANPASSKOEFF)
 
     def getInt(self):

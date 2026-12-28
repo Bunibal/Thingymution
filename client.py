@@ -1,12 +1,10 @@
 # letzte Änderung:14.04.2020
 # Sebastian Bittner, Stephan Buchner
 
-import os
 import sys
 
 import einstellungen
 import ereignisse
-import herausforderungen
 import speicher
 import toene
 from anzeige import AnzeigeMixin
