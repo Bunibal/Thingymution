@@ -44,9 +44,9 @@ STAERKEN = {
     "Mittel": {"steine": "mittelwert", "kartenwahl": "wert", "positionen": 15, "rauschen": 0.6,
                "skilltree": "breit", "zielen": "mittel", "innen": True, "lernen": "beobachten",
                "zerstoerung": 1},
-    "Schwer": {"steine": "plan", "kartenwahl": "wert", "positionen": 40, "rauschen": 0.15,
+    "Schwer": {"steine": "plan", "kartenwahl": "wert", "positionen": 25, "rauschen": 0.3,
                "skilltree": "plan", "zielen": "genau", "innen": True, "lernen": "beobachten",
-               "zerstoerung": 1, "oeko": True, "wissen": True, "eingreifen": True},
+               "zerstoerung": 1, "oeko": True, "wissen": True, "eingreifen": 0.4},
 }
 
 # Name, Tier im Portrait, Spruch zu Beginn, Lieblingskategorien (Faktor auf den Kartenwert), Lieblingspfade im Mutationsbaum
@@ -210,21 +210,20 @@ class Bot:
         return self.charakter["liebt"].get(name, 1.0) ** (1.4 if self.game.runde() < 4 else 1)
 
     def auftragsFaktor(self, name):
-        """Karten, die dem Geheimauftrag helfen, sind mehr wert, solange er nicht erfuellt ist (am Ende immer mehr)."""
+        """Karten, die dem Geheimauftrag helfen, sind etwas mehr wert, solange er nicht erfuellt ist. Nur etwas: Wer ihm alles
+        unterordnet, verliert mehr Punkte, als der Auftrag bringt."""
         if self.auftrag is None or not self.cfg.get("oeko") or not auftraege.kartenHilft(
                 self.auftrag, self.game, self.player, name):
             return 1.0
-        if self.auftrag["pruefen"](self.game, self.player)[0]:
-            return 1.1
-        return 1.3 + 0.7 * min(1, self.game.frames / (self.game.runden * SEKUNDENZUG * FPSGAME))
+        return 1.0 if self.auftrag["pruefen"](self.game, self.player)[0] else 1.1
 
     # ---------------- Eingriffe zwischen den Zuegen ----------------
     def eingreifen(self):
         """Kleine Hilfe wie beim Menschen. Die Kraft laedt sich genauso schnell auf; der Bot wartet damit auf einen Moment, der
-        besser ist als die bisherigen, statt sie sofort auszugeben."""
+        besser ist als die bisherigen, statt sie sofort auszugeben. cfg["eingreifen"]: diesen Anteil der Kraft nutzt er."""
         if not self.cfg.get("eingreifen"):
             return None
-        self.kraft = min(KRAFT_MAX, self.kraft + EINGRIFF_TAKT / KRAFT_SEKUNDEN)
+        self.kraft = min(KRAFT_MAX, self.kraft + self.cfg["eingreifen"] * EINGRIFF_TAKT / KRAFT_SEKUNDEN)
         if self.kraft < 1:
             return None
         bestes, wert = self.besterEingriff()

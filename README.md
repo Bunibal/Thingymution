@@ -48,6 +48,8 @@ All rules live in `oekologie.py` (genes, index, epidemics), `animals.py` (behavi
 - **Ecosystem index** (0 to 100): diversity 32 (13 species), food web 33, balance 19, subspecies and special forms 16. A species counts fully only once it has lived for two rounds and grown beyond a few animals, and a predator-prey link only as far as your prey can feed your predators. All points are multiplied by 1 + index / 50, and whatever one species earns beyond 30 % of your total counts only a quarter, so mass never beats diversity.
 - **Evolved herds are worth more**: every mutation adds 8 % to the points of an animal, a special form another 25 % (giants 60 %).
 - **Interventions** (`eingriffe.py`): between turns you spend sparks of power (one per 30 game seconds) to lure herds, bring rain or scare off predators. The stronger opponents do the same.
+- **Decisions** (`entscheidungen.py`): every second round something happens that depends on the state of your ecosystem, such as the last animals of a species, an epidemic, overcrowding or castaways, and you choose between two answers.
+- **Limits**: every species has a territory. Where it is too dense, or once the whole island is full of it, it stops growing, and hunters immigrate to feed on the glut.
 - **Island events** (`ereignisse.py`): drought, frost, volcano, wolf pack, bird migration and rain hit everyone, announced one round ahead.
 - **Seasons, day and night**, secret missions (up to +20 %, paid for each of the last 8 rounds you hold them), wild animals that keep immigrating, and cards that change weather and terrain.
 
@@ -59,19 +61,19 @@ A match has 15 rounds of 90 game seconds, about 6 real minutes plus your turns. 
 |---|---|
 | Leicht | random stones and cards, drops animals almost anywhere |
 | Mittel | rates cards with noise, learns during the game which species grow |
-| Schwer | knows how well each species does, builds a complete food web, puts predators next to *your* prey, pursues its secret mission, times its interventions, but misjudges a card now and then |
-| Experte | Schwer without the misjudgements, values mutations properly, plus a learned value network (`ki_netz.py`, numpy only) that predicts how well a herd will do at any spot |
+| Schwer | knows how well each species does, builds a complete food web, puts predators next to *your* prey, keeps an eye on its secret mission, but misjudges cards now and then and misses many good moments to intervene |
+| Experte | Schwer without the misjudgements, times every intervention, values mutations properly, plus a learned value network (`ki_netz.py`, numpy only) that predicts how well a herd will do at any spot |
 
-Twenty matches with one opponent of each strength on the small island:
+24 matches with one opponent of each strength on the small island:
 
 | | wins | average share of all points |
 |---|---|---|
-| Experte | 16 | 42 % |
-| Schwer | 4 | 29 % |
-| Mittel | 0 | 19 % |
+| Experte | 16 | 38 % |
+| Schwer | 8 | 31 % |
+| Mittel | 0 | 20 % |
 | Leicht | 0 | 10 % |
 
-Bots only compared with each other can all be bad, so there is a yardstick outside the game: `Faustregel` plays nothing but animals, always the species it has least of. One against one, Experte beat it in 42 of 50 matches (41 % more points). Schwer is only slightly better than the yardstick (7 of 12, 10 % more). Single matches vary a lot, so compare over at least 50.
+Bots only compared with each other can all be bad, so there is a yardstick outside the game: `Faustregel` plays nothing but animals, always the species it has least of. One against one, Experte beat it in 34 of 50 matches (24 % more points). Single matches vary a lot (a drought or a wolf pack can turn them), so compare over at least 50.
 
 Train the expert again after changing species or rules (about 20 minutes on four cores):
 
