@@ -126,7 +126,9 @@ class Execute(MenueMixin, WeltMixin, DarstellungMixin, OekoMixin, AnzeigeMixin, 
         self.sandbox = not botStaerken and herausforderung is None
         self.spielRunden = herausforderung["runden"] if herausforderung else int(GAMELENGTH // SEKUNDENZUG)
         self.game = Game(mapNr) if stand is None else stand["felder"]["game"]
+        self.game.runden = self.spielRunden
         if stand is None:
+            self.partieSaat = random.randrange(10 ** 9)  # bestimmt die Handkarten: neu laden bringt keine neue Hand
             self.game.addPlayer()  # Spieler 0 = Mensch
         self.bots = []
         self.botLog = []  # [(bot, aktionen)] vom letzten Zug
@@ -162,14 +164,11 @@ class Execute(MenueMixin, WeltMixin, DarstellungMixin, OekoMixin, AnzeigeMixin, 
             self.bestandMerken()
             for i, p in enumerate(self.game.getpoints(self.playerCount, POINTS)):
                 self.points[i] += p
-            jetzt = [dict() for _ in range(self.playerCount)]
-            for tier in self.game.livingThings:  # wer mit welcher Art wie viele Punkte gemacht hat
-                if 0 <= tier.player < self.playerCount:
-                    wert = POINTS[tier.desc] * tier.popGroesse * tier.punktwert()
-                    arten = self.artenPunkte[tier.player]
-                    arten[tier.desc] = arten.get(tier.desc, 0) + wert
-                    jetzt[tier.player][tier.desc] = jetzt[tier.player].get(tier.desc, 0) + wert
-            for spieler, werte in enumerate(jetzt):
+            for spieler in range(self.playerCount):  # wer mit welcher Art wie viele Punkte gemacht hat
+                faktor = self.game.oekosystem(spieler)["faktor"]
+                werte = {a: w * faktor for a, w in oekologie.anteile(self.game.artenwerte(spieler, POINTS)).items()}
+                for art, w in werte.items():
+                    self.artenPunkte[spieler][art] = self.artenPunkte[spieler].get(art, 0) + w
                 self.artenVerlauf[spieler].append(werte)
             self.punkteVerlauf.append(list(self.points))
             self.chronik()
@@ -196,6 +195,7 @@ class Execute(MenueMixin, WeltMixin, DarstellungMixin, OekoMixin, AnzeigeMixin, 
         self.inskilltree = False
         self.testsktr = Skilltree()
         self.auswahlId = None
+        self.werkzeug = None
         self.effekte = []
         self.phase, self.aktiveKarte, self.mutationWahl = "", None, None
         self.skilltreePoints = SKILLPUNKTESTART - SKILLPUNKTEPROZUG  # der erste Zug gibt gleich wieder Punkte
@@ -271,8 +271,10 @@ class Execute(MenueMixin, WeltMixin, DarstellungMixin, OekoMixin, AnzeigeMixin, 
                     self.ansicht, self.inskilltree = None, False
                 elif self.singleplayer and self.eingriff:
                     self.eingriff = None
-                elif self.tiere:
-                    self.tiere = []
+                elif self.tiere or self.werkzeug:
+                    self.tiere, self.werkzeug = [], None
+                elif self.auswahlId is not None:
+                    self.auswahlId = None
                 elif self.pauseMenu() == "menue":
                     return "menue"
             elif event.key == pygame.K_m and self.gameover:
@@ -301,6 +303,8 @@ class Execute(MenueMixin, WeltMixin, DarstellungMixin, OekoMixin, AnzeigeMixin, 
                     self.eingriffAnwenden(event.pos)
                 elif self.tiere and self.sandbox:
                     self.sandboxSetzen(event.pos)
+                elif self.sandbox and self.werkzeug:
+                    self.werkzeugAnwenden(event.pos)
                 else:
                     self.auswaehlen(self.herdeBei(event.pos))
             self.verschieben = False
@@ -308,7 +312,7 @@ class Execute(MenueMixin, WeltMixin, DarstellungMixin, OekoMixin, AnzeigeMixin, 
             return None
         elif event.button == pygame.BUTTON_RIGHT:
             self.tiere = []
-            self.eingriff = None
+            self.eingriff = self.werkzeug = None
         elif links and self.leisteKlick(event.pos):
             pass
         elif self.inskilltree:
@@ -323,6 +327,17 @@ class Execute(MenueMixin, WeltMixin, DarstellungMixin, OekoMixin, AnzeigeMixin, 
             pass
         elif links and not self.zoomKnopfKlick(event.pos, BARBREITE) and event.pos[0] < BARBREITE:
             self.verschiebenStart()
+
+    def werkzeugAnwenden(self, pos):
+        """Sandbox: eine Herde von der Insel nehmen oder eine Seuche ausloesen."""
+        if self.werkzeug == "Seuche":
+            x, y = getTile(self.getMapPos(pos))
+            self.game.seucheAusloesen([(x - 2, y - 2)])
+            return
+        herde = self.herdeBei(pos)
+        if herde is not None:
+            self.effekte.append({"typ": "ring", "pos": herde.getPos(), "start": pygame.time.get_ticks(), "farbe": (240, 140, 110)})
+            self.game.zuruecknehmen(herde)
 
     def sandboxSetzen(self, pos):
         art, mapPos = self.tiere[0], self.getMapPos(pos)
@@ -503,6 +518,8 @@ class Execute(MenueMixin, WeltMixin, DarstellungMixin, OekoMixin, AnzeigeMixin, 
             if typ == "Mutation":
                 if inhalt["player"] != self.eigeneSpielerNr():
                     continue  # nur die eigenen, sonst ist die Insel voller Schilder
+                if sum("text" in e for e in self.effekte) >= 6:
+                    continue
                 # mehrere Texte am selben Tier uebereinander stapeln statt sie zu ueberdecken
                 stapel = sum(1 for e in self.effekte if "text" in e and math.dist(e["pos"], inhalt["pos"]) < 40)
                 self.effekte.append({"pos": inhalt["pos"], "text": inhalt["text"], "geklappt": inhalt["geklappt"],

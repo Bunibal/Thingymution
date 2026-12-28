@@ -24,6 +24,10 @@ KARTENSCHIEBEN = 16  # Pixel pro Bild beim Verschieben mit den Pfeiltasten
 
 # Modellfaktoren
 TODFAKTOR = 0.005
+SATT_PFLANZEN = 1.7        # Nachwuchs haengt vom Futter ab: ab halb leerem Magen werden es weniger Junge, hungernd keine
+SATT_FLEISCH = 1.5         # reine Fleischfresser: satt mehr, schon mit wenig Hunger deutlich weniger; Allesfresser und Aasfresser genau nach Saettigung
+JAEGER_HUNGER = 2.3        # sie brauchen viel Beute, darum gibt es immer weniger Raeuber als Beutetiere
+JAEGER_TOD = 2.0           # und verhungern schneller, wenn sie fehlt
 TEMPANPASSKOEFF = 0.01  # Wie stark Temperaturanpassung sich auf die Fitness auswirkt
 ANGRIFFHUNGER = 0.1
 ANGRIFFSRADIUS = 14  # Pixel: so nah muss ein Raeuber an seinem Ziel sein, um anzugreifen

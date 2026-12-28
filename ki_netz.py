@@ -34,7 +34,7 @@ class Umfeld:
         game, stats = self.game, klasse.basestats
         orte = np.asarray(orte, float).reshape(-1, 2)
         X = np.zeros((len(orte), N_MERKMALE))
-        rest = max(0.0, 1 - game.frames / (FPSGAME * GAMELENGTH))
+        rest = max(0.0, 1 - game.frames / (FPSGAME * SEKUNDENZUG * game.runden))
         saison = game.jahreszeit()[1]
         # welche Arten zaehlen als Beute, Raeuber, Konkurrenz
         namen = TIERARTEN
@@ -124,4 +124,4 @@ class NetzBot(Bot):
     def zukunftsFaktor(self, art):
         if self.netz is None:
             return Bot.zukunftsFaktor(self, art)
-        return (GAMELENGTH * FPSGAME - self.game.frames) / (SEKUNDENZUG * FPSGAME)  # Wachstum steckt schon in der Guete
+        return self.game.runden - self.game.frames / (SEKUNDENZUG * FPSGAME)  # Wachstum steckt schon in der Guete

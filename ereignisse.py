@@ -90,7 +90,7 @@ EREIGNISSE = {
 
 
 # Tier, das auf dem Banner zu sehen ist
-BANNERTIER = {"Dürre": "Ziege", "Frost": "Wolf", "Regensegen": "Frosch", "Vogelzug": "Singvogel", "Wolfsrudel": "Wolf",
+BANNERTIER = {"Dürre": "Ziege", "Frost": "Biber", "Regensegen": "Frosch", "Vogelzug": "Singvogel", "Wolfsrudel": "Wolf",
               "Vulkan": "Falke"}
 
 

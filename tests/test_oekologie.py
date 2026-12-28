@@ -55,3 +55,10 @@ def test_unterart_flackert_nicht():
     assert o.unterartVon([-1.9, 2.1, 0, 0, 0], "Schnee") == "Schnee"
     assert o.unterartVon([-1.9, 3.0, 0, 0, 0], "Schnee") == "Riesen"
     assert not any(math.isnan(g) for g in o.geneNachTeilung([0] * 5, 1))
+
+
+def test_verbindungen_brauchen_genug_beute():
+    viel = o.oekoIndex({("Kaninchen", None): 60, ("Wolf", None): 5}, ARTSTATS)
+    wenig = o.oekoIndex({("Kaninchen", None): 5, ("Wolf", None): 60}, ARTSTATS)
+    assert viel["versorgung"]["Wolf"] == 1 and wenig["versorgung"]["Wolf"] < 0.2
+    assert viel["netz"] > wenig["netz"]

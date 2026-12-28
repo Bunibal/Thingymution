@@ -57,6 +57,8 @@ REIFE_RUNDEN = 2          # so lange muss eine Art bei dir leben, bis sie voll z
 # Monokultur: was eine einzige Art ueber diesen Anteil deiner Punkte hinaus bringt, zaehlt nur noch zu einem Viertel
 MONO_AB, MONO_REST = 0.3, 0.25
 MONO_FREI = 300           # so viele Punkte pro Wertung darf jede Art auf jeden Fall voll einbringen
+BESTAND_ZIEL = 2.5        # erst ab so vielen Startgruppen zaehlt eine Art voll
+BEUTE_ZIEL = 1.5          # so viel Mal schwerer als die Raeuber sollte ihre Beute zusammen sein
 MINDESTBESTAND = 3        # ab so vielen Tieren zaehlt eine Art
 
 
@@ -145,10 +147,22 @@ def _beuteVon(artStats, art):
     return _ketten[art]
 
 
+def anteile(werte):
+    """{Art: Punkte} nach dem Abzug fuer Monokulturen."""
+    grenze = max(MONO_FREI, MONO_AB * sum(werte.values()))
+    return {art: w if w <= grenze else grenze + MONO_REST * (w - grenze) for art, w in werte.items()}
+
+
 def wertung(werte):
     """Summe der Punkte aller Arten {Art: Punkte}, nach Abzug fuer Monokulturen."""
-    grenze = max(MONO_FREI, MONO_AB * sum(werte.values()))
-    return sum(w if w <= grenze else grenze + MONO_REST * (w - grenze) for w in werte.values())
+    return sum(anteile(werte).values())
+
+
+def versorgung(arten, artStats):
+    """{Raeuber: 0 bis 1}: wie weit die eigene Beute fuer die eigenen Raeuber reicht (nach Biomasse). arten: {Art: Tiere}."""
+    masse = {a: n * artStats[a]["Size"] for a, n in arten.items()}
+    return {a: min(1.0, sum(masse[b] for b in _beuteVon(artStats, a) if b in masse) / (BEUTE_ZIEL * masse[a]))
+            for a in arten if _beuteVon(artStats, a)}
 
 
 def oekoIndex(bestand, artStats, reife=None):
@@ -164,9 +178,12 @@ def oekoIndex(bestand, artStats, reife=None):
     arten = {a: n for a, n in proArt.items() if n >= MINDESTBESTAND}
     rollen = {artStats[a]["Rolle"] for a in arten}
     ketten = [(jaeger, beute) for jaeger in arten for beute in _beuteVon(artStats, jaeger) if beute in arten]
-    gewicht = {a: 0.5 + 0.5 * reife.get(a, 0) if reife is not None else 1.0 for a in arten}
+    # eine Handvoll Tiere zaehlt erst wenig, eine gefestigte Art voll; Verbindungen zaehlen, soweit die Beute reicht
+    gewicht = {a: (0.5 + 0.5 * reife.get(a, 0) if reife is not None else 1.0)
+               * min(1.0, 0.4 + 0.6 * n / (BESTAND_ZIEL * artStats[a]["Startpop"])) for a, n in arten.items()}
+    satt = versorgung(arten, artStats)
     vielfalt = min(1.0, sum(gewicht.values()) / VIELFALT_ZIEL)
-    netz = 0.5 * len(rollen) / len(ROLLEN) + 0.5 * min(1.0, sum(min(gewicht[a], gewicht[b]) for a, b in ketten) / KETTEN_ZIEL)
+    netz = 0.5 * len(rollen) / len(ROLLEN) + 0.5 * min(1.0, sum(min(gewicht[a], gewicht[b]) * (0.3 + 0.7 * satt[a]) for a, b in ketten) / KETTEN_ZIEL)
     gleich = 0.0
     if len(arten) > 1:  # Shannon-Gleichverteilung ueber die Biomasse, mit Wurzel gedaempft (Raeuber sind immer selten)
         masse = [math.sqrt(n * artStats[a]["Size"]) for a, n in arten.items()]
@@ -177,4 +194,4 @@ def oekoIndex(bestand, artStats, reife=None):
              "gleichgewicht": INDEX_GLEICHGEWICHT * gleich, "gene": INDEX_GENE * gene}
     index = sum(teile.values()) if arten else 0.0
     return dict(teile, index=index, faktor=1 + index / 50, arten=len(arten), unterarten=unterarten, rollen=rollen,
-                ketten=ketten)
+                ketten=ketten, versorgung=satt)

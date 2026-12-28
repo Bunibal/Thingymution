@@ -164,3 +164,52 @@ def test_aussetzen_laesst_sich_zuruecknehmen(spieler):
             raise Fertig
 
     spieler(aktion)
+
+
+def test_sandbox_werkzeuge(spieler):
+    """Jedes Ereignis laesst sich ausloesen, und "Entfernen" nimmt genau die angeklickte Herde von der Insel."""
+    offen = ["Dürre", "Frost", "Regensegen", "Vogelzug", "Wolfsrudel", "Vulkan", "Seuche", "Entfernen"]
+    merker = {}
+
+    def aktion(ex):
+        if ex.zugpause:
+            ex.zugpause = False
+        elif offen:
+            name = offen.pop(0)
+            ex.klick(next(r for r, n in ex.werkzeuge if n == name).center)
+        elif "herde" not in merker:
+            assert ex.werkzeug == "Entfernen"
+            merker["herde"] = ex.herdeBei(ex.getScreenPos(ex.game.livingThings[0].getPos()))
+            ex.werkzeugAnwenden(ex.getScreenPos(merker["herde"].getPos()))
+        else:
+            assert merker["herde"] not in ex.game.livingThings
+            raise Fertig
+    spieler(aktion, gegner=())
+
+
+def test_neu_laden_bringt_keine_neue_hand(spieler):
+    def aktion(ex):
+        ex.stonetype = [1, 1, 1, 1, 1]
+        haende = {tuple(k.desc for k in ex.handZiehen()) for _ in range(5)}
+        assert len(haende) == 1
+        ex.partieSaat += 1
+        haende |= {tuple(k.desc for k in ex.handZiehen())}
+        assert len(haende) == 2
+        for _ in range(30):
+            ex.partieSaat += 1
+            hand = [k.desc for k in ex.handZiehen()]
+            assert max(map(hand.count, hand)) <= 2, hand
+        raise Fertig
+    spieler(aktion)
+
+
+def test_anleitung_teilt_passende_karten_aus(spieler):
+    def aktion(ex):
+        ex.stonetype = [0, 0, 0, 5, 0]
+        for _ in range(20):
+            ex.partieSaat += 1
+            hand = {getattr(k, "art", None) for k in ex.handZiehen()}
+            assert "Schnecke" in hand and hand & {"Maus", "Kaninchen"}
+        assert ex.game.runden == 8
+        raise Fertig
+    spieler(aktion, gegner=(), aufgabe=herausforderungen.nachId("start"))

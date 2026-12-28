@@ -148,6 +148,8 @@ class ZugMixin:
                     self.mutationWahl = None
                 elif self.ansicht is not None or self.inskilltree:
                     self.ansicht, self.inskilltree = None, False
+                elif self.auswahlId is not None:
+                    self.auswahlId = None
                 elif self.pauseMenu() == "menue":
                     self.zumMenue = True
                     self.zugpause = False
@@ -227,13 +229,42 @@ class ZugMixin:
 
     def handZiehen(self):
         """Zieht Handkarten. Wer noch keine Tiere hat, bekommt mindestens zwei Tierkarten, sonst waere der Zug verloren."""
+        if self.singleplayer:
+            return self.ausgelost(self.stonetype, self.handMischen)
+        return handkarten(self.stonetype)
+
+    def ausgelost(self, was, funktion, *args):
+        """Ruft funktion so auf, dass sie in derselben Runde immer dasselbe auslost: neu laden bringt keine neue Hand."""
+        zustand = random.getstate()
+        random.seed("%i %i %s" % (self.partieSaat, self.game.runde(), was))
+        ergebnis = funktion(*args)
+        random.setstate(zustand)
+        return ergebnis
+
+    def handMischen(self):
         karten = handkarten(self.stonetype)
-        if self.singleplayer and not any(t.player == 0 for t in self.game.livingThings):
+        for n, art in enumerate(self.wunschkarten()):
+            if not any(k.type in TIERKARTEN and k.art in art for k in karten):
+                moeglich = [k for kat in KARTEN_VORHANDEN.values() for k in kat if k().type in TIERKARTEN and k().art in art]
+                karten[n] = random.choice(moeglich)()
+        if not any(t.player == 0 for t in self.game.livingThings):
             tierkarten = [k for k in karten if k.type in TIERKARTEN]
             for n in range(2 - len(tierkarten)):
                 andere = next(i for i, k in enumerate(karten) if k.type not in TIERKARTEN)
                 karten[andere] = random.choice(KARTEN_VORHANDEN[LANDTIERE])()
         return karten
+
+    def wunschkarten(self):
+        """In der gefuehrten Partie kommt sicher, worum die Anleitung bittet: erst Pflanzenfresser, dann Jaeger dazu."""
+        if not (self.herausforderung and self.herausforderung.get("anleitung")):
+            return []
+        eigene = {t.desc for t in self.game.livingThings if t.player == 0}
+        grasfresser = [a for a in eigene if ARTSTATS[a]["HerbiV"]]
+        if not grasfresser:
+            return [("Kaninchen", "Maus"), ("Schnecke",)]
+        if not any(ARTSTATS[a]["Rolle"] in ("Jäger", "Spitzenräuber") for a in eigene):
+            return [[j for j in ("Fuchs", "Falke", "Singvogel", "Wolf") if set(ARTSTATS[j]["Targets"]) & set(grasfresser)] or ["Bär"]]
+        return []
 
     def steinPanel(self):
         breite = min(BARBREITE - 80, 1100)

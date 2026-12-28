@@ -8,7 +8,7 @@ Neben diesen Mutationen veraendern sich die Gene der Herden von selbst, siehe oe
 
 
 def _mut(name, titel, effekt, beschreibung, stats, faehigkeit=None):
-    m = {"Name": name, "Anzeige": titel.lower(), "Titel": titel, "Effekt": effekt, "Beschreibung": beschreibung, "Stats": stats}
+    m = {"Name": name, "Anzeige": titel, "Titel": titel, "Effekt": effekt, "Beschreibung": beschreibung, "Stats": stats}
     if faehigkeit:
         m["Faehigkeit"] = faehigkeit
     return m

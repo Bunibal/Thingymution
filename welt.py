@@ -43,6 +43,8 @@ class WeltMixin:
         self.abgerechnet = False
         self.ticker = []        # [Text, Farbe, x-Position]
         self.tickerX = None
+        if not neu:
+            self.melden("Willkommen zurück! Es geht weiter in Runde %i." % (self.game.runde() + 1), (255, 220, 120))
         self.chronikStand = None
         self.saisonZuletzt = None
         self.ersteNacht = True

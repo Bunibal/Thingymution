@@ -173,7 +173,7 @@ class Bot:
 
     def horizont(self):
         """Wie viele Zuege eine Entscheidung noch Punkte bringt (gedeckelt, weil die Schaetzungen ungenau sind)."""
-        uebrig = (GAMELENGTH * FPSGAME - self.game.frames) / (SEKUNDENZUG * FPSGAME)
+        uebrig = self.game.runden - self.game.frames / (SEKUNDENZUG * FPSGAME)
         return int(max(1, min(8, uebrig)))
 
     def zukunftsFaktor(self, art):
@@ -213,7 +213,7 @@ class Bot:
             return 1.0
         if self.auftrag["pruefen"](self.game, self.player)[0]:
             return 1.1
-        return 1.3 + 0.7 * self.game.frames / (GAMELENGTH * FPSGAME)
+        return 1.3 + 0.7 * min(1, self.game.frames / (self.game.runden * SEKUNDENZUG * FPSGAME))
 
     # ---------------- Eingriffe zwischen den Zuegen ----------------
     def eingreifen(self):
@@ -233,6 +233,13 @@ class Bot:
                 w = 1.5 * herdenWert(opfer)
                 if w > wert:
                     bestes, wert = ("Verscheuchen", opfer.getPos()), w
+        for t in eigene:  # hungrige Jaeger ohne Beute in Sicht zur naechsten fremden Herde locken
+            if t.opferImAuge is None and t.fleischfresser and t.hunger > 0.5 * t.getHungerResistence():
+                beute = [b for b in self.game.livingThings if b.alive and b.player != self.player and b.desc in t.getAttackList()
+                         and math.dist(b.getPos(), t.getPos()) < 105 and t.erreichbar(b.getPos())]
+                w = 1.2 * herdenWert(t)
+                if beute and w > wert:
+                    bestes, wert = ("Locken", min(beute, key=lambda b: math.dist(b.getPos(), t.getPos())).getPos()), w
         if bestes is not None:
             self.game.eingreifen(*bestes, self.player)
         return bestes
@@ -657,7 +664,7 @@ def simuliere(staerken, mapNr=1, minuten=22.5, ausgabe=True):
         if game.frames % (FPSGAME * SEKUNDENPUNKTE) == 0:
             for i, p in enumerate(game.getpoints(len(bots), POINTS)):
                 punkte[i] += p
-        if auftraege.wirdGezaehlt(game.frames, int(GAMELENGTH // SEKUNDENZUG)):
+        if auftraege.wirdGezaehlt(game.frames, game.runden):
             for i, a in enumerate(auftrag):
                 gehalten[i] += a["pruefen"](game, i)[0]
     punkte = [p + auftraege.bonus(p, n) for p, n in zip(punkte, gehalten)]

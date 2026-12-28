@@ -29,9 +29,9 @@ def handkarten(stonetype):
 
 
 def choosecardintype(anzahl_karten):
-    handcards = []
+    """Zieht fuer jede Kategorie eine Karte; dieselbe Karte liegt hoechstens zweimal auf der Hand."""
+    hand = []
     for typ in anzahl_karten:
-        card = random.choice(KARTEN_VORHANDEN[typ])
-        if card != None:
-            handcards.append(card())
-    return handcards
+        moeglich = [k for k in KARTEN_VORHANDEN[typ] if hand.count(k) < 2] or KARTEN_VORHANDEN[typ]
+        hand.append(random.choice(moeglich))
+    return [karte() for karte in hand]

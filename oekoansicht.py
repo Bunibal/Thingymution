@@ -116,6 +116,10 @@ class OekoMixin:
             r = fehlt[0]
             beispiele = [a for a, s in ARTSTATS.items() if s["Rolle"] == r]
             return "Dir fehlt die Rolle „%s“ (%s)." % (r, ", ".join(beispiele[:3]))
+        hungrig = min(o["versorgung"], key=o["versorgung"].get, default=None)
+        if hungrig is not None and o["versorgung"][hungrig] < 0.5:
+            beute = [a for a in ARTSTATS[hungrig]["Targets"]]
+            return "%s: zu wenig eigene Beute. Setze %s dazu, sonst hungern sie." % (hungrig, " oder ".join(beute[:2]))
         if o["netz"] < 0.9 * oekologie.INDEX_NETZ:
             return "Setze Räuber zu passender eigener Beute: Jede Verbindung im Nahrungsnetz zählt."
         if o["unterarten"] < 2:
@@ -273,7 +277,7 @@ class OekoMixin:
     def bestandZeichnen(self, rect):
         """Bestandskurven aller Arten; hier sieht man Raeuber und Beute aufeinander folgen."""
         verlauf = self.bestandVerlauf if self.netzSpieler == 0 else self.inselVerlauf
-        flaeche = pygame.Rect(rect.left + 46, rect.top + 6, rect.width - 210, rect.height - 46)
+        flaeche = pygame.Rect(rect.left + 46, rect.top + 6, rect.width - 210, rect.height - 62)
         pygame.draw.rect(self.screen, (255, 252, 244), flaeche, border_radius=12)
         arten = {}
         for stand in verlauf:
@@ -299,13 +303,14 @@ class OekoMixin:
             t = FONT4.render("%i" % wert, 1, (120, 104, 90))
             self.screen.blit(t, t.get_rect(midright=(flaeche.left - 6, yvon(wert))))
         reihenfolge = sorted(arten, key=arten.get, reverse=True)
+        zeilenhoehe = min(30, (rect.bottom - flaeche.top) // len(reihenfolge))
         y = flaeche.top
         fokus = None
         for art in reihenfolge:
-            zeile = pygame.Rect(flaeche.right + 12, y, 146, 28)
+            zeile = pygame.Rect(flaeche.right + 12, y, 146, zeilenhoehe)
             if zeile.collidepoint(self.mauspos):
                 fokus = art
-            y += 30
+            y += zeilenhoehe
         y = flaeche.top
         for art in reihenfolge:
             blass = fokus not in (None, art)
@@ -314,15 +319,18 @@ class OekoMixin:
                 farbe = tuple(int(c + (245 - c) * 0.75) for c in farbe)
             punkte = [(xvon(n), yvon(stand.get(art, 0))) for n, stand in enumerate(verlauf)]
             pygame.draw.lines(self.screen, farbe, False, punkte, 5 if art == fokus else 3)
-            if y + 28 <= rect.bottom:
-                bild = self.tierbilder.holen(art, False, None, 24, False)
-                pygame.draw.rect(self.screen, farbe, (flaeche.right + 12, y + 5, 14, 18), border_radius=5)
-                self.screen.blit(bild, bild.get_rect(center=(flaeche.right + 44, y + 14)))
-                self.screen.blit(FONT4.render("%s %i" % (art, verlauf[-1].get(art, 0)), 1, TINTE), (flaeche.right + 62, y + 5))
-            y += 30
-        t = FONT4.render("Tiere pro Art (gestauchte Skala, damit auch seltene Arten zu sehen sind). Farbige Flächen: Jahreszeiten. Fahre über eine Art, um sie hervorzuheben.", 1,
-                         (120, 104, 90))
-        self.screen.blit(t, t.get_rect(midtop=(rect.centerx, flaeche.bottom + 12)))
+            mitte = y + zeilenhoehe // 2
+            bild = self.tierbilder.holen(art, False, None, min(24, zeilenhoehe - 2), False)
+            pygame.draw.rect(self.screen, farbe, (flaeche.right + 12, mitte - 8, 14, 16), border_radius=5)
+            self.screen.blit(bild, bild.get_rect(center=(flaeche.right + 44, mitte)))
+            t = FONT4.render("%s %i" % (art, verlauf[-1].get(art, 0)), 1, TINTE)
+            self.screen.blit(t, t.get_rect(midleft=(flaeche.right + 62, mitte)))
+            y += zeilenhoehe
+        text = ("Tiere pro Art (gestauchte Skala, damit auch seltene Arten zu sehen sind). Farbige Flächen: Jahreszeiten. "
+                "Fahre über eine Art, um sie hervorzuheben.")
+        for n, zeile in enumerate(umbrechen(text, FONT4, flaeche.width)):
+            t = FONT4.render(zeile, 1, (120, 104, 90))
+            self.screen.blit(t, t.get_rect(midtop=(flaeche.centerx, flaeche.bottom + 8 + 18 * n)))
 
     # ---------------------------------------------------------------- Banner
     def bannerZeigen(self, art, unterart, titel, text):
@@ -381,7 +389,7 @@ class OekoMixin:
     # ---------------------------------------------------------------- Mutationsauswahl
     def mutationWaehlenStart(self, herde):
         """Oeffnet die Auswahl fuer diese Herde. False, wenn es nichts zu waehlen gibt."""
-        knoten = self.wahlMerker.get(herde.id) or self.game.mutationsAuswahl(herde.id, 0)
+        knoten = self.wahlMerker.get(herde.id) or self.ausgelost(herde.id, self.game.mutationsAuswahl, herde.id, 0)
         if not knoten:
             return False
         self.wahlMerker[herde.id] = knoten

@@ -70,6 +70,8 @@ class Lebewesen:
         self.faehigkeiten = {MUTATION_NACH_NAME[m]["Faehigkeit"] for m in self.mutationen
                              if "Faehigkeit" in MUTATION_NACH_NAME.get(m, {})}
         self.spezial = spezialform(self.mutationen)
+        # lebt nur von frischer Beute (Aasfresser und Allesfresser nicht)
+        self.fleischfresser = bool(self.basestats["Targets"]) and not self.basestats["HerbiV"]
         self.stats = {}
         self.updateStats()
 
@@ -682,7 +684,12 @@ class Lebewesen:
     def getRealFitness(self):
         """1.01 = die Herde waechst um 1 % pro Sekunde, unter 1 schrumpft sie."""
         abweichung = (self.game.getTemp(self.terrain, self.tile) - self.stats["OptimalTemp"]) / self.stats["Temprange"]
-        w = self.stats["Fitness"] - (self.hunger / self.getHungerResistence()) ** 3 * TODFAKTOR
+        leer = max(0.0, self.hunger / self.getHungerResistence())
+        satt = max(0.0, 1 - leer)
+        nachwuchs = self.stats["Fitness"] - 1
+        if nachwuchs > 0:
+            nachwuchs *= SATT_FLEISCH * satt if self.fleischfresser else satt if self.basestats["CarniV"] else min(1.0, SATT_PFLANZEN * satt)
+        w = 1 + nachwuchs - leer ** 3 * TODFAKTOR * (JAEGER_TOD if self.fleischfresser else 1)
         if self.istKrank():
             w -= oekologie.SEUCHE_STERBEN * self.anfaelligkeit()
         w -= REVIERKAMPF * self.enge
@@ -718,7 +725,8 @@ class Lebewesen:
         return self.stats["Hungerres"]
 
     def getHungerpersecNow(self):
-        return self.stats["HungerpersecFLY" if self.imFlug and self.canFly() else "Hungerpersec"]
+        hunger = self.stats["HungerpersecFLY" if self.imFlug and self.canFly() else "Hungerpersec"]
+        return hunger * JAEGER_HUNGER if self.fleischfresser else hunger
 
     def getSize(self):
         return self.stats["Size"]

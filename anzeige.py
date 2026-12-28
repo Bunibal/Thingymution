@@ -41,11 +41,15 @@ class AnzeigeMixin:
         self.leisteOben = 112
         self.spielerZeilen = []     # (Rechteck, Spieler) der Rangliste, siehe punktePanel
         self.tierKnoepfe = []
+        self.werkzeuge = []         # nur Sandbox: Herden entfernen und Ereignisse ausloesen
         if self.sandbox:  # hier darf man beliebig viele Tiere aussetzen
             spalten, w = 4, (breite - 3 * 6) // 4
             for n, art in enumerate(TIERE):
                 self.tierKnoepfe.append((pygame.Rect(x + (n % spalten) * (w + 6), 138 + (n // spalten) * (w + 4), w, w), art))
-            self.leisteOben = self.tierKnoepfe[-1][0].bottom + 12
+            y = self.tierKnoepfe[-1][0].bottom + 10
+            for n, name in enumerate(["Entfernen", "Seuche"] + list(ereignisse.EREIGNISSE)):
+                self.werkzeuge.append((pygame.Rect(x + (n % 2) * (breite - halb), y + (n // 2) * 30, halb, 26), name))
+            self.leisteOben = self.werkzeuge[-1][0].bottom + 10
 
     def leisteKlick(self, pos):
         """True, wenn der Klick einem Knopf der Leiste galt."""
@@ -59,6 +63,16 @@ class AnzeigeMixin:
         elif not self.zugpause and any(r.collidepoint(pos) for r, _ in self.tierKnoepfe):
             art = next(a for r, a in self.tierKnoepfe if r.collidepoint(pos))
             self.tiere = [] if self.tiere == [art] else [art]
+            self.werkzeug = None
+        elif not self.zugpause and any(r.collidepoint(pos) for r, _ in self.werkzeuge):
+            name = next(a for r, a in self.werkzeuge if r.collidepoint(pos))
+            if name in ereignisse.EREIGNISSE:
+                self.game.ereignisJetzt = (name, self.game.runde())
+                ereignisse.EREIGNISSE[name][3](self.game)
+                self.game.sendNotification("Ereignis", {"name": name})
+            else:
+                self.tiere = []
+                self.werkzeug = None if self.werkzeug == name else name
         elif any(r.collidepoint(pos) for r, _ in self.spielerZeilen):  # nur die Herden dieses Spielers zeigen
             p = next(p for r, p in self.spielerZeilen if r.collidepoint(pos))
             self.nurSpieler = None if self.nurSpieler == p else p
@@ -109,7 +123,7 @@ class AnzeigeMixin:
     def tierKnoepfeZeichnen(self):
         text = "Tier wählen, dann auf die Insel klicken"
         if FONT4.size(text)[0] > BREITE - BARBREITE - 24:
-            text = "Wählen, dann Insel anklicken"
+            text = "Wählen und aussetzen:"
         self.screen.blit(FONT4.render(text, 1, (110, 90, 70)), (BARBREITE + 14, 114))
         for rect, art in self.tierKnoepfe:
             hover = rect.collidepoint(self.mauspos)
@@ -118,6 +132,14 @@ class AnzeigeMixin:
                              border_radius=10)
             bild = self.tierbilder.holen(art, False, None, rect.width - 10, False)
             self.screen.blit(bild, bild.get_rect(center=rect.center))
+        for rect, name in self.werkzeuge:
+            aktiv = self.werkzeug == name
+            hell = rect.collidepoint(self.mauspos)
+            farbe = ereignisse.EREIGNISSE[name][2] if name in ereignisse.EREIGNISSE else (232, 196, 170)
+            pygame.draw.rect(self.screen, tuple(min(255, c + 25) for c in farbe) if hell else farbe, rect, border_radius=9)
+            pygame.draw.rect(self.screen, (200, 60, 40) if aktiv else TINTE, rect, 3 if aktiv else 1, border_radius=9)
+            t = passend(name, rect.width - 8, FONT3B, FONT4).render(name, 1, TINTE)
+            self.screen.blit(t, t.get_rect(center=rect.center))
         for rect, art in self.tierKnoepfe:
             if rect.collidepoint(self.mauspos):
                 self.steckbriefSpaeter = (art, rect)
@@ -169,18 +191,19 @@ class AnzeigeMixin:
         breite = BREITE - BARBREITE - 48
         zeilen = [(FONT3B, z, (150, 90, 30)) for z in umbrechen("Auftrag: " + auftrag["name"], FONT3B, breite)]
         zeilen += [(FONT4, z, TINTE) for z in umbrechen(auftrag["text"], FONT4, breite)]
-        zeilen += [(FONT4, z, (60, 140, 60) if erfuellt else (130, 110, 90))
-                   for z in umbrechen(("erfüllt! " if erfuellt else "") + fortschritt, FONT4, breite)]
+        stand = [(FONT4, z, (60, 140, 60) if erfuellt else (130, 110, 90))
+                 for z in umbrechen(("erfüllt! " if erfuellt else "") + fortschritt, FONT4, breite)]
+        zeilen += stand
         ersteRunde = self.spielRunden - AUFTRAGRUNDEN + 1
         if self.game.runde() + 1 < ersteRunde:
             text = "zählt ab Runde %i" % ersteRunde
         else:
-            text = "%i Runden gehalten: +%s%%" % (self.auftragGehalten[0], ("%g" % (
+            text = "%i %s gehalten: +%s%%" % (self.auftragGehalten[0], "Runde" if self.auftragGehalten[0] == 1 else "Runden", ("%g" % (
                 100 * AUFTRAGBONUS * self.auftragGehalten[0] / AUFTRAGRUNDEN)).replace(".", ","))
         zeilen += [(FONT4, z, (130, 110, 90)) for z in umbrechen(text, FONT4, breite)]
         hoehe = sum(f.get_linesize() for f, _, _ in zeilen) + 16
         if y + hoehe > grenze:  # wenig Platz: nur Name und Fortschritt
-            zeilen = zeilen[:1] + [z for z in zeilen if fortschritt[:4] in z[1]][-1:]
+            zeilen = zeilen[:1] + stand
             hoehe = sum(f.get_linesize() for f, _, _ in zeilen) + 12
         if y + hoehe > grenze:
             return y

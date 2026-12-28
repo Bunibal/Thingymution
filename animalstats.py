@@ -53,43 +53,43 @@ SINGVOGELBASESTATS = _art(
     OptimalTemp=22, Temprange=18, Evasion=1, Precision=2, Power=2, Int=2, CarniV=True, Flying=True, Rolle="Jäger")
 
 FROSCHBASESTATS = _art(
-    Revier=40, Nachtaktiv=True, Speed=6, SpeedHUNT=11, Eatspeed=0.4, Hungerres=1.8, Hungerpersec=0.011, Fitness=1.016, Decinterval=3,
+    Revier=40, Nachtaktiv=True, Speed=6, SpeedHUNT=11, Eatspeed=0.4, Hungerres=1.8, Hungerpersec=0.007, Fitness=1.016, Decinterval=3,
     Startpop=8, Splitpop=26, Size=1.5, Targets=["Käfer", "Schnecke", "Biene"], Sicht=4, OptimalTemp=20, Temprange=17,
     Evasion=0, Precision=1, Power=1, Int=2, Swim=2, HerbiV=False, CarniV=True, Hunter=True, Rolle="Jäger",
     ValidTerrains=[RIVER, RIVERBANK, COASTWATER, COASTGRASS, BEACH, GREENFIELD, FOREST, FOREST1, DIRT, HILLS, WETLAND])
 
 FUCHSBASESTATS = _art(
-    Revier=12, Nachtaktiv=True, Speed=15, SpeedHUNT=36, Eatspeed=2, Hungerres=1.6, Hungerpersec=0.034, Fitness=1.008, Decinterval=3,
+    Revier=12, Nachtaktiv=True, Speed=15, SpeedHUNT=36, Eatspeed=2, Hungerres=1.8, Hungerpersec=0.02, Fitness=1.008, Decinterval=3,
     Startpop=3, Splitpop=12, Size=10, Targets=["Maus", "Kaninchen", "Frosch"], Sicht=7, OptimalTemp=14, Temprange=23,
     Evasion=1, Precision=2, Power=5, Int=2, HerbiV=False, CarniV=True, Hunter=True, Rolle="Jäger")
 
 AALBASESTATS = _art(
-    Revier=14, Nachtaktiv=True, Speed=8, SpeedHUNT=16, Eatspeed=0.8, Hungerres=2.2, Hungerpersec=0.012, Fitness=1.013, Decinterval=3,
+    Revier=14, Nachtaktiv=True, Speed=8, SpeedHUNT=16, Eatspeed=0.8, Hungerres=2.4, Hungerpersec=0.008, Fitness=1.013, Decinterval=3,
     Startpop=5, Splitpop=14, Size=4, Targets=["Krabbe", "Doktorfisch", "Frosch"], Sicht=8, OptimalTemp=13, Temprange=20,
     Evasion=1, Precision=1, Power=3, Int=1, Swim=2, HerbiV=False, CarniV=True, Hunter=True, Rolle="Jäger",
     ValidTerrains=[RIVER, COASTWATER])
 
 # ---------------------------------------------------------------- Spitzenraeuber
 FALKEBASESTATS = _art(
-    Revier=7, Speed=5, SpeedFLY=30, Eatspeed=1, Hungerres=1.5, Hungerpersec=0.024, HungerpersecFLY=0.036, Fitness=1.008,
+    Revier=5, Speed=5, SpeedFLY=30, Eatspeed=1, Hungerres=1.5, Hungerpersec=0.024, HungerpersecFLY=0.036, Fitness=1.008,
     Decinterval=3, Startpop=4, Splitpop=12, Size=8, Targets=["Maus", "Kaninchen", "Singvogel", "Frosch"], Sicht=9,
     OptimalTemp=14, Temprange=22, Evasion=2, Precision=3, Power=5, Int=2, HerbiV=False, CarniV=True, Flying=True,
     Rolle="Spitzenräuber")
 
 WOLFBASESTATS = _art(
-    Revier=6, Nachtaktiv=True, Speed=14, SpeedHUNT=32, Eatspeed=2, Hungerres=2.0, Hungerpersec=0.026, Fitness=1.007, Decinterval=3,
+    Revier=4, Nachtaktiv=True, Speed=14, SpeedHUNT=32, Eatspeed=2, Hungerres=2.0, Hungerpersec=0.026, Fitness=1.007, Decinterval=3,
     Startpop=3, Splitpop=10, Size=12, Targets=["Ziege", "Kaninchen", "Biber", "Fuchs"], Sicht=10, OptimalTemp=9,
     Temprange=21, Evasion=1, Precision=3, Power=7, Int=3, HerbiV=False, CarniV=True, Hunter=True, Rolle="Spitzenräuber")
 
 HAIBASESTATS = _art(
-    Revier=8, Speed=10, SpeedHUNT=24, Eatspeed=2, Hungerres=1.8, Hungerpersec=0.026, Fitness=1.007, Decinterval=3, Startpop=2,
+    Revier=8, Speed=10, SpeedHUNT=24, Eatspeed=2, Hungerres=2.2, Hungerpersec=0.016, Fitness=1.007, Decinterval=3, Startpop=2,
     Splitpop=9, Size=12, Targets=["Doktorfisch", "Krabbe", "Frosch", "Aal"], Sicht=8, OptimalTemp=12, Temprange=20,
     Evasion=1, Precision=2, Power=6, Int=2, Swim=3, HerbiV=False, CarniV=True, Hunter=True, Rolle="Spitzenräuber",
     ValidTerrains=[OCEAN, COASTWATER])
 
 # Allesfresser: Beeren und Gras, Fische aus dem Fluss, Honig; haelt im Winter Winterschlaf
 BAERBASESTATS = _art(
-    Revier=3, Winterschlaf=True, Speed=11, SpeedHUNT=25, Eatspeed=0.8, Hungerres=2.4, Hungerpersec=0.05, Fitness=1.006,
+    Revier=2, Winterschlaf=True, Speed=11, SpeedHUNT=25, Eatspeed=0.8, Hungerres=2.4, Hungerpersec=0.085, Fitness=1.006,
     Decinterval=4, Startpop=2, Splitpop=7, Size=18, Targets=["Aal", "Biene", "Ziege", "Biber", "Krabbe"], Sicht=5,
     OptimalTemp=14, Temprange=22, Evasion=0, Precision=1, Power=9, Int=3, Swim=1, CarniV=True, Hunter=True,
     Rolle="Spitzenräuber")
@@ -101,7 +101,7 @@ KRABBEBASESTATS = _art(
     CarniV=True, Rolle="Aufräumer", ValidTerrains=[RIVER, RIVERBANK, COASTWATER, COASTGRASS, BEACH, WETLAND])
 
 GEIERBASESTATS = _art(
-    Revier=10, Aasfresser=True, Speed=4, SpeedFLY=26, Eatspeed=1.2, Hungerres=2.6, Hungerpersec=0.012, HungerpersecFLY=0.017,
+    Revier=10, Aasfresser=True, Speed=4, SpeedFLY=26, Eatspeed=1.2, Hungerres=2.6, Hungerpersec=0.03, HungerpersecFLY=0.042,
     Fitness=1.008, Decinterval=5, Startpop=4, Splitpop=12, Size=7, Targets=[], Sicht=14, OptimalTemp=24, Temprange=24,
     Evasion=2, Precision=0, Power=3, Int=2, HerbiV=False, CarniV=True, Flying=True, Rolle="Aufräumer")
 

@@ -25,7 +25,7 @@ def _tiere(game, spieler, arten=None):
 
 def _artenvielfalt(game, s):
     n = len(_arten(game, s))
-    return n >= 8, "%i/8 Arten" % n
+    return n >= 10, "%i/10 Arten" % n
 
 
 def _raubtierpark(game, s):
@@ -35,12 +35,12 @@ def _raubtierpark(game, s):
 
 def _meeresreich(game, s):
     n = _tiere(game, s, WASSERTIERE)
-    return n >= 150, "%i/150 Wassertiere" % n
+    return n >= 70, "%i/70 Wassertiere" % n
 
 
 def _herdentrieb(game, s):
     n = _tiere(game, s)
-    return n >= 400, "%i/400 Tiere" % n
+    return n >= 220, "%i/220 Tiere" % n
 
 
 def _grosswild(game, s):
@@ -55,22 +55,22 @@ def _evolution(game, s):
 
 def _luftherrschaft(game, s):
     n = _tiere(game, s, FLIEGER)
-    return n >= 100, "%i/100 Flieger" % n
+    return n >= 80, "%i/80 Flieger" % n
 
 
 def _nahrungskette(game, s):
     n = len(game.oekosystem(s)["ketten"])
-    return n >= 6, "%i/6 Verbindungen" % n
+    return n >= 7, "%i/7 Verbindungen" % n
 
 
 def _artenschmiede(game, s):
     n = game.oekosystem(s)["unterarten"]
-    return n >= 5, "%i/5 Unterarten" % n
+    return n >= 4, "%i/4 Unterarten" % n
 
 
 def _harmonie(game, s):
     n = int(game.oekosystem(s)["index"])
-    return n >= 80, "Index %i/80" % n
+    return n >= 65, "Index %i/65" % n
 
 
 def _neueArt(game, s, karte):
@@ -83,25 +83,25 @@ def _neuerRaeuber(game, s, karte):
 
 # hilft: Karten, die den Auftrag voranbringen (fuer die KIs), als Menge oder als Funktion(game, spieler, Kartenname)
 AUFTRAEGE = [
-    {"name": "Artenvielfalt", "text": "Habe 8 verschiedene Tierarten.", "pruefen": _artenvielfalt,
+    {"name": "Artenvielfalt", "text": "Habe 10 verschiedene Tierarten.", "pruefen": _artenvielfalt,
      "hilft": _neueArt},
     {"name": "Raubtierpark", "text": "Habe 4 verschiedene Räuberarten.", "pruefen": _raubtierpark,
      "hilft": _neuerRaeuber},
-    {"name": "Meeresreich", "text": "Habe 150 Tiere, die am oder im Wasser leben.", "pruefen": _meeresreich,
+    {"name": "Meeresreich", "text": "Habe 70 Tiere, die am oder im Wasser leben.", "pruefen": _meeresreich,
      "hilft": WASSERTIERE},
-    {"name": "Herdentrieb", "text": "Habe 400 Tiere.", "pruefen": _herdentrieb,
+    {"name": "Herdentrieb", "text": "Habe 220 Tiere.", "pruefen": _herdentrieb,
      "hilft": KLEINTIERE},
     {"name": "Großwild", "text": "Habe zusammen 40 Ziegen, Wölfe und Bären.", "pruefen": _grosswild,
      "hilft": {"Ziege", "Wolf", "Bär"}},
     {"name": "Evolution", "text": "Habe eine Herde mit 4 Mutationen.", "pruefen": _evolution,
      "hilft": {"Mutiere"}},
-    {"name": "Luftherrschaft", "text": "Habe 100 fliegende Tiere.", "pruefen": _luftherrschaft,
+    {"name": "Luftherrschaft", "text": "Habe 80 fliegende Tiere.", "pruefen": _luftherrschaft,
      "hilft": FLIEGER},
-    {"name": "Nahrungskette", "text": "Habe 6 Paare aus eigenem Räuber und eigener Beute.", "pruefen": _nahrungskette,
+    {"name": "Nahrungskette", "text": "Habe 7 Paare aus eigenem Räuber und eigener Beute.", "pruefen": _nahrungskette,
      "hilft": _neueArt},
-    {"name": "Artenschmiede", "text": "Habe 5 verschiedene Unterarten.", "pruefen": _artenschmiede,
+    {"name": "Artenschmiede", "text": "Habe 4 verschiedene Unterarten.", "pruefen": _artenschmiede,
      "hilft": {"Evolutionsschub"}},
-    {"name": "Harmonie", "text": "Habe einen Ökosystem-Index von 80.", "pruefen": _harmonie,
+    {"name": "Harmonie", "text": "Habe einen Ökosystem-Index von 65.", "pruefen": _harmonie,
      "hilft": _neueArt},
 ]
 

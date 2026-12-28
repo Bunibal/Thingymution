@@ -687,6 +687,8 @@ class DarstellungMixin:
             return
         z = self.zoomfaktor
         versteckt = {tuple(map(int, t.getPos())) for t in self.gameInfo if t.istVersteckt()}
+        if z < 0.8:
+            return  # von weit weg waeren es nur braune Flecken
         for bau in self.game.baue:
             x, y = self.getScreenPos(bau["pos"])
             if not (-20 < x < sichtbreite + 20 and -20 < y < HOEHE + 20):
@@ -713,7 +715,7 @@ class DarstellungMixin:
             pygame.draw.rect(flaeche, (90, 180, 100, 220), flaeche.get_rect(), 3, border_radius=18)
             self.screen.blit(flaeche, (x, y))
             rest = (s["bis"] - self.game.frames) // FPSGAME
-            text = FONT4.render("Schutzgebiet · %i s" % rest, 1, (40, 90, 50))
+            text = FONT4.render(("Schutzgebiet · %i s" if seite > 130 else "%i s") % rest, 1, (40, 90, 50))
             schild = text.get_rect(midbottom=(x + seite // 2, y + 2)).inflate(14, 4)
             pygame.draw.rect(self.screen, (232, 250, 224), schild, border_radius=8)
             self.screen.blit(text, text.get_rect(center=schild.center))
@@ -723,6 +725,8 @@ class DarstellungMixin:
         if not self.singleplayer:
             return
         z = self.zoomfaktor
+        if z < 0.8:
+            return
         g = max(2, int(3 * z ** 0.8))
         for tx, ty in self.game.aasFelder:
             x, y = self.getScreenPos((tx * 16 + 8, ty * 16 + 10))

@@ -44,15 +44,15 @@ ANLEITUNG = [
       "Zwischen den Zügen hilfst du mit Eingriffen: Locke deine Herden, lass es regnen oder verscheuche fremde Räuber. Jeder "
       "kostet einen Funken Kraft, alle 30 Sekunden kommt einer dazu."]),
     ("Der Ökosystem-Index", "Biber",
-     ["Vielfalt: Jede Art mit mindestens 3 Tieren zählt, bis zu 13 Arten. Neue Arten zählen anfangs halb und erst nach zwei Runden voll.",
+     ["Vielfalt: Jede Art ab 3 Tieren zählt, bis zu 13 Arten. Voll zählt sie erst, wenn sie zwei Runden lebt und gut gewachsen ist.",
       "Nahrungsnetz: Es gibt fünf Rollen (Pflanzenfresser, Jäger, Spitzenräuber, Aufräumer, Ingenieure). Jede besetzte Rolle "
-      "und jedes Paar aus eigenem Räuber und eigener Beute bringt Punkte.",
+      "und jedes Paar aus eigenem Räuber und eigener Beute bringt Punkte, solange genug Beute für die Räuber da ist.",
       "Balance: Keine Art sollte alle anderen verdrängen. Was eine einzige Art über ein Drittel deiner Punkte hinaus "
       "bringt, zählt nur noch zu einem Viertel. Formen: Jede Unterart und jede Spezialform zählt extra.",
       "Mit N öffnest du das Nahrungsnetz, mit P die Bestandskurven. Unter den Steinen steht immer ein Tipp, was gerade fehlt."]),
     ("Räuber und Beute", "Fuchs",
      ["Pflanzenfresser grasen die Insel ab. Kahle Stellen werden braun und erholen sich nur langsam, also ziehen Herden weiter.",
-      "Räuber folgen der Fährte ihrer Beute. Gibt es viel Beute, vermehren sie sich; ist sie knapp, hungern sie. So "
+      "Räuber folgen der Fährte ihrer Beute. Nur satte Räuber bekommen Junge, hungrige sterben. So "
       "entstehen Wellen, die du in den Bestandskurven siehst.",
       "Kleine Herden sind schwer zu finden, kluge Beutetiere graben Baue. Räuber mit genug eigener Beute in der Nähe "
       "überleben am besten.",
@@ -320,6 +320,7 @@ class MenueMixin:
                             if not self.darfUeberschreiben():
                                 break
                             self.startSinglePlayerGame(eintrag["map"], eintrag["gegner"], eintrag)
+                            return
 
     # ---------------------------------------------------------------- Artenbuch
     def artenbuchMenu(self):
@@ -460,6 +461,16 @@ class MenueMixin:
         bild.blit(schleier, (0, 0))
         return bild
 
+    def dialogTafel(self, knoepfe, titel, text=""):
+        """Holztafel hinter einer Reihe untereinander stehender Knoepfe, mit Titel und einer Zeile Text."""
+        breite = max(560, FONT3.size(text)[0] + 80)
+        flaeche = knoepfe[0].rect.unionall([k.rect for k in knoepfe])
+        rect = pygame.Rect(0, flaeche.top - 118, breite, flaeche.height + 150)
+        rect.centerx = BREITE // 2
+        self.tafel(rect, titel)
+        t = FONT3.render(text, 1, (104, 78, 56))
+        self.screen.blit(t, t.get_rect(midtop=(rect.centerx, rect.top + 72)))
+
     def ueberschrift(self, text, y):
         bild = FONT2BIG.render(text, 1, (250, 240, 215))
         schatten = FONT2BIG.render(text, 1, (40, 30, 25))
@@ -476,9 +487,7 @@ class MenueMixin:
         while True:
             self.uhr.tick(FPSMENU)
             self.screen.blit(hintergrund, (0, 0))
-            self.ueberschrift("Neu beginnen?", HOEHE // 8)
-            t = FONT2B.render("Deine angefangene Partie („Weiterspielen“) geht dabei verloren.", 1, (250, 240, 215))
-            self.screen.blit(t, t.get_rect(midtop=(BREITE // 2, HOEHE // 8 + 100)))
+            self.dialogTafel(knoepfe, "Neu beginnen?", "Deine angefangene Partie („Weiterspielen“) geht dabei verloren.")
             for k in knoepfe:
                 k.blitButton(self.screen)
             pygame.display.flip()
@@ -497,15 +506,12 @@ class MenueMixin:
         hintergrund = self.abgedunkelt()
         while True:
             knoepfe = self.menueKnoepfe(["Weiter", "Optionen", "Hauptmenü", "Beenden"])
-            hinweis = FONT3.render("Gespeichert wird zu Beginn jedes Zuges. Im Hauptmenü geht es mit „Weiterspielen“ weiter.", 1,
-                                   (250, 240, 215)) if self.singleplayer else None
+            hinweis = "Gespeichert wird zu Beginn jedes Zuges, „Weiterspielen“ setzt dort fort." if self.singleplayer else ""
             wahl = None
             while wahl is None:
                 self.uhr.tick(FPSMENU)
                 self.screen.blit(hintergrund, (0, 0))
-                self.ueberschrift("Pause", HOEHE // 8)
-                if hinweis is not None:
-                    self.screen.blit(hinweis, hinweis.get_rect(midbottom=(BREITE // 2, HOEHE - 24)))
+                self.dialogTafel(knoepfe, "Pause", hinweis)
                 for k in knoepfe:
                     k.blitButton(self.screen)
                 pygame.display.flip()
@@ -673,19 +679,26 @@ class MenueMixin:
     def sanddiagrammZeichnen(self, rect, spieler):
         """Gestapelte Flaechen: wie viele Punkte (pro Wertung) jede Tierart dieses Spielers gebracht hat."""
         verlauf = self.artenVerlauf[spieler]
-        legende = 30
+        summe = {}
+        for werte in verlauf:
+            for art, w in werte.items():
+                summe[art] = summe.get(art, 0) + w
+        plaetze, x, zeile = {}, 4, 0  # Legende: umbrechen, bis alle Arten Platz haben
+        for art in sorted(summe, key=summe.get, reverse=True):
+            w = FONT4.size(art)[0] + 40
+            if x + w > rect.width:
+                x, zeile = 4, zeile + 1
+            plaetze[art] = (x, zeile)
+            x += w
+        legende = 12 + 20 * (zeile + 1)
         diagramm = pygame.Rect(rect.left, rect.top, rect.width, rect.height - legende)
         pygame.draw.rect(self.screen, (255, 252, 244), diagramm, border_radius=12)
         pygame.draw.rect(self.screen, TINTE, diagramm, 2, border_radius=12)
-        summen = {}
-        for werte in verlauf:
-            for art, w in werte.items():
-                summen[art] = summen.get(art, 0) + w
-        if len(verlauf) < 2 or not summen:
+        if len(verlauf) < 2 or not summe:
             t = FONT2.render("Keine Tiere, keine Punkte.", 1, (120, 100, 80))
             self.screen.blit(t, t.get_rect(center=diagramm.center))
             return
-        arten = sorted(summen, key=summen.get, reverse=True)  # wichtigste Art unten
+        arten = list(plaetze)  # wichtigste Art unten
         hoechst = max(sum(w.values()) for w in verlauf) or 1
         innen = diagramm.inflate(-30, -40).move(0, 8)
         xs = [innen.left + innen.width * n / (len(verlauf) - 1) for n in range(len(verlauf))]
@@ -697,18 +710,14 @@ class MenueMixin:
             pygame.draw.polygon(self.screen, ARTENFARBEN.get(art, (180, 180, 180)), flaeche)
             pygame.draw.lines(self.screen, (60, 50, 45), False, [(x, y(o)) for x, o in zip(xs, oben)], 1)
             unten = oben
-        t = FONT3.render("Punkte pro Wertung (alle 15 s), höchstens %i" % hoechst, 1, (120, 100, 80))
+        t = FONT3.render("Punkte pro Wertung (alle 15 s, mit Ökosystem-Faktor), höchstens %i" % hoechst, 1, (120, 100, 80))
         self.screen.blit(t, (diagramm.left + 14, diagramm.top + 6))
         # Legende
-        x, ly = rect.left + 4, diagramm.bottom + 8
-        for art in arten:
-            name = FONT3.render(art, 1, TINTE)
-            if x + 22 + name.get_width() > rect.right:
-                break
-            pygame.draw.rect(self.screen, ARTENFARBEN.get(art, (180, 180, 180)), (x, ly + 3, 16, 16), border_radius=4)
-            pygame.draw.rect(self.screen, TINTE, (x, ly + 3, 16, 16), 1, border_radius=4)
-            self.screen.blit(name, (x + 22, ly))
-            x += 22 + name.get_width() + 18
+        for art, (x, zeile) in plaetze.items():
+            x, y0 = rect.left + x, diagramm.bottom + 8 + 20 * zeile
+            pygame.draw.rect(self.screen, ARTENFARBEN.get(art, (180, 180, 180)), (x, y0 + 1, 14, 14), border_radius=4)
+            pygame.draw.rect(self.screen, TINTE, (x, y0 + 1, 14, 14), 1, border_radius=4)
+            self.screen.blit(FONT4.render(art, 1, TINTE), (x + 20, y0))
 
     def verlaufZeichnen(self, rect):
         """Liniendiagramm der Gesamtpunkte aller Spieler ueber die Zeit."""

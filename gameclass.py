@@ -95,6 +95,7 @@ class Game:
         self.unterartenBekannt = set()  # (Spieler, Art, Unterart), schon gemeldet
         self.tode = {}              # (Spieler, Art) -> Counter {Todesursache: Tiere}
         self.todeAlt = {}           # Stand vor hoechstens 30 Sekunden
+        self.runden = int(GAMELENGTH // SEKUNDENZUG)  # so lange dauert die Partie (Herausforderungen: andere Laenge)
         self.lebtSeit = {}          # (Spieler, Art) -> Schritt, seit dem die Art ohne Unterbrechung da ist
         self.vereinigt = set()      # Herden, die in einer anderen aufgegangen sind (der Client zeigt sie nicht als tot)
         self.lebtNoch = set()       # (Spieler, Art) mit lebenden Tieren
