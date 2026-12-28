@@ -1,0 +1,548 @@
+"""Dein Zug: Steine legen, Karten waehlen, Karten auf der Insel ausspielen.
+Execute (client.py) erbt von ZugMixin. Der Zug hat drei Phasen (self.phase):
+"steine" (Kategorien gewichten), "wahl" (eine Karte aus der Hand) und "spielen" (Ziele auf der Karte anklicken)."""
+import math
+
+import einstellungen
+import oekologie
+import toene
+from Bildermusicsounds import *
+from cards import *
+from gameelements import *
+from oekoansicht import panel, passend
+from skilltreeclass import umbrechen
+from widgets import ButtonGame
+
+TIERKARTEN = ("Landtier", "Wassertier", "Flieger")
+HERDENKARTEN = ("Mutiere", "Evolution", "Genfluss")
+KATEGORIEFARBEN = {MUTATIONEN: (178, 126, 214), UMWELT: (232, 164, 84), FLIEGER: (128, 186, 232),
+                   LANDTIERE: (124, 186, 96), WASSERTIERE: (74, 150, 206)}
+
+
+class ZugMixin:
+    STEINREIHENFOLGE = [LANDTIERE, WASSERTIERE, FLIEGER, MUTATIONEN, UMWELT]
+
+    # ---------------------------------------------------------------- Ablauf
+    def neuerZug(self):
+        toene.spielen("zug")
+        self.zumMenue = False
+        self.skilltreePoints += SKILLPUNKTEPROZUG
+        self.stonetype = len(ZUGBUTTONS) * [0]
+        self.steineOnTable = STEINEANZAHL
+        self.kartenGespielt = 0
+        self.kartenGenutzt = 0       # so oft wurde die aktive Karte schon angewendet
+        self.objectOnMouse = None
+        self.messages = []
+        self.karten = []
+        self.aktiveKarte = None
+        self.phase = "steine"
+        self.steinfelder = self.steinFelder()
+        self.inskilltree = False
+        self.ansicht = None
+        self.mutationWahl = None
+        self.zugpause = True
+        if self.singleplayer:
+            self.berichtErstellen()
+        self.verschieben = False
+        self.auswahlErlaubt = False
+        while self.zugpause:
+            self.uhr.tick(BILDRATE)
+            if not self.singleplayer:
+                incMsg = self.theNetwork.send(self.msg)
+                self.msg = [True]
+                self.interpretServerMsg(incMsg)
+            else:
+                self.gameInfo = self.game.livingThings
+            self.zugZeichnen()
+            if not self.inskilltree:
+                self.pfeiltasten(BARBREITE)
+            self.dauerZoom()
+            for event in pygame.event.get():
+                self.zugEreignis(event)
+            pygame.display.flip()
+
+    def zugZeichnen(self):
+        self.karteZeichnen()
+        self.gesTiere = 0
+        self.herdenZeichnen(BARBREITE)
+        if self.singleplayer:
+            self.himmelZeichnen(BARBREITE)
+        self.objectOnMouse = self.herdeBei(self.mauspos) if self.mauspos[0] < BARBREITE else None
+        karte = self.aktiveKarte
+        if self.phase == "spielen" and self.mutationWahl is None:
+            self.zieleMarkieren(karte)
+        self.effekteZeichnen()
+        if self.phase == "spielen":
+            self.herdenInfoZeichnen()
+            self.umgebungsAnzeige(self.tiere[0] if karte.type in TIERKARTEN and self.tiere else None)
+            self.zoomKnoepfeZeichnen()
+        if self.singleplayer:
+            self.saisonAnzeige(BARBREITE)
+            self.tickerZeichnen(BARBREITE)
+        if self.phase == "steine":
+            self.steinPanelZeichnen()
+            self.hinweisLeiste("Lege %i Steine auf die Kategorien (Rechtsklick: alle auf eine)" % self.steineOnTable)
+        elif self.phase == "wahl":
+            self.handZeichnen()
+            self.hinweisLeiste("Wähle eine Karte (%i von %i gespielt) – oder „Zug beenden“"
+                               % (self.kartenGespielt, ANZAHLKARTENSPIELEN))
+        else:
+            self.kartenHinweis(karte)
+        if self.mutationWahl is not None:
+            self.mutationWahlZeichnen()
+        if not self.inskilltree and self.ansicht is None:
+            self.lehrerZeichnen()
+        self.ansichtZeichnen()
+        if self.inskilltree:
+            self.testsktr.zeichnen(self.screen, self.freigeschaltet, self.skilltreePoints, self.mauspos, self.herdenMitMutation())
+        self.leisteZeichnen(imZug=True)
+        endTurnButton, nextCardButton = self.zugKnoepfe()
+        if self.phase == "spielen":
+            self.knopf(nextCardButton, "Karte zurück" if self.kartenGenutzt == 0 else "Karte fertig")
+        self.knopf(endTurnButton, "Zug beenden")
+
+    def zugEreignis(self, event):
+        self.standardHandling(event)
+        endTurnButton, nextCardButton = self.zugKnoepfe()
+        links = event.type == pygame.MOUSEBUTTONDOWN and event.button == pygame.BUTTON_LEFT
+        if event.type == pygame.KEYDOWN:
+            if event.key == pygame.K_ESCAPE:
+                if self.mutationWahl is not None:
+                    self.mutationWahl = None
+                elif self.ansicht is not None or self.inskilltree:
+                    self.ansicht, self.inskilltree = None, False
+                elif self.pauseMenu() == "menue":
+                    self.zumMenue = True
+                    self.zugpause = False
+            elif event.key == pygame.K_RETURN:
+                self.zugpause = False
+            self.gemeinsameTaste(event)
+        elif event.type == pygame.KEYUP:
+            self.gemeinsameTaste(event)
+        elif event.type in (pygame.MOUSEWHEEL, pygame.MULTIGESTURE):
+            if not self.inskilltree and self.mutationWahl is None and self.ansicht is None:
+                self.zoomRad(event, BARBREITE)
+        elif event.type == pygame.MOUSEMOTION:
+            self.verschiebenBewegung()
+        elif event.type == pygame.MOUSEBUTTONUP and event.button == pygame.BUTTON_LEFT:
+            self.verschieben = False
+            if self.auswahlErlaubt and self.istKlick(event) and event.pos[0] < BARBREITE:
+                if self.brauchtZiel(self.aktiveKarte):
+                    self.karteAnwenden(self.aktiveKarte, event.pos)  # Linksklick geht genauso wie Rechtsklick
+                else:
+                    self.auswaehlen(self.herdeBei(event.pos))
+            self.auswahlErlaubt = False
+        elif links and endTurnButton.collidepoint(event.pos):
+            self.zugpause = False
+        elif links and self.phase == "spielen" and nextCardButton.collidepoint(event.pos):
+            toene.spielen("klick")
+            if self.kartenGenutzt == 0:
+                self.karteZurueck()
+            else:
+                self.nextcard()
+        elif links and self.leisteKlick(event.pos):
+            pass
+        elif event.type != pygame.MOUSEBUTTONDOWN:
+            return
+        elif self.inskilltree:
+            self.skilltreeKlick(event.pos)
+        elif links and self.ansichtKlick(event.pos):
+            pass
+        elif self.mutationWahl is not None:
+            if links and self.mutationWahlKlick(event.pos):
+                self.zielErledigt()
+            elif event.button == pygame.BUTTON_RIGHT:
+                self.mutationWahl = None
+        elif self.phase == "steine":
+            if event.button in (pygame.BUTTON_LEFT, pygame.BUTTON_RIGHT):
+                self.steinLegen(event.pos, alle=event.button == pygame.BUTTON_RIGHT)
+        elif self.phase == "wahl":
+            if links:
+                self.karteWaehlen(event.pos)
+        elif links and self.zoomKnopfKlick(event.pos, BARBREITE):
+            pass
+        elif links:
+            self.auswahlErlaubt = True
+            self.verschiebenStart()
+        elif event.button == pygame.BUTTON_RIGHT and event.pos[0] < BARBREITE:
+            self.karteAnwenden(self.aktiveKarte, event.pos)
+
+    # ---------------------------------------------------------------- Phase 1: Steine
+    def steinLegen(self, pos, alle):
+        for kat, feld in enumerate(self.steinfelder):
+            if feld.collidepoint(pos) and self.steineOnTable > 0:
+                anzahl = self.steineOnTable if alle else 1
+                self.steineOnTable -= anzahl
+                self.stonetype[kat] += anzahl
+                toene.spielen("klick")
+                if self.steineOnTable == 0:
+                    self.karten = handkarten(self.stonetype)
+                    self.kartenAnordnen(self.karten)
+                    self.kartenStart = pygame.time.get_ticks()
+                    self.phase = "wahl"
+                return
+
+    def steinPanel(self):
+        breite = min(BARBREITE - 80, 1100)
+        hoehe = min(330, HOEHE - 260)
+        flaeche = pygame.Rect(0, 0, max(breite, 560), hoehe)
+        bericht = self.berichtHoehe()
+        flaeche.midtop = (BARBREITE // 2, max(70, (HOEHE - 90 - hoehe - bericht) // 2 + 20))
+        return flaeche
+
+    def berichtHoehe(self):
+        return 214 if self.singleplayer and HOEHE >= 760 else 0
+
+    def steinFelder(self):
+        """Ein Feld pro Kategorie (Index wie in ZUGBUTTONS), nebeneinander im Panel."""
+        flaeche = self.steinPanel()
+        abstand = 14
+        w = (flaeche.width - 40 - abstand * 4) // 5
+        felder = [None] * 5
+        for pos, kat in enumerate(self.STEINREIHENFOLGE):
+            felder[kat] = pygame.Rect(flaeche.left + 20 + pos * (w + abstand), flaeche.top + 72, w, flaeche.height - 142)
+        return felder
+
+    def steinPanelZeichnen(self):
+        self.abdunkeln(90)
+        flaeche = self.steinPanel()
+        panel(self.screen, flaeche, fuellung=HOLZHELL, radius=26, dicke=4)
+        titelFont = passend("Welche Karten möchtest du?", flaeche.width - 40, FONT1, FONT2B)
+        titel = titelFont.render("Welche Karten möchtest du?", 1, TINTE)
+        self.screen.blit(titel, titel.get_rect(midtop=(flaeche.centerx, flaeche.top + 14)))
+        breiteste = max(ZUGBUTTONS, key=lambda n: FONT2B.size(n)[0])
+        namenFont = passend(breiteste, self.steinfelder[0].width - 10, FONT2B, FONT3B, FONT4)
+        gewichte = [STONEGEWICHTUNG * n + 1 for n in self.stonetype]
+        stein = 26
+        for kat, feld in enumerate(self.steinfelder):
+            hover = feld.collidepoint(self.mauspos) and self.ansicht is None
+            pygame.draw.rect(self.screen, (252, 246, 232) if not hover else (255, 252, 240), feld, border_radius=18)
+            pygame.draw.rect(self.screen, TINTE if not hover else (200, 140, 50), feld, 3, border_radius=18)
+            kreis = min(feld.width - 24, feld.height - 88, 96)
+            mitte = (feld.centerx, feld.top + 10 + kreis // 2)
+            self.kategorieBild(kat, mitte, kreis // 2, hover)
+            t = namenFont.render(ZUGBUTTONS[kat], 1, TINTE)
+            self.screen.blit(t, t.get_rect(midtop=(feld.centerx, feld.top + 12 + kreis)))
+            t = FONT4.render("etwa %s Karten" % ("%.1f" % (HANDKARTEN * gewichte[kat] / sum(gewichte))).replace(".", ","), 1,
+                             (130, 112, 96))
+            self.screen.blit(t, t.get_rect(midtop=(feld.centerx, feld.top + 12 + kreis + namenFont.get_linesize())))
+            n = self.stonetype[kat]  # gelegte Steine
+            for j in range(n):
+                x = feld.centerx - (n * (stein - 6)) // 2 + j * (stein - 6)
+                self.screen.blit(pygame.transform.smoothscale(greystone, (stein, stein)), (x, feld.bottom - stein - 8))
+        # noch zu legende Steine
+        y = flaeche.bottom - 54
+        t = FONT2B.render("Steine übrig:", 1, TINTE)
+        start = flaeche.centerx - (t.get_width() + self.steineOnTable * 40) // 2
+        self.screen.blit(t, (start, y + 6))
+        for j in range(self.steineOnTable):
+            self.screen.blit(pygame.transform.smoothscale(greystone, (36, 36)), (start + t.get_width() + 12 + 40 * j, y))
+        if self.berichtHoehe():
+            self.berichtZeichnen(pygame.Rect(flaeche.left, flaeche.bottom + 20, flaeche.width, self.berichtHoehe() - 20))
+
+    def kategorieBild(self, kat, mitte, r, hover):
+        """Rundes Symbol: Tiere der Kategorie, DNA-Strang fuer Mutationen, Sonne und Wolke fuer Umwelt."""
+        farbe = KATEGORIEFARBEN[kat]
+        pygame.draw.circle(self.screen, tuple(int(c * 0.72) for c in farbe), (mitte[0], mitte[1] + 3), r)
+        pygame.draw.circle(self.screen, farbe, mitte, r)
+        pygame.draw.circle(self.screen, tuple(int(c + (255 - c) * 0.45) for c in farbe), (mitte[0], mitte[1] - r // 8), int(r * 0.82))
+        pygame.draw.circle(self.screen, TINTE, mitte, r, 3)
+        t = pygame.time.get_ticks() / 1000
+        x, y = mitte
+        gruppen = {LANDTIERE: (("Fuchs", -0.28, 0.0, 1.0), ("Kaninchen", 0.36, 0.22, 0.72)),
+                   WASSERTIERE: (("Hai", 0, -0.2, 1.2), ("Doktorfisch", 0.05, 0.36, 0.7)),
+                   FLIEGER: (("Falke", -0.16, -0.05, 1.15), ("Biene", 0.46, 0.3, 0.55))}
+        if kat in gruppen:
+            for art, dx, dy, g in gruppen[kat]:
+                bild = self.tierbilder.holen(art, True, None, r * g, False)
+                wippen = 3 * math.sin(t * 5 + dx * 9) if hover else 0
+                self.screen.blit(bild, bild.get_rect(center=(x + dx * r, y + dy * r + wippen)))
+        elif kat == MUTATIONEN:
+            punkte = [[], []]
+            for k in range(13):
+                f = k / 12 * 2 - 1
+                for s in (0, 1):
+                    a = f * 3.6 + s * math.pi + (t * 2 if hover else 0)
+                    punkte[s].append((x + 0.3 * r * math.sin(a), y + f * r * 0.66))
+            for a, b in list(zip(*punkte))[::2]:
+                pygame.draw.line(self.screen, (250, 236, 210), a, b, 3)
+            for s, f in ((0, (120, 66, 170)), (1, (240, 150, 60))):
+                pygame.draw.lines(self.screen, f, False, punkte[s], max(3, r // 9))
+        else:
+            sx, sy = x - r * 0.2, y - r * 0.2
+            for k in range(10):
+                a = k * math.pi / 5 + (t if hover else 0)
+                pygame.draw.line(self.screen, (246, 176, 40), (sx, sy), (sx + r * 0.56 * math.cos(a), sy + r * 0.56 * math.sin(a)), 4)
+            pygame.draw.circle(self.screen, (255, 210, 70), (int(sx), int(sy)), int(r * 0.34))
+            for dx, dy, g in ((0.02, 0.32, 0.2), (0.28, 0.2, 0.27), (0.52, 0.34, 0.19)):
+                pygame.draw.circle(self.screen, (250, 252, 255), (int(x + dx * r), int(y + dy * r)), int(g * r))
+            pygame.draw.rect(self.screen, (250, 252, 255), (x + 0.02 * r, y + 0.3 * r, 0.52 * r, 0.23 * r), border_radius=6)
+            for dx in (0.1, 0.3, 0.5):
+                pygame.draw.line(self.screen, (70, 130, 210), (x + dx * r, y + 0.6 * r), (x + dx * r - 3, y + 0.76 * r), 3)
+
+    # ---------------------------------------------------------------- Rundenbericht
+    def berichtErstellen(self):
+        """Was seit dem letzten Zug passiert ist: eigene Bestaende (vorher, jetzt), sortiert nach Veraenderung."""
+        jetzt = {}
+        for t in self.game.livingThings:
+            if t.alive and t.player == 0:
+                jetzt[t.desc] = jetzt.get(t.desc, 0) + t.popGroesse
+        vorher = getattr(self, "zugBestand", None)
+        self.bericht = None
+        if vorher is not None:
+            arten = sorted(set(vorher) | set(jetzt), key=lambda a: -abs(math.log((jetzt.get(a, 0) + 2) / (vorher.get(a, 0) + 2))))
+            self.bericht = [(a, vorher.get(a, 0), jetzt.get(a, 0)) for a in arten]
+        self.zugBestand = jetzt
+
+    def berichtZeichnen(self, rect):
+        """Unter den Steinen: links dein Oekosystem mit Tipp, rechts die Gegner (oder die Herausforderung)."""
+        rechtsInhalt = self.bots or self.herausforderung
+        halb = (rect.width - 16) // 2
+        links = pygame.Rect(rect.left, rect.top, halb if rechtsInhalt else rect.width, rect.height)
+        panel(self.screen, links, radius=18)
+        x, y = links.left + 16, links.top + 10
+        breite = links.width - 32
+        self.screen.blit(FONT3B.render("Seit deinem letzten Zug" if self.bericht else "Dein Ökosystem", 1, TINTE), (x, y))
+        y += 28
+        if self.bericht:
+            spalte = breite // 2
+            for n, (art, vorher, jetzt) in enumerate(self.bericht[:6]):
+                zx, zy = x + (n % 2) * spalte, y + (n // 2) * 28
+                bild = self.tierbilder.holen(art, False, None, 26, False)
+                self.screen.blit(bild, bild.get_rect(center=(zx + 14, zy + 12)))
+                farbe = (70, 150, 70) if jetzt > vorher else (196, 80, 56) if jetzt < vorher else (130, 112, 96)
+                text = FONT3.render("%s %i" % (art, vorher), 1, TINTE)
+                self.screen.blit(text, (zx + 34, zy))
+                px = zx + 34 + text.get_width() + 8
+                if jetzt != vorher:
+                    r = 1 if jetzt > vorher else -1
+                    pygame.draw.polygon(self.screen, farbe, [(px, zy + 13 + 5 * r), (px + 12, zy + 13 + 5 * r), (px + 6, zy + 13 - 6 * r)])
+                self.screen.blit(FONT3B.render("%i" % jetzt if jetzt else "ausgestorben", 1, farbe), (px + 18, zy))
+            y += 28 * min(3, (len(self.bericht[:6]) + 1) // 2) + 4
+        pygame.draw.circle(self.screen, (246, 196, 70), (x + 10, y + 13), 9)  # Gluehbirne
+        pygame.draw.rect(self.screen, (120, 104, 90), (x + 6, y + 21, 8, 5), border_radius=2)
+        for n, zeile in enumerate(umbrechen(self.oekoTipp(), FONT3, breite - 30)[:3]):
+            if y + 22 * (n + 1) < links.bottom:
+                self.screen.blit(FONT3.render(zeile, 1, (90, 74, 62)), (x + 28, y + 22 * n))
+        if not rechtsInhalt:
+            return
+        rechts = pygame.Rect(links.right + 16, rect.top, halb, rect.height)
+        panel(self.screen, rechts, radius=18)
+        if self.bots:
+            self.gegnerBericht(rechts)
+        else:
+            self.zieleZeichnen(rechts.inflate(-32, -20))
+
+    def gegnerBericht(self, rect):
+        erster = not self.botLog
+        self.screen.blit(FONT3B.render("Deine Gegner" if erster else "Letzte Züge der Gegner", 1, TINTE), (rect.left + 16, rect.top + 10))
+        zh = (rect.height - 44) // max(2, len(self.bots))
+        for n, bot in enumerate(self.bots):
+            y = rect.top + 38 + zh * n
+            mitte = (rect.left + 38, y + zh // 2 - 2)
+            self.portraet(bot, mitte, min(22, zh // 2 - 2))
+            text = ("„%s“" % bot.charakter["spruch"]) if erster else ", ".join(self.botLog[n][1]) or "hat keine Karte gespielt"
+            zeilen = umbrechen(text, FONT4, rect.width - 88)
+            maximal = max(1, (zh - 20) // 17)
+            if len(zeilen) > maximal:
+                zeilen = zeilen[:maximal - 1] + [zeilen[maximal - 1] + " …"]
+            self.screen.blit(FONT3B.render(bot.name, 1, FARBENSPIELER[bot.player]), (rect.left + 70, y - 2))
+            for k, zeile in enumerate(zeilen):
+                self.screen.blit(FONT4.render(zeile, 1, (100, 84, 72)), (rect.left + 70, y + 19 + 17 * k))
+
+    def portraet(self, bot, mitte, r):
+        pygame.draw.circle(self.screen, (255, 252, 244), mitte, r)
+        bild = self.tierbilder.holen(bot.charakter.get("tier", "Maus"), False, None, r * 1.45, False)
+        self.screen.blit(bild, bild.get_rect(center=mitte))
+        pygame.draw.circle(self.screen, FARBENSPIELER[bot.player], mitte, r, 3)
+
+    # ---------------------------------------------------------------- Phase 2: Karte waehlen
+    def kartenAnordnen(self, karten):
+        """Karten in 2 Reihen mittig, so gross wie der Bildschirm erlaubt."""
+        oben = 190 if self.herausforderung and self.herausforderung.get("anleitung") else 120  # Platz fuer die Hinweise
+        bereich = pygame.Rect(30, oben, BARBREITE - 60, HOEHE - 110 - oben)
+        spalten = 3
+        reihen = (len(karten) + spalten - 1) // spalten
+        abstand = 24
+        skala = min(1.0, (bereich.height - abstand * (reihen - 1)) / (reihen * 300),
+                    (bereich.width - abstand * (spalten - 1)) / (spalten * 200))
+        w, h = int(200 * skala), int(300 * skala)
+        gesamtB = spalten * w + (spalten - 1) * abstand
+        gesamtH = reihen * h + (reihen - 1) * abstand
+        x0 = bereich.centerx - gesamtB // 2
+        y0 = bereich.centery - gesamtH // 2
+        for i, karte in enumerate(karten):
+            karte.rect = pygame.Rect(x0 + (i % spalten) * (w + abstand), y0 + (i // spalten) * (h + abstand), w, h)
+            karte.bild = pygame.transform.smoothscale(karte.image, (w, h))
+
+    def handZeichnen(self):
+        self.abdunkeln(110)
+        titel = FONT1.render("Wähle eine Karte", 1, (250, 240, 215))
+        oben = min((k.rect.top for k in self.karten), default=HOEHE // 2)
+        self.screen.blit(titel, titel.get_rect(midbottom=(BARBREITE // 2, oben - 8)))
+        vergangen = pygame.time.get_ticks() - self.kartenStart
+        hover = None
+        for n, karte in enumerate(self.karten):
+            rect = karte.rect
+            f = min(1, max(0, (vergangen - 70 * n) / 260))  # Karten fliegen nacheinander herein
+            if f < 1:
+                rect = rect.move(0, int((1 - f) ** 2 * HOEHE))
+            elif karte.rect.union(karte.rect.move(0, -12)).collidepoint(self.mauspos) and self.ansicht is None:
+                rect = rect.move(0, -12)
+                hover = karte
+            pygame.draw.rect(self.screen, (24, 34, 28), rect.move(4, 7), border_radius=16)
+            self.screen.blit(karte.bild, rect)
+        if hover is not None:
+            if isinstance(hover, SpawnTier):
+                self.tierSteckbrief(hover.art, hover.rect, hover.anz)
+            else:
+                self.textFenster([(FONT2B, hover.desc, TINTE), (FONT3, hover.text, (90, 74, 62))], hover.rect)
+
+    def karteWaehlen(self, pos):
+        for karte in self.karten:
+            if not karte.rect.union(karte.rect.move(0, -12)).collidepoint(pos):
+                continue
+            if isinstance(karte, (Heatwave, Coolwave)) and self.singleplayer and not self.game.welleMoeglich():
+                self.hinweis(self.getMapPos(pos), "Diese Runde gab es schon eine Wetterwelle")
+                return  # nur eine Hitze-/Kaeltewelle pro Runde: Karte bleibt auf der Hand
+            if karte.type in HERDENKARTEN and self.singleplayer and not any(t.player == 0 for t in self.game.livingThings):
+                self.hinweis(self.getMapPos(pos), "Dafür brauchst du zuerst eigene Tiere")
+                return
+            if karte.type == "Mutiere" and not self.freigeschaltet:
+                self.hinweis(self.getMapPos(pos), "Schalte zuerst im Mutationsbaum etwas frei")
+                return
+            toene.spielen("klick")
+            self.karten.remove(karte)
+            self.kartenGespielt += 1
+            self.kartenGenutzt = 0
+            self.aktiveKarte = karte
+            self.phase = "spielen"
+            if karte.type in TIERKARTEN:
+                self.tiere = []
+                karte.spielen(self)
+            elif karte.type == "Umwelt" and karte.targeting == "NONE":
+                karte.spielen(self)
+                self.nextcard()
+            return
+
+    def karteZurueck(self):
+        """Noch nicht benutzte Karte wieder auf die Hand nehmen."""
+        self.karten.append(self.aktiveKarte)
+        self.kartenGespielt -= 1
+        self.tiere = []
+        self.aktiveKarte = None
+        self.phase = "wahl"
+
+    def nextcard(self):
+        self.tiere = []
+        self.mutationWahl = None
+        if self.kartenGespielt >= ANZAHLKARTENSPIELEN or not self.karten:
+            self.zugpause = False
+        else:
+            self.phase = "wahl"
+
+    # ---------------------------------------------------------------- Phase 3: Karte ausspielen
+    def brauchtZiel(self, karte):
+        return karte is not None and (karte.type in TIERKARTEN + HERDENKARTEN or
+                                      karte.type == "Umwelt" and karte.targeting == "TILE")
+
+    def zielFeld(self, karte, mapPos):
+        """Gebietskarten wirken rund um die Maus: Ziel ist die linke obere Ecke des Quadrats."""
+        x, y = getTile(mapPos)
+        return x - karte.groesse // 2, y - karte.groesse // 2
+
+    def zieleMarkieren(self, karte):
+        """Beim Zielen zeigen, welche Herde bzw. welches Gebiet getroffen wird."""
+        if self.mauspos[0] >= BARBREITE:
+            return
+        t = pygame.time.get_ticks() / 1000
+        z = self.zoomfaktor
+        if karte.type in HERDENKARTEN:
+            for obj in self.gameInfo:  # alle eigenen Herden pulsieren
+                if self.getPlayer(obj) == self.eigeneSpielerNr():
+                    r = int((20 + 2 * math.sin(t * 4)) * z ** 0.8)
+                    pygame.draw.circle(self.screen, (255, 244, 190), self.getScreenPos(self.getPos(obj)), r, 2)
+            if self.objectOnMouse is not None:
+                eigen = self.getPlayer(self.objectOnMouse) == self.eigeneSpielerNr()
+                pygame.draw.circle(self.screen, (255, 210, 80) if eigen else (210, 80, 60),
+                                   self.getScreenPos(self.getPos(self.objectOnMouse)), int(26 * z ** 0.8), 4)
+        elif karte.showAOE:
+            feld = self.zielFeld(karte, self.getMapPos(self.mauspos))
+            pos = self.getScreenPos(tileCoords(feld))
+            seite = int(karte.groesse * 16 * z)
+            boese = karte.desc in ("Granate", "Seuche", "Dürre")
+            farbe = (230, 90, 60) if boese else (90, 200, 110)
+            flaeche = pygame.Surface((seite, seite), pygame.SRCALPHA)
+            pygame.draw.rect(flaeche, (*farbe, 60), flaeche.get_rect(), border_radius=10)
+            pygame.draw.rect(flaeche, farbe, flaeche.get_rect(), 3, border_radius=10)
+            self.screen.blit(flaeche, pos)
+        elif karte.type in TIERKARTEN and self.tiere:  # das Tier haengt an der Maus
+            art = self.tiere[0]
+            ok = self.kannLeben(art, self.getMapPos(self.mauspos))
+            bild = self.tierbilder.holen(art, False, None, self.spriteBreite(art, 1.3), False).copy()
+            bild.set_alpha(220 if ok else 110)
+            self.screen.blit(bild, bild.get_rect(center=self.mauspos))
+            pygame.draw.circle(self.screen, (110, 210, 110) if ok else (220, 80, 60), self.mauspos, int(22 * z ** 0.8), 3)
+
+    def zielErledigt(self):
+        self.kartenGenutzt += 1
+        if self.kartenGenutzt >= self.aktiveKarte.targetNbr:
+            self.nextcard()
+
+    def karteAnwenden(self, karte, pos):
+        """Fuehrt die aktive Karte an der Klickposition aus. Alles wird an der Position des Klicks
+        berechnet (nicht an der vom letzten gezeichneten Bild), sonst gehen schnelle Klicks verloren."""
+        self.mauspos = pos
+        mapPos = self.getMapPos(pos)
+        if karte.type in TIERKARTEN:
+            art = self.tiere[0]
+            if not self.kannLeben(art, mapPos):
+                self.hinweis(mapPos, "Hier kann %s nicht leben" % art)
+                return
+            self.tiere.pop(0)
+            self.kartenGenutzt += 1
+            self.spawn(art, mapPos)
+            if not self.tiere:
+                self.nextcard()
+        elif karte.type == "Umwelt" and karte.targeting == "TILE":
+            karte.spielen(self, [self.zielFeld(karte, mapPos)])
+            self.zielErledigt()
+        elif karte.type in HERDENKARTEN:
+            herde = self.herdeBei(pos, nurEigene=True)
+            if herde is None:
+                self.hinweis(mapPos, "Keine eigene Herde hier")
+            elif karte.type == "Evolution":
+                self.evolution(self.getId(herde))
+                self.zielErledigt()
+            elif karte.type == "Genfluss":
+                self.genfluss(self.getId(herde))
+                self.zielErledigt()
+            elif not self.singleplayer:  # im Multiplayer wuerfelt der Server die Mutation
+                self.mutate(self.getId(herde))
+                self.zielErledigt()
+            elif not self.mutationWaehlenStart(herde):
+                self.hinweis(mapPos, "Für diese Herde ist nichts Neues freigeschaltet")
+            else:
+                toene.spielen("klick")
+
+    def kartenHinweis(self, karte):
+        if karte.type in TIERKARTEN and self.tiere:
+            text = "Klick auf die Karte: %s setzen (noch %i)" % (self.tiere[0], len(self.tiere))
+        elif karte.type in HERDENKARTEN:
+            text = "%s: klicke eine deiner Herden an (noch %i)" % (karte.desc, karte.targetNbr - self.kartenGenutzt)
+        elif karte.type == "Umwelt" and karte.targeting == "TILE":
+            text = "Klick auf das Ziel: %s" % karte.desc
+        else:
+            return
+        self.hinweisLeiste(text)
+
+    # ---------------------------------------------------------------- Knoepfe
+    def zugKnoepfe(self):
+        x = BARBREITE + (BREITE - BARBREITE - ButtonGame.BREITE) // 2
+        return pygame.Rect(x, HOEHE - 64, ButtonGame.BREITE, 46), pygame.Rect(x, HOEHE - 118, ButtonGame.BREITE, 46)
+
+    def knopf(self, rect, text):
+        gehoben = rect.move(0, -2) if rect.collidepoint(self.mauspos) else rect
+        self.screen.blit(pygame.transform.smoothscale(buttons1, rect.size), gehoben)
+        bild = passend(text, rect.width - 20, FONT2B, FONT2, FONT3).render(text, 1, TINTE)
+        self.screen.blit(bild, bild.get_rect(center=gehoben.center))

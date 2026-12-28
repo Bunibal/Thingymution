@@ -1,0 +1,545 @@
+"""Zeichnet die lebendige Insel: Jahreszeitenkarten, Vegetation, Wasserglitzern, Wetter, Licht und die Herden.
+Execute (client.py) erbt von DarstellungMixin."""
+import functools
+import math
+import random
+
+import numpy as np
+import pygame
+
+import oekologie
+from Bildermusicsounds import *
+from gameconstants import *
+from helpfunctions import zuschneiden_image
+from terrainstats import *
+
+GELAENDEFARBEN = {FOREST: (78, 154, 84), DESERT: (240, 206, 136), COASTWATER: (112, 192, 218), WETLAND: (104, 158, 116)}
+FLIEGER = {"Falke", "Singvogel", "Biene", "Geier"}
+WASSERTIERE = {"Doktorfisch", "Hai", "Aal", "Krabbe"}
+# Licht im Tagesverlauf (Tageszeit 0..1 -> Farbe, mit der das Bild multipliziert wird)
+LICHT = [(0.0, (255, 226, 206)), (0.07, (255, 255, 255)), (0.48, (255, 255, 255)), (0.57, (255, 206, 168)),
+         (0.66, (132, 142, 206)), (0.93, (120, 132, 200)), (1.0, (255, 226, 206))]
+
+
+def mischfarbe(a, b, t):
+    return tuple(int(x + (y - x) * t) for x, y in zip(a, b))
+
+
+# ---------------------------------------------------------------- Jahreszeiten
+def _streifenweise(bild, funktion):
+    """Wendet funktion(float-Array, x0) spaltenblockweise an (spart Speicher bei grossen Karten)."""
+    neu = bild.copy()
+    pixel = pygame.surfarray.pixels3d(neu)
+    for x0 in range(0, pixel.shape[0], 256):
+        block = pixel[x0:x0 + 256].astype(np.float32)
+        pixel[x0:x0 + 256] = np.clip(funktion(block, x0), 0, 255).astype(np.uint8)
+    del pixel
+    return neu
+
+
+def saisonkarten(bild):
+    """Vier Fassungen der gemalten Karte: Fruehling, Sommer, Herbst, Winter."""
+    rng = np.random.default_rng(3)
+    grob = pygame.surfarray.make_surface((rng.random((64, 64, 1)) * [255, 255, 255]).astype(np.uint8))
+    flecken = pygame.surfarray.array3d(pygame.transform.smoothscale(grob, bild.get_size()))[..., 0].astype(np.float32) / 255
+
+    def anteile(p):
+        r, g, b = p[..., 0], p[..., 1], p[..., 2]
+        wasser = np.clip((b - np.maximum(r, g * 0.92)) / 26, 0, 1)          # blau ueberwiegt
+        gruen = np.clip((g - np.maximum(r, b)) / 34, 0, 1) * (1 - wasser)   # Pflanzen
+        return wasser, gruen
+
+    def fruehling(p, x0):
+        wasser, gruen = anteile(p)
+        return p * (1 + 0.05 * gruen[..., None]) + gruen[..., None] * np.array([2, 10, -6])
+
+    def sommer(p, x0):
+        wasser, gruen = anteile(p)
+        return p + gruen[..., None] * np.array([20, 5, -14])
+
+    def herbst(p, x0):
+        wasser, gruen = anteile(p)
+        f = flecken[x0:x0 + p.shape[0]][..., None]
+        hell = p.mean(axis=2, keepdims=True)
+        bunt = hell / 118 * (np.array([206, 128, 52]) * f + np.array([196, 164, 70]) * (1 - f))
+        return p + (bunt - p) * (gruen[..., None] * 0.72)
+
+    def winter(p, x0):
+        wasser, gruen = anteile(p)
+        f = flecken[x0:x0 + p.shape[0]][..., None]
+        land = (1 - wasser)[..., None]
+        hell = p.mean(axis=2, keepdims=True)
+        schnee = np.array([232, 240, 250]) * np.clip(0.52 + hell / 330, 0, 1.03)
+        eis = p * 0.72 + np.array([196, 218, 234]) * 0.28
+        return p + (schnee - p) * land * np.clip(0.62 + 0.5 * f, 0, 0.92) + (eis - p) * (1 - land)
+    return [_streifenweise(bild, f) for f in (fruehling, sommer, herbst, winter)]
+
+
+def randfarbe(bild):
+    """Mittlere Farbe am Kartenrand."""
+    b, h = bild.get_size()
+    raender = [pygame.transform.average_color(bild, r)[:3] for r in ((0, 0, b, 6), (0, h - 6, b, 6), (0, 0, 6, h), (b - 6, 0, 6, h))]
+    return tuple(sum(f[k] for f in raender) // 4 for k in range(3))
+
+
+# ---------------------------------------------------------------- Tierbilder
+def _einfaerben(bild, vorsilbe):
+    """Aussehen der Unterarten: Schneetiere sind weiss, Wuestentiere sandfarben, Schattentiere dunkel, ..."""
+    if vorsilbe in (None, "Zwerg", "Riesen"):
+        return bild
+    ziel, staerke = {"Schnee": ((246, 250, 255), 0.62), "Wüsten": ((232, 184, 104), 0.58), "Schatten": ((58, 62, 88), 0.55),
+                     "Bunt": ((255, 96, 190), 0.42), "Blitz": ((255, 226, 60), 0.45), "Schleich": ((112, 134, 84), 0.5),
+                     "Eisen": ((128, 146, 166), 0.62), "Samt": ((196, 134, 214), 0.5)}[vorsilbe]
+    neu = bild.copy()
+    p = pygame.surfarray.pixels3d(neu)
+    hell = p.astype(np.float32).mean(axis=2, keepdims=True)
+    gefaerbt = np.array(ziel) * np.clip(hell / 175, 0, 1.2)
+    maske = np.clip((hell - 62) / 40, 0, 1)  # die dunklen Umrisse bleiben
+    p[:] = np.clip(p + (gefaerbt - p) * staerke * maske, 0, 255).astype(np.uint8)
+    del p
+    return neu
+
+
+class Tierbilder:
+    """Skalierte, gespiegelte und eingefaerbte Tierbilder, nach Bedarf erzeugt und gemerkt."""
+
+    def __init__(self, bilder):
+        self.original = {name: (bild, groesse) for name, (bild, _, groesse) in bilder.items()}
+        self.gefaerbt = {}
+        self.fertig = {}
+
+    def holen(self, art, fliegt, vorsilbe, breite, gespiegelt, krank=False):
+        name = art + "FLG" if fliegt and art + "FLG" in self.original else art
+        breite = max(6, int(breite))
+        breite += breite % 2  # nur gerade Breiten: weniger verschiedene Bilder beim Zoomen
+        schluessel = (name, vorsilbe, breite, gespiegelt, krank)
+        if schluessel not in self.fertig:
+            if len(self.fertig) > 1500:
+                self.fertig.clear()
+            basis = self.gefaerbt.get((name, vorsilbe))
+            if basis is None:
+                basis = self.gefaerbt[(name, vorsilbe)] = _einfaerben(self.original[name][0], vorsilbe)
+            bild = pygame.transform.smoothscale(basis, (breite, max(4, breite * basis.get_height() // basis.get_width())))
+            if krank:
+                bild.fill((190, 235, 150, 255), special_flags=pygame.BLEND_RGBA_MULT)
+            self.fertig[schluessel] = pygame.transform.flip(bild, True, False) if gespiegelt else bild
+        return self.fertig[schluessel]
+
+    def grundbreite(self, art):
+        return self.original[art][1][0]
+
+
+@functools.lru_cache(maxsize=400)
+def weicheEllipse(breite, hoehe, farbe):
+    """Halbtransparente Ellipse (Schatten, Spielerfarbe). farbe mit Alpha."""
+    flaeche = pygame.Surface((breite, hoehe), pygame.SRCALPHA)
+    pygame.draw.ellipse(flaeche, farbe, flaeche.get_rect())
+    return flaeche
+
+
+@functools.lru_cache(maxsize=200)
+def spielerRing(breite, hoehe, farbe):
+    flaeche = pygame.Surface((breite, hoehe), pygame.SRCALPHA)
+    pygame.draw.ellipse(flaeche, (*farbe, 80), flaeche.get_rect())
+    pygame.draw.ellipse(flaeche, (*farbe, 235), flaeche.get_rect(), 2)
+    return flaeche
+
+
+def _wolkenschatten(breite, seed):
+    rnd = random.Random(seed)
+    klein = pygame.Surface((160, 96), pygame.SRCALPHA)
+    klein.fill((20, 34, 60, 0))
+    for _ in range(9):
+        pygame.draw.circle(klein, (20, 34, 60, 46), (rnd.randint(40, 120), rnd.randint(34, 62)), rnd.randint(14, 28))
+    klein = pygame.transform.gaussian_blur(klein, 7)
+    return pygame.transform.smoothscale(klein, (breite, breite * 96 // 160))
+
+
+class DarstellungMixin:
+    # ---------------------------------------------------------------- Start
+    def darstellungStart(self):
+        """Nach dem Laden der Karte (self.mapPicture) aufrufen."""
+        self.saisonBilder = saisonkarten(self.mapPicture)
+        self.originalBilder = [b.copy() for b in self.saisonBilder] if self.singleplayer else self.saisonBilder
+        self.saisonNr = 0
+        self.meerfarben = [randfarbe(b) for b in self.saisonBilder]  # hinter der Karte geht das Meer nahtlos weiter
+        self.mapPicture = self.saisonBilder[0]
+        self.tierbilder = Tierbilder(self.origImages)
+        self.formationen = {}
+        self.richtung = {}           # Herden-ID -> schaut nach links?
+        self.vegetation = None
+        self.vegetationZeit = -10000
+        self.wolken = [[random.random(), random.random(), _wolkenschatten(b, n), random.uniform(0.6, 1.2)]
+                       for n, b in enumerate((520, 380, 640, 440))]
+        rnd = random.Random(5)
+        self.wetterTeile = [(rnd.random(), rnd.random(), rnd.uniform(0.6, 1.4), rnd.random() * 6.28) for _ in range(170)]
+        self.wasserpunkte = []
+        if self.singleplayer:
+            for _ in range(700 * max(1, self.tilenbrx // 60) ** 2):
+                p = (rnd.uniform(4, 16 * self.tilenbrx - 4), rnd.uniform(4, 16 * self.tilenbry - 4))
+                if SWIMIN[self.game.getTerrain(p)] > 0:
+                    self.wasserpunkte.append((*p, rnd.random() * 6.28))
+
+    # ---------------------------------------------------------------- Karte
+    def saisonWechseln(self):
+        """Passende Karte zur Jahreszeit; das Zuschneiden passiert beim naechsten Zeichnen."""
+        nr = self.game.jahreszeitIndex() if self.singleplayer else getattr(self, "serverSaison", 0)
+        if nr != self.saisonNr:
+            self.saisonNr = nr
+            self.mapPicture = self.saisonBilder[nr]
+            self.karteNeuBreite = BARBREITE
+
+    def vegetationBerechnen(self):
+        """Kleines Bild (ein Pixel pro Feld): kahlgefressene Felder erdig, fruchtbare saftig gruen."""
+        g = self.game
+        maximum = np.maximum(g.pflanzenMaximum(), 1e-6)
+        fuelle = np.clip(g.pflanzen / maximum, 0, 1)
+        land = (g.terrainFoodRegen > 0.25) & ~self._wasserMaske()
+        kahl = np.clip(1 - fuelle / 0.5, 0, 1) * land
+        saftig = np.clip((g.boden - 1.08) * 1.6, 0, 1) * land * fuelle
+        bild = pygame.Surface(kahl.shape, pygame.SRCALPHA)
+        rgb = pygame.surfarray.pixels3d(bild)
+        braun = np.array((150, 108, 66) if self.saisonNr != 3 else (150, 140, 132))
+        rgb[:] = np.where((kahl > saftig)[..., None], braun, np.array((36, 128, 44)))
+        del rgb
+        alpha = pygame.surfarray.pixels_alpha(bild)
+        alpha[:] = (np.maximum(kahl * 165, saftig * 120)).astype(np.uint8)
+        del alpha
+        self.vegetation = bild
+
+    def _wasserMaske(self):
+        if getattr(self, "_wasserStand", None) != self.game.gelaendeStand:
+            self._wasserStand = self.game.gelaendeStand
+            self._wasser = np.array([[SWIMIN[f["Terrain"][0]] > 0 for f in spalte] for spalte in self.game.tileMatrix])
+        return self._wasser
+
+    def karteAktualisieren(self):
+        """Schneidet den sichtbaren Teil der Karte aus: beim Verschieben einmal pro Bild, sonst zweimal pro Sekunde."""
+        self.saisonWechseln()
+        jetzt = pygame.time.get_ticks()
+        breite = getattr(self, "karteNeuBreite", None)
+        if self.singleplayer and jetzt - self.vegetationZeit > 500:
+            self.vegetationZeit = jetzt
+            self.vegetationBerechnen()
+            breite = breite or BARBREITE
+        if breite is None:
+            return
+        self.karteNeuBreite = None
+        ausschnitt = pygame.Rect(self.getMapPos((0, 0)) + (breite / self.zoomfaktor, HOEHE / self.zoomfaktor))
+        self.mapzoomed = zuschneiden_image(self.mapPicture, ausschnitt, self.zoomfaktor)
+        if self.vegetation is not None:
+            sicht = ausschnitt.clip(self.mapPicture.get_rect())
+            # etwas groesser ausschneiden (ganze Felder), damit beim Verschieben nichts springt
+            x0, y0 = sicht.left // 16, sicht.top // 16
+            x1, y1 = min(self.tilenbrx, sicht.right // 16 + 2), min(self.tilenbry, sicht.bottom // 16 + 2)
+            if x1 > x0 and y1 > y0:
+                teil = self.vegetation.subsurface((x0, y0, x1 - x0, y1 - y0))
+                f = 16 * self.zoomfaktor
+                gross = pygame.transform.smoothscale(teil, (max(1, int((x1 - x0) * f)), max(1, int((y1 - y0) * f))))
+                self.mapzoomed.blit(gross, (int((x0 * 16 - sicht.left) * self.zoomfaktor),
+                                            int((y0 * 16 - sicht.top) * self.zoomfaktor)))
+
+    def karteZeichnen(self):
+        """Hintergrund, Karte und Wasserglitzern."""
+        self.screen.fill(self.meerfarben[self.saisonNr])
+        self.karteAktualisieren()
+        self.screen.blit(self.mapzoomed, (max(self.posmap[0], 0), max(self.posmap[1], 0)))
+        t = pygame.time.get_ticks() / 1000
+        z = self.zoomfaktor
+        ox, oy = self.posmap
+        b = max(3, int(5 * z))
+        for x, y, phase in self.wasserpunkte:
+            glanz = math.sin(t * 1.3 + phase)
+            if glanz > 0.55:
+                sx, sy = int(x * z + ox + 3 * math.sin(t + phase)), int(y * z + oy)
+                if 0 <= sx < BARBREITE and 0 <= sy < HOEHE:
+                    w = int(b * (glanz - 0.4) * 1.6) + 1
+                    pygame.draw.line(self.screen, (214, 238, 250), (sx - w, sy), (sx + w, sy), 1 if z < 1.6 else 2)
+
+    # ---------------------------------------------------------------- Gelaende neu bemalen
+    def gelaendeMalen(self, felder, terrain):
+        """Bemalt geaenderte Felder in allen vier Jahreszeiten; terrain None = urspruengliches Gelaende."""
+        rng = random.Random(len(felder) + sum(x * 7 + y for x, y in felder))
+        kreise = []
+        if terrain is not None:
+            for x, y in felder:
+                for _ in range(2):
+                    kreise.append((x * 16 + rng.randint(1, 15), y * 16 + rng.randint(1, 15), rng.randint(4, 7)))
+        menge = set(felder)
+        for nr, bild in enumerate(self.saisonBilder):
+            if terrain is None:
+                for x, y in felder:
+                    bild.blit(self.originalBilder[nr], (x * 16, y * 16), (x * 16, y * 16, 16, 16))
+                continue
+            farbe = GELAENDEFARBEN.get(terrain, (150, 150, 150))
+            if nr == 3:
+                farbe = mischfarbe(farbe, (236, 242, 250), 0.55 if terrain != COASTWATER else 0.2)
+            elif nr == 2 and terrain in (FOREST, WETLAND):
+                farbe = mischfarbe(farbe, (200, 140, 60), 0.45)
+            for x, y in felder:  # runde Ecken am Rand der Flaeche
+                offen = [(x - 1, y) not in menge, (x + 1, y) not in menge, (x, y - 1) not in menge, (x, y + 1) not in menge]
+                l, r, o, u = offen
+                pygame.draw.rect(bild, farbe, (x * 16, y * 16, 16, 16), border_radius=0,
+                                 border_top_left_radius=7 if l and o else 0, border_top_right_radius=7 if r and o else 0,
+                                 border_bottom_left_radius=7 if l and u else 0, border_bottom_right_radius=7 if r and u else 0)
+            tinte = (70, 56, 50)
+            for x, y, r in sorted(kreise, key=lambda k: k[1]):
+                if terrain == FOREST:  # Baeume
+                    krone = [(78, 160, 84), (92, 172, 88), (208, 132, 56), (226, 236, 244)][nr]
+                    pygame.draw.rect(bild, (130, 92, 64), (x - 1, y, 2, 5))
+                    pygame.draw.circle(bild, krone, (x, y - 2), r)
+                    pygame.draw.circle(bild, tinte, (x, y - 2), r, 1)
+                elif terrain == DESERT:  # Duenen
+                    pygame.draw.arc(bild, mischfarbe(farbe, (170, 120, 70), 0.6), (x - 7, y - 3, 14, 7), 0.3, 2.8, 1)
+                elif terrain == WETLAND:  # Tuempel, Schilf und Biberholz
+                    pygame.draw.ellipse(bild, (96, 168, 206) if nr != 3 else (190, 216, 234), (x - 5, y - 2, 11, 6))
+                    for dx in (-2, 1):
+                        pygame.draw.line(bild, (70, 112, 60), (x + dx, y - 1), (x + dx, y - 7), 1)
+                        pygame.draw.line(bild, (124, 84, 54), (x + dx, y - 7), (x + dx, y - 5), 2)
+                else:  # Wellen
+                    pygame.draw.arc(bild, (200, 232, 246), (x - 5, y - 2, 11, 6), 0.4, 2.7, 1)
+        self.karteNeuBreite = BARBREITE
+
+    # ---------------------------------------------------------------- Herden
+    def spriteBreite(self, art, zusatz=1.0):
+        """Tiere wachsen beim Zoomen etwas langsamer als die Karte, damit man sie auch von weitem erkennt."""
+        return self.tierbilder.grundbreite(art) * 1.12 * self.zoomfaktor ** 0.78 * zusatz
+
+    def tierInfo(self, obj):
+        """(Unterart, Gene, krank, Winkel, versteckt), auch im Multiplayer."""
+        if self.singleplayer:
+            return obj.unterart, obj.gene, obj.istKrank(), obj.angle, obj.istVersteckt()
+        z = obj[-1]
+        return z["unterart"], z["gene"], z["krank"], z["winkel"], z["versteckt"]
+
+    def formation(self, herdenId, anzahl):
+        """Feste Plaetze der gezeichneten Tiere rund um die Herdenmitte: (dx, dy, Phase)."""
+        plaetze = self.formationen.get(herdenId)
+        if plaetze is None:
+            rnd = random.Random(herdenId)
+            dreh = rnd.random() * 6.28
+            plaetze = [(0, 0, rnd.random() * 6)] + [
+                ((0.75 + 0.12 * k) * math.cos(dreh + k * 2.4), 0.62 * (0.75 + 0.12 * k) * math.sin(dreh + k * 2.4), rnd.random() * 6)
+                for k in range(6)]
+            self.formationen[herdenId] = plaetze
+        return plaetze[:anzahl]
+
+    def herdenZeichnen(self, sichtbreite):
+        jetzt = pygame.time.get_ticks()
+        t = jetzt / 1000
+        z = self.zoomfaktor
+        gesehen = set()
+        einzeln = self.singleplayer
+        self.baueZeichnen(sichtbreite)
+        self.schutzZeichnen()
+        self.aasZeichnen(sichtbreite)
+        zeichnen = []  # (y, Bild, x, y oben) - von hinten nach vorne
+        rand = 60 * max(1, z)
+        for obj in self.gameInfo:
+            art, pos, anzahl, herdenId, spieler = (self.getDesc(obj), self.getPos(obj), self.getAnzahl(obj), self.getId(obj),
+                                                   self.getPlayer(obj))
+            gesehen.add(herdenId)
+            self.gesTiere += anzahl
+            if einzeln:
+                self.partikelErzeugen(obj, herdenId, pos, anzahl, jetzt)
+            x, y = self.getScreenPos(pos)
+            if not (-rand < x < sichtbreite + rand and -rand < y < HOEHE + rand):
+                continue
+            unterart, gene, krank, winkel, versteckt = self.tierInfo(obj)
+            if versteckt:
+                continue  # im Bau sind nur die Augen zu sehen (baueZeichnen)
+            fliegt = self.isFlying(obj)
+            schlaeft = einzeln and obj.schlaeft()
+            bewegt = not schlaeft and (not einzeln or obj.getRealSpeed() > 0.5)
+            cosinus = math.cos(math.radians(winkel))
+            if abs(cosinus) > 0.25:  # sonst flackert die Blickrichtung bei senkrechter Bewegung
+                self.richtung[herdenId] = cosinus < 0
+            links = self.richtung.get(herdenId, False)
+            startpop = TIERSTARTPOP[art]
+            gezeigt = min(7, max(1, round(math.sqrt(anzahl / startpop) * 2.3))) if anzahl > 1 else 1
+            breite = self.spriteBreite(art, (1 + 0.085 * gene[oekologie.GROESSE]) * (0.86 if gezeigt > 2 else 1))
+            bild = self.tierbilder.holen(art, fliegt, unterart, breite, links, krank)
+            bw, bh = bild.get_size()
+            streuung = breite * (0.55 + 0.1 * gezeigt)
+            if spieler != -1 and self.zeigeSpieler:
+                rw, rh = int(2.1 * streuung + bw * 0.7) if gezeigt > 1 else int(bw * 1.35), 0
+                rh = max(8, int(rw * 0.56))
+                rw, rh = rw // 3 * 3, rh // 3 * 3  # wenige verschiedene Groessen
+                self.screen.blit(spielerRing(max(9, rw), max(6, rh), FARBENSPIELER[spieler]),
+                                 (x - rw // 2, y - rh // 2 + int(bh * 0.28)))
+            imWasser = art in WASSERTIERE and art != "Krabbe"
+            for dx, dy, phase in self.formation(herdenId, gezeigt):
+                px = x + dx * streuung + (math.sin(t * 0.7 + phase) * 0.12 * streuung if bewegt else 0)
+                py = y + dy * streuung
+                takt = t * (9 if bw < 40 else 7) + phase
+                if fliegt:
+                    hoehe = (10 + 3 * math.sin(takt * 0.9)) * z ** 0.7
+                elif imWasser:
+                    hoehe = 1.6 * math.sin(takt * 0.35) * z
+                else:
+                    hoehe = abs(math.sin(takt)) * 3.2 * z ** 0.8 if bewegt else 0
+                if not imWasser:
+                    sb = int(bw * (0.55 if fliegt else 0.7)) // 2 * 2 + 2
+                    self.screen.blit(weicheEllipse(sb, max(3, sb // 3), (20, 26, 30, 62)), (px - sb // 2, py + bh * 0.36))
+                zeichnen.append((py, bild, px - bw / 2, py - bh / 2 - hoehe))
+            if schlaeft and int(t * 1.2 + herdenId) % 3 == 0:
+                zeichnen.append((y + 1, FONT3B.render("z z", 1, (250, 250, 255)), x + bw * 0.3, y - bh))
+            if krank:
+                for k in range(3):
+                    p = (t * 0.9 + k / 3 + herdenId * 0.37) % 1
+                    pygame.draw.circle(self.screen, (140, 200, 70), (int(x + (k - 1) * bw * 0.4), int(y - bh * 0.5 - 14 * z * p)),
+                                       max(2, int((3 - 2 * p) * z ** 0.6)))
+        zeichnen.sort(key=lambda e: e[0])
+        self.screen.blits([(bild, (px, py)) for _, bild, px, py in zeichnen], False)
+        if einzeln and hasattr(self, "herdenZuletzt"):
+            for herdenId in list(self.herdenZuletzt):
+                if herdenId not in gesehen:  # Herde verschwunden: Rauchwolke
+                    self.partikel.append({"typ": "rauch", "pos": self.herdenZuletzt[herdenId][1], "start": jetzt, "gross": True})
+                    del self.herdenZuletzt[herdenId]
+                    self.formationen.pop(herdenId, None)
+                    self.richtung.pop(herdenId, None)
+        self.partikelZeichnen(jetzt)
+
+    def baueZeichnen(self, sichtbreite):
+        """Baue als kleine Erdhuegel mit Loch; versteckt sich gerade jemand darin, schauen Augen heraus."""
+        if not self.singleplayer:
+            return
+        z = self.zoomfaktor
+        versteckt = {tuple(map(int, t.getPos())) for t in self.gameInfo if t.istVersteckt()}
+        for bau in self.game.baue:
+            x, y = self.getScreenPos(bau["pos"])
+            if not (-20 < x < sichtbreite + 20 and -20 < y < HOEHE + 20):
+                continue
+            w, h = max(8, int(13 * z)), max(5, int(8 * z))
+            pygame.draw.ellipse(self.screen, (120, 86, 56), (x - w, y - h // 2 + 1, 2 * w, h + 2))
+            pygame.draw.ellipse(self.screen, (166, 122, 80), (x - w, y - h // 2 - 1, 2 * w, h))
+            pygame.draw.ellipse(self.screen, (40, 28, 20), (x - w // 2, y - h // 4, w, h // 2 + 2))
+            if tuple(map(int, bau["pos"])) in versteckt:
+                for dx in (-0.22, 0.22):
+                    ex = int(x + dx * w)
+                    pygame.draw.circle(self.screen, (255, 255, 230), (ex, y), max(2, int(1.8 * z)))
+                    pygame.draw.circle(self.screen, (20, 20, 20), (ex, y), max(1, int(0.9 * z)))
+
+    def schutzZeichnen(self):
+        if not self.singleplayer:
+            return
+        for s in self.game.schutzgebiete:
+            r = s["rect"]
+            x, y = self.getScreenPos((r.left * 16, r.top * 16))
+            seite = int(r.width * 16 * self.zoomfaktor)
+            flaeche = pygame.Surface((seite, seite), pygame.SRCALPHA)
+            pygame.draw.rect(flaeche, (120, 220, 130, 46), flaeche.get_rect(), border_radius=18)
+            pygame.draw.rect(flaeche, (90, 180, 100, 220), flaeche.get_rect(), 3, border_radius=18)
+            self.screen.blit(flaeche, (x, y))
+            rest = (s["bis"] - self.game.frames) // FPSGAME
+            text = FONT4.render("Schutzgebiet · %i s" % rest, 1, (40, 90, 50))
+            schild = text.get_rect(midbottom=(x + seite // 2, y + 2)).inflate(14, 4)
+            pygame.draw.rect(self.screen, (232, 250, 224), schild, border_radius=8)
+            self.screen.blit(text, text.get_rect(center=schild.center))
+
+    def aasZeichnen(self, sichtbreite):
+        """Kleine Knochen, wo Aas liegt."""
+        if not self.singleplayer:
+            return
+        z = self.zoomfaktor
+        g = max(2, int(3 * z ** 0.8))
+        for tx, ty in self.game.aasFelder:
+            x, y = self.getScreenPos((tx * 16 + 8, ty * 16 + 10))
+            if 0 < x < sichtbreite and 0 < y < HOEHE:
+                for farbe, d in (((120, 100, 90), g), ((246, 240, 226), max(1, g - 1))):
+                    pygame.draw.line(self.screen, farbe, (x - g, y - g // 2), (x + g, y + g // 2), d)
+                    for sx in (-1, 1):
+                        pygame.draw.circle(self.screen, farbe, (x + sx * g, y + sx * g // 2), max(1, d // 2 + 1))
+
+    # ---------------------------------------------------------------- Partikel
+    def partikelErzeugen(self, obj, herdenId, pos, groesse, jetzt):
+        """Geburten, Tode, Fressen und Bestaeuben werden zu kleinen Partikeln."""
+        vorher = self.herdenZuletzt.get(herdenId)
+        letzte = vorher[2] if vorher else jetzt
+        if vorher is not None and jetzt - letzte > 900 and groesse != vorher[0]:
+            self.partikel.append({"typ": "herz" if groesse > vorher[0] else "rauch", "pos": pos, "start": jetzt})
+            letzte = jetzt
+        if obj.basestats["HerbiV"] and obj.speedMultEssen < 1 and random.random() < 0.012:
+            self.partikel.append({"typ": "pollen" if obj.desc == "Biene" else "kruemel", "pos": pos, "start": jetzt})
+        self.herdenZuletzt[herdenId] = (groesse, pos, letzte)
+
+    PARTIKELDAUER = {"herz": 1200, "rauch": 900, "kruemel": 600, "pollen": 1500}
+
+    def partikelZeichnen(self, jetzt):
+        if not self.singleplayer:
+            return
+        dauer = self.PARTIKELDAUER
+        self.partikel = [p for p in self.partikel[-260:] if jetzt - p["start"] < dauer[p["typ"]]]
+        z = self.zoomfaktor
+        for p in self.partikel:
+            f = (jetzt - p["start"]) / dauer[p["typ"]]
+            x, y = self.getScreenPos(p["pos"])
+            if not (0 < x < BARBREITE and 0 < y < HOEHE):
+                continue
+            alpha = int(255 * (1 - f))
+            if p["typ"] == "herz":
+                r = max(2, int(2.6 * z ** 0.7))
+                schicht = pygame.Surface((4 * r + 2, 4 * r + 2), pygame.SRCALPHA)
+                pygame.draw.circle(schicht, (240, 90, 120, alpha), (r, r), r)
+                pygame.draw.circle(schicht, (240, 90, 120, alpha), (3 * r, r), r)
+                pygame.draw.polygon(schicht, (240, 90, 120, alpha), [(0, r + 1), (4 * r, r + 1), (2 * r, 4 * r)])
+                self.screen.blit(schicht, (x - 2 * r, int(y - 12 * z - 20 * z * f) - r))
+            elif p["typ"] == "rauch":
+                r = int((4 + (12 if p.get("gross") else 6) * f) * z ** 0.8) + 1
+                self.screen.blit(weicheEllipse(2 * r, 2 * r, (190, 184, 178, alpha // 32 * 16)), (x - r, int(y - 6 * z * f) - r))
+            elif p["typ"] == "pollen":
+                for k in range(4):
+                    a = k * 1.6 + f * 2
+                    pygame.draw.circle(self.screen, (255, 226, 90), (int(x + math.cos(a) * 14 * z * f), int(y + math.sin(a) * 9 * z * f)),
+                                       max(1, int(1.6 * z ** 0.6)))
+            else:
+                for k in range(3):
+                    pygame.draw.circle(self.screen, (120, 170, 70), (int(x + (k - 1) * 4 * z), int(y + 4 * z + 8 * z * f)), max(1, int(z)))
+
+    # ---------------------------------------------------------------- Himmel: Wolken, Wetter, Licht
+    def himmelZeichnen(self, breite):
+        clip = self.screen.get_clip()
+        self.screen.set_clip((0, 0, breite, HOEHE))
+        t = pygame.time.get_ticks() / 1000
+        for w in self.wolken:
+            x = (w[0] * breite + t * 9 * w[3]) % (breite + 700) - 650
+            self.screen.blit(w[2], (x, w[1] * HOEHE * 0.9 - 60))
+        self.lichtZeichnen(breite)
+        self.wetterZeichnen(breite, t)
+        self.screen.set_clip(clip)
+
+    def lichtZeichnen(self, breite):
+        zeit = self.game.tageszeit()
+        for (a, fa), (b, fb) in zip(LICHT, LICHT[1:]):
+            if a <= zeit <= b:
+                farbe = mischfarbe(fa, fb, (zeit - a) / (b - a))
+                break
+        if farbe != (255, 255, 255):
+            self.screen.fill(farbe, (0, 0, breite, HOEHE), special_flags=pygame.BLEND_RGB_MULT)
+
+    def wetterZeichnen(self, breite, t):
+        """Regen (Regenzeit), Schnee im Winter, Blaetter im Herbst, Blueten im Fruehling, Gluehwuermchen in Sommernaechten."""
+        regen = any(m.effectType == "REGEN" for m in self.game.modifiers)
+        ort = lambda x, y, vx, vy: ((x * breite + vx * t) % breite, (y * HOEHE + vy * t) % HOEHE)
+        if regen:
+            for x, y, tempo, _ in self.wetterTeile:
+                px, py = ort(x, y, -120 * tempo, 620 * tempo)
+                pygame.draw.line(self.screen, (190, 216, 240), (px, py), (px - 4, py + 17 * tempo), 1)
+        elif self.saisonNr == 3:
+            for x, y, tempo, phase in self.wetterTeile:
+                px, py = ort(x, y, 0, 42 * tempo)
+                pygame.draw.circle(self.screen, (250, 252, 255), (int(px + 14 * math.sin(t * 0.8 + phase)), int(py)), int(1 + 1.6 * tempo))
+        elif self.saisonNr in (0, 2):
+            farben = ((255, 206, 220), (255, 246, 250)) if self.saisonNr == 0 else ((222, 130, 50), (196, 76, 46), (226, 184, 70))
+            for n, (x, y, tempo, phase) in enumerate(self.wetterTeile[:26]):
+                px, py = ort(x, y, 24 * tempo, 30 * tempo)
+                w = 2 + 3 * abs(math.sin(t * 2 + phase))
+                pygame.draw.ellipse(self.screen, farben[n % len(farben)], (px + 10 * math.sin(t + phase), py, w + 1, 4))
+        elif self.game.istNacht():
+            for x, y, tempo, phase in self.wetterTeile[:40]:
+                if math.sin(t * 2.2 * tempo + phase) > 0.2:
+                    px, py = ort(x, y, 6 * math.sin(phase), 5 * math.cos(phase))
+                    pygame.draw.circle(self.screen, (236, 255, 130), (int(px), int(py)), 2)
+
+
+TIERSTARTPOP = {}  # Art -> Startgroesse; fuellt client.py beim Start (vermeidet einen Import-Kreis)

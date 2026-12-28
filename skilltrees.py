@@ -1,17 +1,20 @@
-from graphicalconstants import *
 from mutations import *
 
-# Mutationsbaum: drei Pfade (Spalten) mit je drei Stufen (Ebenen).
+# Mutationsbaum: fuenf Pfade (Spalten) mit je drei Stufen (Ebenen).
 # skilltreeslug[ebene][i] = Knoten; "Parent" = Index des Knotens eine Ebene tiefer, der vorher freigeschaltet sein muss.
 # Die Karte "Mutiere" entwickelt eine Herde entlang der freigeschalteten Knoten weiter (erst Ebene 0, dann ein Kind davon, ...).
 ZWEIGE = [{"Name": "Überleben", "Farbe": (96, 168, 84)},
           {"Name": "Flucht", "Farbe": (70, 140, 210)},
-          {"Name": "Jagd", "Farbe": (214, 92, 70)}]
+          {"Name": "Jagd", "Farbe": (214, 92, 70)},
+          {"Name": "Evolution", "Farbe": (156, 96, 196)},
+          {"Name": "Gemeinschaft", "Farbe": (226, 156, 50)}]
 KOSTEN = [1, 2, 3]  # Mutationspunkte pro Ebene
 
-skilltreeslug = [[{"Mutation": robust}, {"Mutation": flink}, {"Mutation": scharfsinnig}],
-                 [{"Mutation": genuegsam, "Parent": 0}, {"Mutation": wendig, "Parent": 1}, {"Mutation": stark, "Parent": 2}],
-                 [{"Mutation": kinderreich, "Parent": 0}, {"Mutation": schlau, "Parent": 1}, {"Mutation": gefraessig, "Parent": 2}]]
+_STUFEN = [[robust, flink, scharfsinnig, wandelbar, abwehr],
+           [genuegsam, wendig, stark, klimafest, duenger],
+           [kinderreich, schlau, gefraessig, amphibisch, symbiose]]
+skilltreeslug = [[{"Mutation": m, "Parent": i} if e else {"Mutation": m} for i, m in enumerate(stufe)]
+                 for e, stufe in enumerate(_STUFEN)]
 
 
 def kosten(pos):

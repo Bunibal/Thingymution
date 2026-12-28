@@ -292,7 +292,106 @@ def goat():
     return c.result(OUT)
 
 
+def bee():
+    c = Canvas(160, 120)
+    gelb, streif, fluegel = (255, 208, 74, 255), (74, 54, 48, 255), (226, 242, 255, 215)
+    c.oval(66, 32, 30, 17, -62, fluegel)
+    c.oval(94, 30, 32, 18, -112, fluegel)
+    c.poly([(20, 74), (4, 80), (22, 84)], streif)                        # Stachel
+    c.ellipse(74, 76, 56, 36, gelb)
+    for x, h in ((48, 31), (76, 36), (100, 30)):                         # Streifen
+        c.ellipse(x, 76, 7, h, streif)
+    c.circle(118, 70, 25, gelb)
+    c.line([(118, 48), (124, 26)], streif, 4)
+    c.line([(130, 50), (144, 32)], streif, 4)
+    c.circle(125, 24, 5, streif)
+    c.circle(146, 30, 5, streif)
+    c.eye(126, 66, 7)
+    c.blush(126, 82, 6)
+    c.arc(138, 74, 6, 30, 150, INK, 2.5)
+    return c.result(OUT)
+
+
+def beaver():
+    c = Canvas(160, 160)
+    fell, dunkel, hell = (168, 112, 74, 255), (112, 74, 52, 255), (226, 186, 144, 255)
+    c.oval(26, 128, 30, 15, 24, dunkel)                                  # platter Schwanz
+    for k in range(3):
+        c.line([(10 + k * 10, 116 + k * 4), (16 + k * 10, 136 + k * 2)], fell, 2)
+    c.ellipse(78, 108, 46, 40, fell)
+    c.ellipse(92, 118, 28, 26, hell)
+    c.ellipse(62, 146, 15, 7, dunkel)
+    c.ellipse(102, 146, 15, 7, dunkel)
+    c.circle(88, 40, 10, dunkel)
+    c.circle(126, 42, 9, dunkel)
+    c.circle(108, 64, 33, fell)
+    c.ellipse(126, 74, 19, 14, hell)
+    c.rrect(122, 82, 129, 97, 2, WHITE, INK, 1.5)                        # Nagezaehne
+    c.rrect(130, 82, 137, 97, 2, WHITE, INK, 1.5)
+    c.ellipse(136, 64, 9, 6, INK)
+    c.eye(112, 56, 7)
+    c.blush(104, 76, 7)
+    c.line([(96, 104), (124, 112)], (196, 146, 88, 255), 9)               # Ast in den Pfoten
+    c.circle(112, 108, 8, dunkel)
+    return c.result(OUT)
+
+
+def bear():
+    c = Canvas(160, 160)
+    fell, dunkel, hell = (142, 98, 72, 255), (98, 66, 52, 255), (214, 174, 136, 255)
+    c.circle(16, 88, 9, dunkel)
+    for x in (36, 60, 92, 112):
+        c.line([(x, 112), (x, 144)], dunkel if x in (60, 112) else fell, 18)
+        c.ellipse(x + 3, 149, 12, 6, dunkel)
+    c.ellipse(68, 92, 56, 38, fell)
+    c.ellipse(66, 110, 36, 12, (164, 118, 88, 255))
+    c.circle(96, 34, 12, fell)
+    c.circle(96, 34, 6, hell)
+    c.circle(134, 36, 11, fell)
+    c.circle(134, 36, 5.5, hell)
+    c.circle(116, 62, 33, fell)
+    c.ellipse(136, 74, 17, 13, hell)
+    c.ellipse(146, 66, 8, 6, INK)
+    c.eye(118, 54, 6.5)
+    c.blush(112, 76, 7)
+    c.arc(138, 76, 7, 20, 150, INK, 2.5)
+    return c.result(OUT)
+
+
+def vulture(flying=False):
+    c = Canvas(160, 160)
+    feder, dunkel, haut = (108, 96, 104, 255), (74, 64, 74, 255), (244, 178, 160, 255)
+    weiss, gelb = (246, 240, 230, 255), (248, 200, 90, 255)
+    if flying:
+        c.poly([(66, 94), (6, 58), (2, 40), (26, 36), (94, 74)], dunkel)
+        c.poly([(88, 92), (156, 44), (140, 22), (112, 26), (66, 80)], dunkel)
+        for x, y in ((8, 62), (18, 68), (30, 75)):
+            c.line([(x + 10, y - 8), (x, y + 6)], dunkel, 6)
+        c.poly([(40, 100), (8, 118), (18, 128), (52, 114)], dunkel)
+        c.ellipse(76, 100, 44, 24, feder)
+        c.circle(108, 90, 16, weiss)
+        c.line([(112, 86), (126, 74)], haut, 12)
+        c.circle(130, 72, 15, haut)
+        c.poly([(140, 66), (158, 74), (152, 84), (140, 80)], gelb)
+        c.eye(132, 69, 4.5)
+    else:
+        c.poly([(46, 118), (16, 150), (56, 142)], dunkel)
+        c.line([(74, 142), (70, 156)], gelb, 5)
+        c.line([(94, 142), (98, 156)], gelb, 5)
+        c.ellipse(76, 104, 42, 44, feder)
+        c.ellipse(62, 106, 28, 40, dunkel)
+        for dx in (-22, -11, 0, 11, 22):                                 # Halskrause
+            c.circle(94 + dx, 70 + abs(dx) * 0.2, 11, weiss)
+        c.line([(98, 66), (108, 46)], haut, 13)
+        c.circle(112, 38, 20, haut)
+        c.poly([(126, 32), (152, 42), (146, 58), (136, 50), (126, 48)], gelb)
+        c.eye(116, 34, 6)
+        c.blush(110, 48, 5)
+    return c.result(OUT)
+
+
 ANIMALS = {
+    "bee": bee, "beaver": beaver, "bear": bear, "vulture": vulture, "vultureflying": lambda: vulture(True),
     "slug": slug, "mouse": mouse, "crab": crab, "bug": bug, "doctorfish": doctorfish,
     "eel": eel, "falcon": falcon, "falconflying": lambda: falcon(True), "fox": fox,
     "rabbit": rabbit, "goat": goat, "singvogel": singvogel,
@@ -468,7 +567,76 @@ def icon_flood():
     return c.result(OUT)
 
 
+def icon_evolution():
+    """Drei immer groessere Eier mit einem Pfeil nach oben: viele Generationen auf einmal."""
+    c = Canvas(160, 160)
+    for x, y, r, farbe in ((30, 120, 17, (186, 226, 160, 255)), (72, 104, 24, (250, 214, 120, 255)), (122, 78, 32, (214, 160, 240, 255))):
+        c.ellipse(x, y, r, r * 1.3, farbe, INK, 3)
+        c.ellipse(x - r * 0.35, y - r * 0.5, r * 0.25, r * 0.35, (255, 255, 255, 190))
+        for dx, dy in ((0.3, 0.1), (-0.3, 0.5), (0.1, 0.8)):
+            c.circle(x + dx * r, y + dy * r, r * 0.14, _shade(farbe, 0.75))
+    c.line([(18, 84), (44, 52), (84, 30)], (240, 110, 120, 255), 8)
+    c.poly([(76, 12), (108, 20), (86, 44)], (240, 110, 120, 255))
+    return c.result(OUT)
+
+
+def icon_geneflow():
+    c = Canvas(160, 160)
+    mitte, punkte = (80, 80), [(30, 36), (130, 32), (24, 118), (136, 122), (80, 146)]
+    for p in punkte:
+        c.line([mitte, p], (196, 176, 226, 255), 6)
+    for (x, y), farbe in zip(punkte, ((110, 170, 240, 255), (240, 110, 150, 255), (250, 200, 90, 255), (120, 200, 130, 255),
+                                      (240, 150, 90, 255))):
+        c.circle(x, y, 16, farbe, INK, 3)
+    c.circle(80, 80, 30, (174, 130, 210, 255), INK, 3)
+    c.line([(70, 62), (90, 74), (70, 86), (90, 98)], (255, 214, 226, 255), 5)
+    c.line([(90, 62), (70, 74), (90, 86), (70, 98)], (200, 226, 255, 255), 5)
+    return c.result(OUT)
+
+
+def icon_rain():
+    c = Canvas(160, 160)
+    wolke = (196, 210, 228, 255)
+    for x, y, r in ((48, 62, 26), (82, 48, 34), (116, 64, 26)):
+        c.circle(x, y, r, wolke)
+    c.rrect(30, 62, 138, 88, 13, wolke)
+    c.ellipse(72, 40, 14, 9, (232, 240, 250, 255))
+    for x, y in ((44, 104), (72, 112), (100, 104), (124, 112), (58, 134), (88, 138), (114, 134)):
+        c.line([(x, y), (x - 5, y + 12)], (92, 162, 232, 255), 6)
+    return c.result(OUT)
+
+
+def icon_reserve():
+    c = Canvas(160, 160)
+    c.poly([(80, 8), (140, 28), (136, 92), (80, 152), (24, 92), (20, 28)], (94, 170, 104, 255))
+    c.poly([(80, 22), (127, 38), (124, 88), (80, 136), (36, 88), (33, 38)], (226, 244, 206, 255))
+    c.circle(80, 88, 19, (94, 130, 84, 255))                             # Pfotenabdruck
+    for x, y in ((54, 66), (70, 52), (90, 52), (106, 66)):
+        c.ellipse(x, y, 9, 11, (94, 130, 84, 255))
+    return c.result(OUT)
+
+
+def icon_plague():
+    c = Canvas(160, 160)
+    gruen = (150, 200, 84, 255)
+    for k in range(10):
+        a = k / 10 * 2 * math.pi
+        x, y = 80 + 62 * math.cos(a), 80 + 62 * math.sin(a)
+        c.line([(80, 80), (x, y)], gruen, 7)
+        c.circle(x, y, 8, gruen)
+    c.circle(80, 80, 44, gruen)
+    for x, y, r in ((58, 60, 7), (104, 66, 6), (62, 106, 6), (100, 104, 8)):
+        c.circle(x, y, r, (110, 158, 60, 255))
+    c.line([(60, 72), (72, 78)], INK, 4)                                 # grimmiges Gesicht
+    c.line([(100, 72), (88, 78)], INK, 4)
+    c.circle(68, 84, 5, INK)
+    c.circle(92, 84, 5, INK)
+    c.arc(80, 108, 12, 200, 340, INK, 4)
+    return c.result(OUT)
+
+
 ICONS = {
+    "evolution": icon_evolution, "geneflow": icon_geneflow, "rain": icon_rain, "reserve": icon_reserve, "plague": icon_plague,
     "getfast": icon_bolt, "fitnessboost": icon_heart, "powerboost": icon_dumbbell,
     "getintelligent": icon_bulb, "getflying": icon_wings, "meteor": icon_meteor,
     "heatwave": icon_sun, "coolwave": icon_snowflake, "granade": icon_bomb,

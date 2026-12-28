@@ -9,6 +9,7 @@ STANDARD = {
     "effekte": 70,
     "tempo": 4,           # Spielzeit pro echter Zeit (siehe SPIELTEMPO)
     "mausrad_zoomt": False,
+    "neuesSpiel": {},     # zuletzt gewaehlte Insel und Gegner
 }
 # Auswahlmoeglichkeiten fuer das Optionsmenue
 WERTE = {
@@ -18,7 +19,7 @@ WERTE = {
     "mausrad_zoomt": [False, True],
 }
 
-werte = dict(STANDARD)
+werte = dict(STANDARD, neuesSpiel={})
 try:
     with open(DATEI) as f:
         werte.update({k: v for k, v in json.load(f).items() if k in STANDARD})

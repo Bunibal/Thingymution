@@ -42,7 +42,7 @@ class Skilltree:
         self.erklaerung = [FONT3.render(z, 1, (225, 225, 205)) for z in umbrechen(erklaerung, FONT3, breite - 80)]
         self.punkteY = 34 + self.titel.get_height() + sum(z.get_height() + 2 for z in self.erklaerung) + 8
         oben = self.punkteY + 44 + 24
-        self.knotenGroesse = (min(260, breite // 3 - 40), 116)
+        self.knotenGroesse = (min(250, breite // len(ZWEIGE) - 26), 112)
         kw, kh = self.knotenGroesse
         self.zweigLabelY = oben
         yOben = oben + 50 + kh // 2
@@ -56,12 +56,12 @@ class Skilltree:
                 self.rects[(ebene, i)] = rect
         # Hintergrundspalten und Verbindungslinien aendern sich nicht -> einmal vorzeichnen
         for i, zweig in enumerate(ZWEIGE):
-            spalte = pygame.Rect(0, 0, kw + 40, yUnten - yOben + kh + 90)
+            spalte = pygame.Rect(0, 0, kw + 18, yUnten - yOben + kh + 90)
             spalte.midbottom = (int(breite * (i + 0.5) / len(ZWEIGE)), yUnten + kh // 2 + 20)
             flaeche = pygame.Surface(spalte.size, pygame.SRCALPHA)
             pygame.draw.rect(flaeche, (*zweig["Farbe"], 34), flaeche.get_rect(), border_radius=28)
             self.hintergrund.blit(flaeche, spalte)
-            label = FONT2B.render(zweig["Name"], 1, (255, 255, 255))
+            label = (FONT2B if FONT2B.size(zweig["Name"])[0] < kw - 30 else FONT3B).render(zweig["Name"], 1, (255, 255, 255))
             pille = label.get_rect().inflate(36, 14)
             pille.center = (spalte.centerx, self.zweigLabelY + 20)
             pygame.draw.rect(self.hintergrund, zweig["Farbe"], pille, border_radius=pille.height // 2)
@@ -127,14 +127,18 @@ class Skilltree:
         pygame.draw.rect(screen, (20, 36, 28), schatten, border_radius=20)
         pygame.draw.rect(screen, fuellung, rect, border_radius=20)
         pygame.draw.rect(screen, rand, rect, breite, border_radius=20)
-        titel = FONT2B.render(mutation["Titel"], 1, schrift)
-        screen.blit(titel, (rect.left + 16, rect.top + 14))
-        effekt = FONT3.render(mutation["Effekt"], 1, schrift)
-        screen.blit(effekt, (rect.left + 16, rect.top + 18 + titel.get_height()))
+        platz = rect.width - 66  # rechts oben sitzt das Abzeichen
+        titelFont = next((f for f in (FONT2B, FONT3B) if f.size(mutation["Titel"])[0] <= platz), FONT4)
+        titel = titelFont.render(mutation["Titel"], 1, schrift)
+        screen.blit(titel, titel.get_rect(midleft=(rect.left + 14, rect.top + 27)))
+        y = rect.top + 46
+        for zeile in umbrechen(mutation["Effekt"], FONT4, rect.width - 26)[:2]:
+            screen.blit(FONT4.render(zeile, 1, schrift), (rect.left + 14, y))
+            y += 18
         anzahl = herdenProMutation.get(mutation["Name"], 0)
         if anzahl:
-            text = FONT3.render("%i deiner Herden" % anzahl, 1, schrift)
-            screen.blit(text, (rect.left + 16, rect.bottom - text.get_height() - 12))
+            text = FONT4.render("%i deiner Herden" % anzahl, 1, schrift)
+            screen.blit(text, (rect.left + 14, rect.bottom - text.get_height() - 7))
         # rechts oben: Haken oder Kosten
         mitte = (rect.right - 26, rect.top + 26)
         if zustand == "frei":

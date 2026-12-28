@@ -1,65 +1,74 @@
-# Mutationenstats
-GETFASTBONUS = 0.2
-FITNESSBOOSTBONUS = 0.2
-EVASIONBOOSTBONUS = 1
-PRECISIONBOOSTBONUS = 1
-INTBOOSTBONUS = 1
-INTBOOSTMULT = 1  # Das heisst mal 2
+"""Mutationen des Mutationsbaums (skilltrees.py ordnet sie in Pfade und Stufen).
 
-# Mutationen
-getFast = {"Name": "getFast", "Anzeige": "schneller", "Stats": {"Speed": GETFASTBONUS}}
-getFitness = {"Name": "getFitness", "Anzeige": "fitter", "Stats": {"Fitness": FITNESSBOOSTBONUS}}
-getEvasion = {"Name": "getEvasion", "Anzeige": "weicht besser aus", "Stats": {"Evasion": EVASIONBOOSTBONUS}}
-getPrecision = {"Name": "getPrecision", "Anzeige": "trifft besser", "Stats": {"Precision": PRECISIONBOOSTBONUS}}
-getInt = {"Name": "getIntelligence", "Anzeige": "klüger", "Stats": {"IntFLAT": INTBOOSTBONUS, "Int": INTBOOSTMULT}}
+"Stats": Stat -> Aenderung; ohne Endung = Prozent (0.25 = +25 %), "FLAT" = fester Wert dazu.
+"Faehigkeit": besondere Eigenschaft, die animals.py mit kann("...") abfragt.
+Zum Vergleich: Tiere vermehren sich normal um 0,6 - 2,3 % pro Sekunde (Fitness 1.006 - 1.023).
+Neben diesen Mutationen veraendern sich die Gene der Herden von selbst, siehe oekologie.py.
+"""
 
 
-# Mutationen des Mutationsbaums (skilltrees.py)
-# "Stats": Stat -> Aenderung; ohne Endung = Prozent (0.25 = +25 %), "FLAT" = fester Wert dazu
-# Zum Vergleich: Tiere vermehren sich normal um 0,6 - 2,3 % pro Sekunde (Fitness 1.006 - 1.023)
-robust = {"Name": "robust", "Anzeige": "robust", "Titel": "Robust", "Effekt": "+0,4 % Vermehrung / s",
-          "Beschreibung": "Die Herde wird widerstandsfähiger und vermehrt sich schneller. "
-                          "Bei langsamen Tieren wie Ziege oder Fuchs verdoppelt das fast das Wachstum.",
-          "Stats": {"FitnessFLAT": 0.004}}
-genuegsam = {"Name": "genuegsam", "Anzeige": "genügsam", "Titel": "Genügsam", "Effekt": "-10 % Hunger",
-             "Beschreibung": "Braucht 10 % weniger Futter und hält Hunger länger aus. "
-                             "Hilft vor allem großen Fressern und in kargem Gelände.",
-             "Stats": {"Hungerpersec": -0.1, "Hungerres": 0.1}}
-kinderreich = {"Name": "kinderreich", "Anzeige": "kinderreich", "Titel": "Kinderreich", "Effekt": "+0,8 % Vermehrung / s",
-               "Beschreibung": "Sehr viel mehr Nachwuchs. Zusammen mit Robust wächst die Herde "
-                               "deutlich schneller als alle anderen ihrer Art.",
-               "Stats": {"FitnessFLAT": 0.008}}
-flink = {"Name": "flink", "Anzeige": "flink", "Titel": "Flink", "Effekt": "+30 % Tempo",
-         "Beschreibung": "Läuft, fliegt und jagt schneller. Findet schneller neues Futter "
-                         "und entkommt Räubern leichter.",
-         "Stats": {"Speed": 0.3, "SpeedFLY": 0.3, "SpeedHUNT": 0.3}}
-wendig = {"Name": "wendig", "Anzeige": "wendig", "Titel": "Wendig", "Effekt": "+3,5 Ausweichen",
-          "Beschreibung": "Weicht Angriffen viel öfter aus. Gut für Beutetiere wie Maus, Käfer oder Kaninchen.",
-          "Stats": {"EvasionFLAT": 3.5}}
-schlau = {"Name": "schlau", "Anzeige": "schlau", "Titel": "Schlau", "Effekt": "+3 Intelligenz, +0,4 % Vermehrung / s",
-          "Beschreibung": "Passt viel besser auf: flieht rechtzeitig vor Räubern, sucht gezielt das beste Futter in "
-                          "der Nähe, dreht vor tödlichem Gelände um und bleibt im gewohnten Gelände. Beutetiere graben mehr Baue "
-                          "(Kaninchen, Mäuse) oder überhaupt erst welche (z.B. Ziegen, Frösche). Kluge Jäger "
-                          "sehen weiter und greifen nur Beute an, die sie besiegen können.",
-          "Stats": {"IntFLAT": 3, "FitnessFLAT": 0.004}}
-scharfsinnig = {"Name": "scharfsinnig", "Anzeige": "scharfsinnig", "Titel": "Scharfe Sinne", "Effekt": "+3 Treffsicherheit",
-                "Beschreibung": "Trifft Beute viel öfter, die Beute kann schlechter ausweichen. Gut für Räuber.",
-                "Stats": {"PrecisionFLAT": 3}}
-stark = {"Name": "stark", "Anzeige": "stark", "Titel": "Stark", "Effekt": "+3 Kraft",
-         "Beschreibung": "Gewinnt Kämpfe gegen schwächere Tiere. Ein starkes Beutetier kann sogar "
-                         "seinen Räuber besiegen.",
-         "Stats": {"PowerFLAT": 3}}
-gefraessig = {"Name": "gefraessig", "Anzeige": "gefräßig", "Titel": "Gefräßig", "Effekt": "+30 % Jagdtempo, mehr Ausdauer",
-              "Beschreibung": "Jagt mit Heißhunger: holt Beute viel schneller ein und frisst anderthalbmal so schnell. "
-                              "Hält zwischen zwei Mahlzeiten länger durch. "
-                              "Fliegende Tiere fliegen schneller.",
-              "Stats": {"SpeedHUNT": 0.3, "SpeedFLY": 0.2, "Eatspeed": 0.5, "Hungerres": 0.3}}
+def _mut(name, titel, effekt, beschreibung, stats, faehigkeit=None):
+    m = {"Name": name, "Anzeige": titel.lower(), "Titel": titel, "Effekt": effekt, "Beschreibung": beschreibung, "Stats": stats}
+    if faehigkeit:
+        m["Faehigkeit"] = faehigkeit
+    return m
 
-# Name -> Anzeigename (die Tiere speichern nur den Namen)
-ANZEIGENAMEN = {m["Name"]: m["Anzeige"] for m in (getFast, getFitness, getEvasion, getPrecision, getInt,
-                                                   robust, genuegsam, kinderreich, flink, wendig, schlau,
-                                                   scharfsinnig, stark, gefraessig)}
+
+# ---------------------------------------------------------------- Ueberleben
+robust = _mut("robust", "Robust", "+0,4 % Vermehrung/s",
+              "Die Herde wird widerstandsfähiger und vermehrt sich schneller. Bei langsamen Tieren wie Ziege oder Fuchs "
+              "macht das fast die Hälfte des Wachstums aus.", {"FitnessFLAT": 0.004})
+genuegsam = _mut("genuegsam", "Genügsam", "-20 % Hunger",
+                 "Braucht ein Fünftel weniger Futter und hält Hunger länger aus. Hilft vor allem großen Fressern, "
+                 "in kargem Gelände und im Winter.", {"Hungerpersec": -0.2, "HungerpersecFLY": -0.2, "Hungerres": 0.2})
+kinderreich = _mut("kinderreich", "Kinderreich", "+0,8 % Vermehrung/s",
+                   "Sehr viel mehr Nachwuchs. Aber Vorsicht: dichte Bestände fressen die Wiesen kahl und ziehen Seuchen an.",
+                   {"FitnessFLAT": 0.008})
+# ---------------------------------------------------------------- Flucht
+flink = _mut("flink", "Flink", "+30 % Tempo",
+             "Läuft, fliegt und jagt schneller. Findet schneller neues Futter und entkommt Räubern leichter.",
+             {"Speed": 0.3, "SpeedFLY": 0.3, "SpeedHUNT": 0.3})
+wendig = _mut("wendig", "Wendig", "+3,5 Ausweichen",
+              "Weicht Angriffen viel öfter aus. Gut für Beutetiere wie Maus, Käfer oder Kaninchen.", {"EvasionFLAT": 3.5})
+schlau = _mut("schlau", "Schlau", "+3 Intelligenz, +0,4 % Verm./s",
+              "Flieht rechtzeitig vor Räubern, findet Futter, zieht rechtzeitig in besseres Klima und meidet tödliches "
+              "Gelände. Beutetiere graben mehr Baue oder überhaupt erst welche (z.B. Ziegen). Kluge Jäger sehen weiter "
+              "und greifen nur Beute an, die sie besiegen können.", {"IntFLAT": 3, "FitnessFLAT": 0.004})
+# ---------------------------------------------------------------- Jagd
+scharfsinnig = _mut("scharfsinnig", "Scharfe Sinne", "+3 Treffsicherheit",
+                    "Trifft Beute viel öfter, die Beute kann schlechter ausweichen. Gut für Räuber.", {"PrecisionFLAT": 3})
+stark = _mut("stark", "Stark", "+3 Kraft",
+             "Gewinnt Kämpfe gegen schwächere Tiere. Ein starkes Beutetier kann sogar seinen Räuber besiegen.",
+             {"PowerFLAT": 3})
+gefraessig = _mut("gefraessig", "Ausdauernd", "+30 % Jagdtempo, mehr Ausdauer",
+                  "Holt Beute viel schneller ein, frisst anderthalbmal so schnell und hält zwischen zwei Mahlzeiten "
+                  "länger durch. Fliegende Tiere fliegen schneller.",
+                  {"SpeedHUNT": 0.3, "SpeedFLY": 0.2, "Eatspeed": 0.5, "Hungerres": 0.3})
+# ---------------------------------------------------------------- Evolution
+wandelbar = _mut("wandelbar", "Wandelbar", "Gene ändern sich doppelt so schnell",
+                 "Die Herde passt sich doppelt so schnell an Klima, Futter und Räuber an. So entstehen viel eher neue "
+                 "Unterarten wie Schneekaninchen oder Riesenkrabben.", {}, "wandelbar")
+klimafest = _mut("klimafest", "Klimafest", "+45 % Temperaturbereich",
+                 "Kommt mit Hitze und Kälte viel besser zurecht: übersteht Winter und Hitzewellen, kann in Wüste und "
+                 "Bergland leben.", {"Temprange": 0.45})
+amphibisch = _mut("amphibisch", "Amphibisch", "schwimmt durch Flüsse und Küste",
+                  "Landtiere können durch Flüsse und Küstenwasser schwimmen und dort fressen. Überflutungen machen "
+                  "ihnen nichts mehr aus.", {"SwimFLAT": 2, "FitnessFLAT": 0.002}, "amphibisch")
+# ---------------------------------------------------------------- Gemeinschaft
+abwehr = _mut("abwehr", "Abwehrkräfte", "-65 % Tod durch Seuchen",
+              "Seuchen treffen die Herde kaum noch und stecken sie seltener an. Wichtig für große, dichte Bestände.",
+              {}, "abwehr")
+duenger = _mut("duenger", "Bodenpfleger", "verbessert den Boden",
+               "Wo die Herde lebt, wird der Boden mit der Zeit fruchtbarer: es wächst bis zu doppelt so viel Futter. "
+               "Davon haben alle etwas - auch die Nachbarn.", {}, "duenger")
+symbiose = _mut("symbiose", "Symbiose", "+0,7 % Verm./s neben 2 eigenen Arten",
+                "Lebt die Herde neben mindestens zwei anderen deiner Arten, hilft man sich gegenseitig und vermehrt sich "
+                "schneller. Belohnt dichte, gemischte Lebensräume.", {}, "symbiose")
+
+ALLE_MUTATIONEN = (robust, genuegsam, kinderreich, flink, wendig, schlau, scharfsinnig, stark, gefraessig,
+                   wandelbar, klimafest, amphibisch, abwehr, duenger, symbiose)
+MUTATION_NACH_NAME = {m["Name"]: m for m in ALLE_MUTATIONEN}
 
 
 def anzeigeName(name):
-    return ANZEIGENAMEN.get(name, name)
+    return MUTATION_NACH_NAME[name]["Anzeige"] if name in MUTATION_NACH_NAME else name

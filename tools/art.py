@@ -9,6 +9,7 @@ BLUSH = (255, 150, 150, 170)
 WHITE = (255, 255, 255, 255)
 
 FONT_CANDIDATES = [
+    os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "resources", "fonts", "Fredoka-SemiBold.ttf"),
     "/System/Library/Fonts/Supplemental/Arial Rounded Bold.ttf",
     "/System/Library/Fonts/Supplemental/Comic Sans MS Bold.ttf",
     "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",

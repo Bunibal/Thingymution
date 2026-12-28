@@ -1,107 +1,118 @@
+"""Die Tiere. Ein Lebewesen-Objekt ist eine Herde: popGroesse Tiere mit gemeinsamem Hunger, Genen und Mutationen."""
+import math
 import random
+
+import oekologie
 from helpfunctions import *
 from animalstats import *
 from gameconstants import *
 from terrainstats import *
 from mutations import *
 
+
 class Lebewesen:
     desc = "basicLebewesen"
     basestats = None
+    fressTempo = 0.5  # so viel langsamer bewegt sich die Herde beim Grasen
 
-    def __init__(self, game, startpos=(400, 400), startangle=None, info=None):
+    def __init__(self, game, startpos=(400, 400), startangle=None, info=None, eltern=None):
+        """info = (Hunger, Alter, Mutationen, mutierteStats, Anzahl); eltern = Herde, von der sie sich abspaltet."""
         self.game = game
         self.posx, self.posy = startpos
-        self.speed = self.standardSpeed = 20
-        self.vx, self.vy = (0,0)
+        self.vx, self.vy = (0, 0)
         self.speedMultEssen = 1
         self.speedMultTerrain = 1
-        self.angle = startangle
-        if startangle == None:
-            startangle = random.random() * 360
-        self.changeAngle(startangle, True)
-        if info == None:
-            self.hunger = STARTHUNGER  # Durchschnittlicher Hunger der Lebewesen
-            self.alter = 1
-            self.mutationen = []
-            self.mutierteStats = {}
+        self.changeAngle(random.random() * 360 if startangle is None else startangle, True)
+        if info is None:
+            self.hunger, self.alter = STARTHUNGER, 1
+            self.mutationen, self.mutierteStats = [], {}
             self.popGroesse = self.basestats["Startpop"]
         else:
             self.hunger, self.alter, self.mutationen, self.mutierteStats, self.popGroesse = info
-        ## self.wachstumsf = 2
-        self.direction = getSpeeds(1, startangle)
         self.vorherigesterrain = None
         self.terraincounter = 0
         self.affinitaet = []
-        self.survivalin = []
         self.alive = True
-        # self.swim = 0
         self.imFlug = False
         self.hunt = False
         self.testForTerrain()
         self.tile = getTile(startpos)
         self.game.tileMatrix[self.tile[0]][self.tile[1]]["Lebewesen"].append(self)
-        self.pflanzenfresser = True
-        self.fleischfresser = False
-        # self.standardStaerke = 0
-        # self.staerke = self.standardStaerke
-        # self.erlaubteTerrains = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]
         self.opferImAuge = None
-        self.geboren = self.game.frames
-        self.lastAttack = self.game.frames
-        self.naechsteSuche = self.game.frames  # wann ein Raeuber wieder nach Beute schaut
-        self.naechsteUeberlegung = self.game.frames + random.randrange(FPSGAME)  # Intelligenz: siehe klugHandeln
-        self.fluchtBis = self.wachsamBis = -1
+        jetzt = self.game.frames
+        self.geboren = self.lastAttack = self.naechsteSuche = self.lastAngleChange = jetzt
+        self.naechsteUeberlegung = jetzt + random.randrange(FPSGAME)  # Intelligenz: siehe klugHandeln
+        self.fluchtBis = self.wachsamBis = self.wanderBis = -1
         self.bau = None            # eigener Bau (siehe klugHandeln)
-        self.grabStart, self.grabPos = self.game.frames, startpos
+        self.grabStart, self.grabPos = jetzt, startpos
         self.verstecktBis = self.versteckStart = -1  # im Bau: unsichtbar und nicht angreifbar
         self.zielBau = None        # Bau, zu dem die Herde gerade flieht
-        self.lastAngleChange = self.game.frames
-        # mutierteStats wurde oben gesetzt (bei Teilung von der Elternherde uebernommen)
+        self.dammStart = jetzt     # Biber: Baubeginn des naechsten Damms
+        # Gene, Unterart, Gesundheit, Erfahrung
+        self.krankBis = -1
+        self.immunBis = -1
+        self.enge = 0.0            # Gedraenge im Revier: 0 = genug Platz (setzt Game.sekunde)
+        self.symbiose = False      # lebt gerade neben zwei anderen eigenen Arten
+        self.naechsteAuslese = jetzt + random.randrange(oekologie.EVOLUTION_TAKT * FPSGAME)
+        if eltern is None:
+            self.gene = oekologie.geneMutieren([0.0] * len(oekologie.GENE), 0.25)
+            self.unterart = None
+            self.generation = 1
+        else:
+            tempo = 1.8 if eltern.kann("wandelbar") else 1.0
+            self.gene = oekologie.geneNachTeilung(eltern.gene, self.popGroesse, tempo)
+            self.unterart = eltern.unterart
+            self.generation = eltern.generation + 1
+            self.krankBis, self.immunBis = eltern.krankBis, eltern.immunBis
+        self.faehigkeiten = {MUTATION_NACH_NAME[m]["Faehigkeit"] for m in self.mutationen
+                             if "Faehigkeit" in MUTATION_NACH_NAME.get(m, {})}
         self.stats = {}
         self.updateStats()
 
+    # ---------------------------------------------------------------- Namen
+    def artName(self):
+        return oekologie.artName(self.desc, self.unterart)
+
+    def kann(self, faehigkeit):
+        return faehigkeit in self.faehigkeiten
+
+    # ---------------------------------------------------------------- Bewegung
     def moveBy(self, x, y):
         # nie ueber den Kartenrand hinaus (sonst stuerzt das Spiel beim naechsten Feldzugriff ab)
         self.posx = min(max(self.posx + x, 0.0), 16 * self.game.tilenbrx - 0.01)
         self.posy = min(max(self.posy + y, 0.0), 16 * self.game.tilenbry - 0.01)
 
+    def ausserhalb(self, x, y):
+        return x < 0 or y < 0 or x > 16 * self.game.tilenbrx - 0.1 or y > 16 * self.game.tilenbry - 0.1
+
+    def umdrehen(self):
+        self.changeAngle(180 + random.uniform(-35, 35))
+        self.vx, self.vy = mult(self.direction, self.getRealSpeed())
+        neu = (self.posx + self.vx / CFPSGAME, self.posy + self.vy / CFPSGAME)
+        if not self.imFlug and not self.ausserhalb(*neu) and not self.begehbar(self.game.getTerrain(neu)):
+            self.vx = self.vy = 0  # auch dort geht es nicht weiter: kurz stehen bleiben
+
     def moveComplex(self):
         self.vx, self.vy = mult(self.direction, self.getRealSpeed())
+        tileVorher, terrainVorher = self.tile, self.terrain
         self.testForTerrain()
-        tileVorher = self.tile
-        terrainVorher = self.terrain
-        newposx = self.posx +  self.vx / CFPSGAME
-        newposy = self.posy +  self.vy / CFPSGAME
-        verkackt = False # Ob das Tier umdrehen muss
-        if newposx < 0 or newposy < 0 or newposx > 16 * self.game.tilenbrx - 0.1 or newposy > 16 * self.game.tilenbry - 0.1:
-            self.changeAngle(180)
-            self.vx, self.vy = mult(self.direction, self.getRealSpeed())
-            newposx = self.posx + self.vx / CFPSGAME
-            newposy = self.posy + self.vy / CFPSGAME
-            verkackt = True
-        else:
-            newTerrain = self.game.getTerrain((newposx, newposy))
-            toedlich = not self.terrainValid(newTerrain) or (SWIMIN[newTerrain] > self.getSwim() and not self.imFlug)
-            # Intelligenz: mit Wahrscheinlichkeit 1 - 2^-Int passt die Herde auf, wohin sie laeuft
-            aufmerksam = random.random() > np.power(2.0, -self.getInt())
-            if toedlich:
-                if not aufmerksam:  # nicht aufgepasst: ein Teil faellt hinein und ertrinkt, der Rest dreht um
-                    self.changePop(-max(1, round(self.popGroesse * ERTRINKEN)))
-                verkackt = True
-            elif aufmerksam and terrainVorher in self.affinitaet and newTerrain not in self.affinitaet:
-                verkackt = True  # bleibt im gewohnten Gelaende
-            if verkackt:
-                self.changeAngle(180)
-                self.vx, self.vy = mult(self.direction, self.getRealSpeed())  # sonst laeuft sie noch 3 Frames weiter
-                newposx = self.posx + self.vx / CFPSGAME
-                newposy = self.posy + self.vy / CFPSGAME
-        self.tile = getTile((self.posx, self.posy))
-        if verkackt:
-        # Falls es nochmal raus is, is das Tier in einer Ecke, wird ins Zentrum geschickt
-            if newposx < 0 or newposy < 0 or newposx > 16 * self.game.tilenbrx - 0.1 or newposy > 16 * self.game.tilenbry - 0.1:
+        newposx = self.posx + self.vx / CFPSGAME
+        newposy = self.posy + self.vy / CFPSGAME
+        if self.ausserhalb(newposx, newposy):
+            self.umdrehen()
+            if self.ausserhalb(self.posx + self.vx / CFPSGAME, self.posy + self.vy / CFPSGAME):  # in einer Ecke
                 self.changeAngle(calcAngle(abst(self.getPos(), mult(self.game.tilenbr, 8))), True)
-                print("Ins Zentrum geschickt, weil in der Ecke.")
+        elif self.vx or self.vy:
+            newTerrain = self.game.getTerrain((newposx, newposy))
+            if not self.imFlug and newTerrain != self.terrain:
+                if not self.begehbar(newTerrain):
+                    if not self.aufmerksam():  # nicht aufgepasst: ein Teil ertrinkt, der Rest dreht um
+                        self.changePop(-max(1, round(self.popGroesse * ERTRINKEN)))
+                    self.umdrehen()
+                elif (terrainVorher in self.affinitaet and newTerrain not in self.affinitaet
+                      and self.game.frames > self.wanderBis and self.aufmerksam()):
+                    self.umdrehen()  # bleibt im gewohnten Gelaende
+        self.tile = getTile((self.posx, self.posy))
         if tileVorher != self.tile:
             self.game.tileMatrix[self.tile[0]][self.tile[1]]["Lebewesen"].append(self)
             self.game.tileMatrix[tileVorher[0]][tileVorher[1]]["Lebewesen"].remove(self)
@@ -109,19 +120,65 @@ class Lebewesen:
     def move(self):
         self.moveBy(self.vx / FPSGAME, self.vy / FPSGAME)
 
+    def umherlaufen(self):
+        """Ab und zu ein wenig die Richtung aendern."""
+        if self.game.frames >= self.lastAngleChange + self.stats["Decinterval"] * FPSGAME:
+            self.lastAngleChange = self.game.frames
+            self.changeAngle(random.random() * 90 - 45)
+
+    def hinlaufen(self, ziel):
+        self.changeAngle(calcAngle(abst(self.getPos(), ziel)), True)
+        self.lastAngleChange = self.game.frames
+
+    # ---------------------------------------------------------------- Takt
+    def verhalten(self):
+        """Was die Art tut (fressen, jagen, ...); von den Unterklassen festgelegt."""
+
     def everyComplexFrame(self):
+        if self.schlaeft():  # Winterschlaf
+            self.speedMultEssen = 0
+        else:
+            self.verhalten()
         self.populationAnpassen()
         self.reactToTerrain()
-        self.klugHandeln()
-        self.moveComplex()
-        self.randomteilen()
+        if self.alive:
+            self.entwickeln()
+            self.klugHandeln()
+            self.moveComplex()
+            self.randomteilen()
+
+    def everySimpleFrame(self):
+        self.move()
+
+    def schlaeft(self):
+        return bool(self.basestats.get("Winterschlaf")) and self.game.jahreszeitIndex() == 3
+
+    # ---------------------------------------------------------------- Evolution
+    def entwickeln(self):
+        """Natuerliche Auslese: alle paar Sekunden passen sich die Gene ein Stueck an Klima und Futter an."""
+        if self.game.frames < self.naechsteAuslese:
+            return
+        self.naechsteAuslese = self.game.frames + oekologie.EVOLUTION_TAKT * FPSGAME
+        temp = self.game.getTemp(self.terrain, self.tile)
+        oekologie.auslese(self.gene, (temp - self.stats["OptimalTemp"]) / self.stats["Temprange"],
+                          self.hunger / self.getHungerResistence(), 2.2 if self.kann("wandelbar") else 1.0)
+        self.genePruefen()
+
+    def genePruefen(self):
+        """Nach einer Aenderung der Gene: Werte neu berechnen und pruefen, ob eine Unterart entstanden ist."""
+        self.updateStats()
+        if self.popGroesse >= oekologie.UNTERART_HERDE or self.unterart is not None:
+            neu = oekologie.unterartVon(self.gene, self.unterart)
+            if neu != self.unterart:
+                self.unterart = neu
+                if neu is not None:
+                    self.game.neueUnterart(self)
 
     # ---------------------------------------------------------------- Intelligenz
     def aufmerksam(self):
         """Mit Wahrscheinlichkeit 1 - 2^-Int passt die Herde auf (Int 0: nie, Int 2: 75 %, Int 5: 97 %)."""
         return random.random() > 2.0 ** -self.getInt()
 
-    # ---------------------------------------------------------------- Baue
     def istVersteckt(self):
         return self.game.frames < self.verstecktBis
 
@@ -141,13 +198,22 @@ class Lebewesen:
             return  # Hoechstzahl erreicht: vorhandene Baue mitbenutzen
         if normabst(self.getPos(), self.grabPos) > 96:
             self.grabStart, self.grabPos = self.game.frames, self.getPos()
-        elif self.game.frames - self.grabStart > BAU_SEKUNDEN * FPSGAME and self.terrainValid(self.terrain) \
-                and SWIMIN[self.terrain] == 0:
+        elif self.game.frames - self.grabStart > BAU_SEKUNDEN * FPSGAME and SWIMIN[self.terrain] == 0:
             self.bau = self.game.bauGraben(self)
 
+    def bedroht(self):
+        """Naechster Raeuber, der diese Herde jagt oder schon ganz nah ist, im Umkreis von (2 + Int) Feldern."""
+        feind, abstand = None, 16 * (2 + self.getInt())
+        for t in self.game.raeuberVon(self.desc):
+            if t.alive and abs(t.posx - self.posx) < abstand and abs(t.posy - self.posy) < abstand:
+                d = normabst(self.getPos(), t.getPos())
+                # nur echte Gefahr (sonst flieht eine kluge Herde dauernd und kommt nicht mehr zum Fressen)
+                if d < abstand and (t.opferImAuge is self or d < 40) and not t.schlaeft():
+                    feind, abstand = t, d
+        return feind
+
     def klugHandeln(self):
-        """Einmal pro Sekunde: aufmerksame Herden fliehen vor Raeubern (in ihren Bau, falls einer nah ist)
-        oder suchen gezielt Futter; nebenbei graben kluge Beutetiere Baue."""
+        """Einmal pro Sekunde: vor Raeubern fliehen (in den Bau, falls einer nah ist), wandern, Futter suchen, graben."""
         if self.zielBau is not None:  # auf dem Weg in den Bau: jedes Mal pruefen, ob angekommen
             if self.zielBau not in self.game.baue:
                 self.zielBau = None
@@ -157,216 +223,276 @@ class Lebewesen:
                 self.versteckStart = self.game.frames
                 self.zielBau = None
             else:
-                self.changeAngle(calcAngle(abst(self.getPos(), self.zielBau["pos"])), True)
+                self.hinlaufen(self.zielBau["pos"])
         if self.game.frames < self.naechsteUeberlegung:
             return
         self.naechsteUeberlegung = self.game.frames + FPSGAME
         self.bauPruefen()
-        if not self.aufmerksam():
+        self.lebensraumGestalten()
+        if self.kann("symbiose"):
+            self.symbiose = self.game.nachbarArten(self) >= 2
+        if self.schlaeft():
             return
-        # 1. Flucht: naechster Raeuber, der diese Art frisst, im Umkreis von (2 + Int) Feldern
-        radius = 16 * (2 + self.getInt())
-        feind, abstand = None, radius
-        r = int(radius // 16) + 1
-        for x in range(self.tile[0] - r, self.tile[0] + r + 1):
-            for y in range(self.tile[1] - r, self.tile[1] + r + 1):
-                for t in self.game.getLivingThingsInTile((x, y)):
-                    if t.alive and self.desc in t.basestats["Targets"]:
-                        d = normabst(self.getPos(), t.getPos())
-                        # nur echte Gefahr: der Raeuber jagt genau diese Herde oder ist schon ganz nah
-                        # (sonst flieht eine kluge Herde dauernd und kommt nicht mehr zum Fressen)
-                        if d < abstand and (t.opferImAuge is self or d < 40):
-                            feind, abstand = t, d
-        if self.istVersteckt():
-            # Gefahr noch da: drin bleiben, aber hoechstens VERSTECK_MAX Sekunden am Stueck (sonst verhungert sie)
-            if feind is not None and self.game.frames - self.versteckStart < VERSTECK_MAX * FPSGAME:
-                self.verstecktBis = self.game.frames + VERSTECK_SEKUNDEN * FPSGAME
-            return
-        if feind is not None:
-            bau = self.game.naechsterBau(self, BAU_RADIUS * 16)
-            if bau is not None:  # lieber in den Bau als nur weg
-                self.zielBau = bau
-                self.changeAngle(calcAngle(abst(self.getPos(), bau["pos"])), True)
-                self.lastAngleChange = self.game.frames
-                self.fluchtBis = self.game.frames + FLUCHTSEKUNDEN * FPSGAME
-                self.wachsamBis = self.game.frames + WACHSAM_SEKUNDEN * FPSGAME
+        if self.aufmerksam():
+            feind = self.bedroht()
+            if self.istVersteckt():
+                # Gefahr noch da: drin bleiben, aber hoechstens VERSTECK_MAX Sekunden (sonst verhungert sie)
+                if feind is not None and self.game.frames - self.versteckStart < VERSTECK_MAX * FPSGAME:
+                    self.verstecktBis = self.game.frames + VERSTECK_SEKUNDEN * FPSGAME
                 return
-            self.changeAngle(calcAngle(abst(feind.getPos(), self.getPos())), True)  # weg vom Raeuber
-            self.lastAngleChange = self.game.frames
-            self.fluchtBis = self.game.frames + FLUCHTSEKUNDEN * FPSGAME   # kurzer Sprint
-            self.wachsamBis = self.game.frames + WACHSAM_SEKUNDEN * FPSGAME  # weicht besser aus
-            return
-        # 2. Futter suchen: hungrige Pflanzenfresser auf fast leerem Feld steuern das beste Feld in der Naehe an
-        if self.isHerbivore() and self.hunger > 0.3 and self.game.getPflanzenEssen(self.tile) < 0.3:
-            weite = 1  # nur Nachbarfelder: sonst draengen sich alle Herden auf demselben besten Feld
-            bestes, menge = None, self.game.getPflanzenEssen(self.tile) + 0.3
-            for x in range(self.tile[0] - weite, self.tile[0] + weite + 1):
-                for y in range(self.tile[1] - weite, self.tile[1] + weite + 1):
-                    if 0 <= x < self.game.tilenbrx and 0 <= y < self.game.tilenbry and (x, y) != self.tile:
-                        essen = self.game.getPflanzenEssen((x, y))
-                        if essen > menge and self.erreichbar((x * 16 + 8, y * 16 + 8)):
-                            bestes, menge = (x * 16 + 8, y * 16 + 8), essen
-            if bestes is not None:
-                self.changeAngle(calcAngle(abst(self.getPos(), bestes)), True)
-                self.lastAngleChange = self.game.frames
+            if feind is not None:
+                self.fluchtBis = self.game.frames + FLUCHTSEKUNDEN * FPSGAME   # kurzer Sprint
+                self.wachsamBis = self.game.frames + WACHSAM_SEKUNDEN * FPSGAME  # weicht besser aus
+                bau = self.game.naechsterBau(self, BAU_RADIUS * 16)
+                if bau is not None:
+                    self.zielBau = bau
+                    self.hinlaufen(bau["pos"])
+                else:  # weg vom Raeuber
+                    self.changeAngle(calcAngle(abst(feind.getPos(), self.getPos())), True)
+                    self.lastAngleChange = self.game.frames
+                return
+        if self.opferImAuge is None and self.game.frames > self.wanderBis:
+            if self.faehrteAufnehmen():
+                return
+            self.futterSuchen()
+            self.wandern()
 
-    def everySimpleFrame(self):
-        self.move()
+    def futterSuchen(self):
+        """Hungrige Pflanzenfresser auf fast leerem Feld steuern das beste Nachbarfeld an."""
+        if not self.isHerbivore() or self.hunger < 0.25:
+            return
+        hier = self.game.getPflanzenEssen(self.tile)
+        if hier >= 0.25:
+            return
+        bestes, menge = None, hier + 0.15
+        tx, ty = self.tile
+        for x in range(max(0, tx - 1), min(self.game.tilenbrx, tx + 2)):
+            for y in range(max(0, ty - 1), min(self.game.tilenbry, ty + 2)):
+                essen = self.game.getPflanzenEssen((x, y))
+                if essen > menge and self.erreichbar((x * 16 + 8, y * 16 + 8)):
+                    bestes, menge = (x * 16 + 8, y * 16 + 8), essen
+        if bestes is not None:
+            self.hinlaufen(bestes)
+
+    def faehrteAufnehmen(self):
+        """Hungrige Jaeger riechen Beute weit ueber ihre Sichtweite hinaus und ziehen in ihre Richtung."""
+        if not self.getAttackList() or self.hunger < 0.45 * self.getHungerResistence() or random.random() > 0.6:
+            return False
+        beste, abstand = None, 16 * FAEHRTE_WEITE
+        for art in self.getAttackList():
+            for t in self.game.herdenNachArt.get(art, ()):
+                if t.alive:
+                    d = normabst(self.getPos(), t.getPos()) / (1 + min(t.popGroesse, 20) / 20)  # grosse Herden riechen staerker
+                    if d < abstand and self.erreichbar(t.getPos()) and not self.game.geschuetzt(t.tile):
+                        beste, abstand = t, d
+        if beste is None:
+            return False
+        self.hinlaufen(beste.getPos())
+        self.wanderBis = self.game.frames + 4 * FPSGAME
+        self.lastAngleChange = self.wanderBis
+        return True
+
+    def lebensraumGuete(self, pos):
+        """Wie gut es sich an pos leben laesst: Klima und (fuer Pflanzenfresser) Futter."""
+        tile = getTile(pos)
+        abweichung = (self.game.getTemp(self.game.getTerrain(pos), tile) - self.stats["OptimalTemp"]) / self.stats["Temprange"]
+        guete = -abweichung * abweichung
+        if self.isHerbivore():
+            guete += 1.2 * min(1.0, self.game.getPflanzenEssen(tile))
+        return guete
+
+    def wandern(self):
+        """Wird es zu heiss, zu kalt oder zu karg, zieht die Herde in Richtung des besten Lebensraums in Sichtweite."""
+        if random.random() > 0.25 + 0.1 * self.getInt() or self.getRealFitness() >= 1.0:
+            return
+        beste, guete = None, self.lebensraumGuete(self.getPos()) + 0.25
+        start = random.random() * math.pi
+        for k in range(8):
+            weite = 16 * random.uniform(2, WANDER_WEITE)
+            pos = (self.posx + weite * math.cos(start + k * math.pi / 4), self.posy + weite * math.sin(start + k * math.pi / 4))
+            if not self.ausserhalb(*pos) and self.erreichbar(pos):
+                g = self.lebensraumGuete(pos)
+                if g > guete:
+                    beste, guete = pos, g
+        if beste is not None:
+            self.hinlaufen(beste)
+            self.wanderBis = self.game.frames + WANDER_SEKUNDEN * FPSGAME
+            self.lastAngleChange = self.wanderBis  # solange geradeaus
+
+    def lebensraumGestalten(self):
+        """Bienen bestaeuben, Biber bauen Daemme, "Duenger"-Herden verbessern den Boden."""
+        if self.basestats.get("Bestaeuber"):
+            self.game.bestaeuben(self.tile)
+        if self.kann("duenger"):
+            self.game.duengen(self.tile, 0.012)
+        if self.basestats.get("Dammbauer") and self.popGroesse >= 3:
+            if self.game.frames - self.dammStart > DAMM_SEKUNDEN * FPSGAME:
+                self.dammStart = self.game.frames
+                self.game.dammBauen(self)
+
+    # ---------------------------------------------------------------- Fressen und Vermehren
+    def grasen(self, mindestens=0.01):
+        if self.game.getPflanzenEssen(self.tile) > mindestens and self.hunger > 0.02 and self.game.frames > self.wanderBis:
+            self.speedMultEssen = self.fressTempo
+            self.pflanzenfressen()
+        else:
+            self.speedMultEssen = 1
 
     def pflanzenfressen(self):
         if self.isHerbivore() and self.alive:
-            kapazitaet = self.hunger * self.popGroesse
-            verfuegbar = self.game.getPflanzenEssen(getTile(self.getPos()))
-            essenMenge = min(kapazitaet, verfuegbar,
-                             self.getEatSpeed() * self.popGroesse / CFPSGAME)
-            self.game.essePflanzen(getTile(self.getPos()), essenMenge, 0)
-            self.hunger -= essenMenge / self.popGroesse
+            menge = min(self.hunger * self.popGroesse, self.game.getPflanzenEssen(self.tile),
+                        self.getEatSpeed() * self.popGroesse / CFPSGAME)
+            self.game.essePflanzen(self.tile, menge)
+            self.hunger -= menge / self.popGroesse
 
     def populationAnpassen(self):
-        zeitVerg = 1 / CFPSGAME
-        if self.alive:
-            # Wahrscheinlichkeit, dass ein Mitglied sich vermehrt
-            w = self.getRealFitness()
-            baseP = (0.001 * min(0, (1 - abs(w - 1))) * zeitVerg) * self.popGroesse
-            if w >= 1:
-                pEinesMehr = baseP + ((w - 1) * zeitVerg) * self.popGroesse
-                pEinesWeniger = baseP
-            else:
-                pEinesWeniger = baseP + (1 - w) * zeitVerg * self.popGroesse
-                pEinesMehr = baseP
-            einsMehr = int(random.random() < pEinesMehr)
-            aenderung = einsMehr - int(random.random() < pEinesWeniger)
-            ruhe = 0.3 if self.istVersteckt() else 1  # im Bau: ruhen und von Vorraeten zehren
-            self.hunger += (ruhe * self.getHungerpersecNow() / CFPSGAME) + einsMehr / self.popGroesse
-            self.changePop(aenderung)
+        if not self.alive:
+            return
+        w = self.getRealFitness()
+        aenderung = 0
+        if random.random() < abs(w - 1) / CFPSGAME * self.popGroesse:
+            aenderung = 1 if w >= 1 else -1
+        ruhe = 0.3 if self.istVersteckt() else 0.12 if self.schlaeft() else 1  # von Vorraeten zehren
+        self.hunger += ruhe * self.getHungerpersecNow() / CFPSGAME
+        if aenderung == 1:
+            self.hunger += 1 / self.popGroesse  # Nachwuchs grosszuziehen macht hungrig
+        elif aenderung == -1:
+            self.game.aasLegen(self.tile, self.desc, 0.6 * self.getSize())
+        self.changePop(aenderung)
 
     def randomteilen(self):
-        if self.popGroesse >= self.getSplitpop() and 1 == random.randint(1, int(10 * CFPSGAME)):
-            groesse = random.randint(1, int(self.popGroesse) - 1)
-            starta = random.randint(0, 359)
-            self.game.addCreature(type(self), (self.posx, self.posy), self.player, starta,
-                [self.hunger, self.alter, self.mutationen[:], self.mutierteStats.copy(), groesse])
+        if self.popGroesse >= self.getSplitpop() and random.random() < 0.1 / CFPSGAME:
+            groesse = random.randint(max(1, int(self.popGroesse * 0.25)), int(self.popGroesse * 0.5))
+            self.game.addCreature(type(self), (self.posx, self.posy), self.player, random.randint(0, 359),
+                                  [self.hunger, self.alter, self.mutationen[:], self.mutierteStats.copy(), groesse], self)
             self.popGroesse -= groesse
 
+    # ---------------------------------------------------------------- Mutationen und Werte
     def addMutation(self, mutation):
         self.mutationen.append(mutation["Name"])
-        for stat in mutation["Stats"]:
-            if stat in self.mutierteStats:
-                self.mutierteStats[stat] += mutation["Stats"][stat]
-            else:
-                self.mutierteStats[stat] = mutation["Stats"][stat]
-            for endung in ("FLAT", "BASE"):  # z.B. "IntFLAT" veraendert den Stat "Int"
-                if stat.endswith(endung):
-                    stat = stat[:-len(endung)]
-            if stat in self.basestats:  # z.B. "SpeedFLY" gibt es nur bei Fliegern
-                self.updateStats(stat)
+        for stat, wert in mutation["Stats"].items():
+            self.mutierteStats[stat] = self.mutierteStats.get(stat, 0) + wert
+        if "Faehigkeit" in mutation:
+            self.faehigkeiten.add(mutation["Faehigkeit"])
+        self.updateStats()
 
-    def updateStats(self, stat = "all"):
-        if stat == "all":
-            for s in STATS:
-                self.updateStats(s)
-                if self.canFly() and s + "FLY" in self.basestats:
-                    self.updateStats(s + "FLY")
-                if self.isHunter() and s + "HUNT" in self.basestats:
-                    self.updateStats(s + "HUNT")
-        else:
-            base = flat = 0
-            factor = 1
-            if stat + "BASE" in self.mutierteStats:
-                base = self.mutierteStats[stat+"BASE"]
-            if stat in self.mutierteStats: # das heisst multiplikation
-                factor = 1 + self.mutierteStats[stat]
-            if stat + "FLAT" in self.mutierteStats:
-                flat = self.mutierteStats[stat + "FLAT"]
-            self.stats[stat] = (self.basestats[stat] + base) * factor + flat
+    def updateStats(self):
+        """Grundwerte -> Mutationen -> Gene. Endungen: ohne = Prozent, BASE = Grundwert, FLAT = fester Wert dazu."""
+        mut = self.mutierteStats
+        for basis in STATS:
+            for stat in (basis, basis + "FLY", basis + "HUNT"):
+                if stat in self.basestats:
+                    self.stats[stat] = (self.basestats[stat] + mut.get(stat + "BASE", 0)) * (1 + mut.get(stat, 0)) \
+                        + mut.get(stat + "FLAT", 0)
+        oekologie.geneAufStats(self.gene, self.stats)
 
+    def getMutationNames(self):
+        return list(self.mutationen)
+
+    # ---------------------------------------------------------------- Gelaende
     def testForTerrain(self):
         self.terrain = self.game.getTerrain((self.posx, self.posy))
 
     def reactToTerrain(self):
-        # self.testForTerrain() # Wahrscheinlich unnötig, verlangsamt
         if self.vorherigesterrain == self.terrain:
             self.terraincounter += 1
             if self.terraincounter > ANPASSUNGSEKUNDEN * CFPSGAME and self.terrain not in self.affinitaet:
-                i = random.randint(1, ANPASSUNGSCHANCE)
-                if i == 1:
+                if random.randint(1, ANPASSUNGSCHANCE) == 1:
                     self.affinitaet.append(self.terrain)
                     self.terraincounter = 0
         else:
             self.terraincounter = 0
-            if not self.terrainValid(self.terrain):
+        if not self.imFlug and not self.begehbar(self.terrain):
+            if self.canFly():
+                self.imFlug = True
+            else:
                 self.alive = False
-        if SWIMIN[self.terrain] > self.getSwim() and not self.imFlug:
-            self.alive = False
-        self.speedMultTerrain = self.getSpeedMultInTerrain()
-        if self.imFlug:
-            self.speedMultTerrain = 1
+        self.speedMultTerrain = 1 if self.imFlug else self.getSpeedMultInTerrain()
         self.vorherigesterrain = self.terrain
 
-
-    def getMutationNames(self):
-        return list(self.mutationen)  # mutationen enthaelt schon die Namen
-
-    def tierfressen(self, arten):
-        if self.isCarnivore() and self.alive:
-            kapazitaet = self.hunger * self.popGroesse
-            essenMenge = min(kapazitaet, self.getEatSpeed() * self.popGroesse / CFPSGAME)
-            gegessen = 0
-            for stueck in self.game.getFrischFleischInfo(self.tile):
-                if stueck[1] in arten:
-                    if stueck[3] > essenMenge - gegessen:
-                        stueck[3] -= essenMenge - gegessen
-                        gegessen = essenMenge
-                    else:
-                        gegessen += stueck[3]
-                        self.game.tileMatrix[self.tile[0]][self.tile[1]]["FrischFleisch"].remove(stueck)
-            self.hunger -= gegessen / self.popGroesse
-
-    def angriff(self, anderesObj, menge):
-        if anderesObj.istVersteckt():
-            return  # im Bau nicht erreichbar
-        if self.alive and (self.game.frames - self.lastAttack) > FPSGAME:  # hoechstens ein Angriff pro Sekunde
-            self.lastAttack = self.game.frames
-            menge = min(self.popGroesse, menge)
-            self.hunger += ANGRIFFHUNGER * menge / self.popGroesse
-            self.game.kampfaustragen(self, anderesObj, menge)
-
-    def findeOpfer(self, searchsize):
-        opfer = None
-        minabstand = 320 * searchsize + 1
-        # Intelligenz: aufmerksame Jaeger lassen Beute links liegen, die mindestens so stark ist wie sie selbst
-        wählerisch = self.aufmerksam()
-        for xtile in range(self.tile[0] - searchsize, self.tile[0] + searchsize + 1):
-            for ytile in range(self.tile[1] - searchsize, self.tile[1] + searchsize + 1):
-                for moegl in self.game.getLivingThingsInTile((xtile, ytile)):
-                    if (normabst(self.getPos(), moegl.getPos()) < minabstand and moegl.desc in self.getAttackList()
-                            and self.erreichbar(moegl.getPos())
-                            and not (wählerisch and moegl.getPower() > self.getPower())
-                            and not moegl.istVersteckt()):
-                        opfer = moegl
-                        minabstand = normabst(self.getPos(), moegl.getPos())  # war vertippt -> nicht die naechste Beute
-        return opfer
+    def begehbar(self, terrain):
+        """Kann die Herde hier stehen oder schwimmen?"""
+        if SWIMIN[terrain] > self.getSwim():
+            return False
+        return self.terrainValid(terrain) or (SWIMIN[terrain] > 0 and self.getSwim() > self.basestats["Swim"])
 
     def erreichbar(self, pos):
         """Kann das Tier dorthin, ohne zu ertrinken? (Flieger koennen ueberall hin)"""
-        if self.canFly():
-            return True
-        terrain = self.game.getTerrain(pos)
-        return self.terrainValid(terrain) and SWIMIN[terrain] <= self.getSwim()
+        return bool(self.canFly()) or self.begehbar(self.game.getTerrain(pos))
+
+    def terrainValid(self, terrain):
+        v = self.basestats["ValidTerrains"]
+        return v == "all" or terrain in v
+
+    def getSpeedMultInTerrain(self):
+        return SPEEDIN[self.terrain]
+
+    def fliegen(self):
+        self.imFlug = True
+
+    def nichtFliegen(self):
+        # nicht ueber Wasser oder verbotenem Gelaende landen (sonst ertrinkt die Herde sofort)
+        if self.begehbar(self.terrain):
+            self.imFlug = False
+
+    # ---------------------------------------------------------------- Jagd
+    def beuteArten(self):
+        """Fleisch, das diese Art frisst (None = jedes, fuer Aasfresser)."""
+        return None if self.basestats.get("Aasfresser") else self.basestats["Targets"]
+
+    def tierfressen(self):
+        if self.isCarnivore() and self.alive:
+            menge = min(self.hunger * self.popGroesse, self.getEatSpeed() * self.popGroesse / CFPSGAME)
+            self.hunger -= self.game.esseFleisch(self.tile, menge, self.beuteArten()) / self.popGroesse
+
+    def fleischHier(self):
+        return self.game.getFrischFleischMenge(self.tile, self.beuteArten())
+
+    def angriff(self, beute):
+        if beute.istVersteckt() or self.game.geschuetzt(beute.tile):
+            return
+        if self.alive and (self.game.frames - self.lastAttack) > FPSGAME:  # hoechstens ein Angriff pro Sekunde
+            self.lastAttack = self.game.frames
+            # nur so viele reissen, wie die Herde satt machen (mindestens eins); die Haelfte entkommt immer
+            bedarf = math.ceil(1.3 * self.hunger * self.popGroesse / max(0.1, beute.getSize()))
+            menge = max(1, min(int(self.popGroesse) * (3 if beute.getSize() < 2 else 1), math.ceil(beute.popGroesse * 0.5), bedarf))
+            self.hunger += ANGRIFFHUNGER * min(menge, self.popGroesse) / self.popGroesse
+            self.game.kampfaustragen(self, beute, menge)
+
+    def angriffUeberstanden(self, verluste):
+        """Wer davonkommt, war besser getarnt oder schneller: beides vererbt sich."""
+        anteil = 0.05 + 0.25 * verluste / (self.popGroesse + verluste)
+        self.gene[oekologie.TARNUNG] = min(oekologie.GEN_MAX, self.gene[oekologie.TARNUNG] + anteil)
+        self.gene[oekologie.TEMPO] = min(oekologie.GEN_MAX, self.gene[oekologie.TEMPO] + 0.4 * anteil)
+
+    def findeOpfer(self, sicht):
+        opfer, minabstand = None, 16 * sicht + 1
+        # Intelligenz: aufmerksame Jaeger lassen Beute links liegen, die staerker ist als sie selbst
+        waehlerisch = self.aufmerksam()
+        for art in self.getAttackList():
+            for moegl in self.game.herdenNachArt.get(art, ()):
+                if not moegl.alive or abs(moegl.posx - self.posx) > minabstand or abs(moegl.posy - self.posy) > minabstand:
+                    continue
+                # Tarnung laesst die Beute weiter weg erscheinen, kleine Restbestaende sind schwer zu finden
+                d = normabst(self.getPos(), moegl.getPos()) * 1.14 ** moegl.gene[oekologie.TARNUNG] \
+                    * (1 + VERSTECKBONUS / moegl.popGroesse)
+                if (d < minabstand and self.erreichbar(moegl.getPos()) and not moegl.istVersteckt()
+                        and not (waehlerisch and moegl.getPower() > self.getPower())
+                        and not self.game.geschuetzt(moegl.tile)):
+                    opfer, minabstand = moegl, d
+        return opfer
 
     def beuteSuchen(self, hungerGrenze=0.3):
-        """Behaelt das aktuelle Ziel oder schaut regelmaessig (alle Decinterval/5 s) in Sichtweite nach Beute."""
+        """Behaelt das aktuelle Ziel oder schaut regelmaessig in Sichtweite nach Beute."""
         sicht = self.basestats.get("Sicht", 1) + int(self.getInt()) // 2  # klugere Jaeger sehen weiter
         ziel = self.opferImAuge
-        if ziel is not None and (not ziel.alive or ziel.istVersteckt() or normabst(self.getPos(), ziel.getPos()) > 16 * sicht * 1.5):
+        if ziel is not None and (not ziel.alive or ziel.istVersteckt() or self.game.geschuetzt(ziel.tile)
+                                 or normabst(self.getPos(), ziel.getPos()) > 16 * sicht * 1.5):
             self.opferImAuge = None  # tot oder entwischt
         if self.opferImAuge is None and self.hunger > hungerGrenze and self.game.frames >= self.naechsteSuche:
             self.naechsteSuche = self.game.frames + self.stats["Decinterval"] * FPSGAME / 5
             self.opferImAuge = self.findeOpfer(sicht)
         return self.opferImAuge
-
-    def zumZiel(self):
-        self.changeAngle(calcAngle(abst(self.getPos(), self.opferImAuge.getPos())), True)
 
     def jagen(self, hungerGrenze=0.2):
         """Greift das Ziel an, sobald es nah genug ist, sonst Beute, die zufaellig im selben Feld ist."""
@@ -374,57 +500,65 @@ class Lebewesen:
             return
         ziel = self.opferImAuge
         if ziel is not None and ziel.alive and normabst(self.getPos(), ziel.getPos()) < ANGRIFFSRADIUS:
-            self.angriff(ziel, min(self.popGroesse, ziel.popGroesse))
+            self.angriff(ziel)
             return
         for gegner in self.game.getLivingThingsInTile(self.tile):
-            if gegner.desc in self.getAttackList():
-                self.angriff(gegner, min(self.popGroesse, gegner.popGroesse))
+            if gegner.desc in self.getAttackList() and gegner.alive:
+                self.angriff(gegner)
                 return
 
+    # ---------------------------------------------------------------- Krankheit
+    def istKrank(self):
+        return self.game.frames < self.krankBis
 
-    def getMaxSpeedNormal(self):
-        return self.stats["Speed"]
+    def anfaelligkeit(self):
+        return 0.68 ** self.gene[oekologie.ABWEHR] * (0.35 if self.kann("abwehr") else 1)
 
-    def getMaxSpeedFlying(self):
-        return self.stats["SpeedFLY"]
+    def anstecken(self):
+        jetzt = self.game.frames
+        if jetzt < self.immunBis or jetzt < self.krankBis:
+            return False
+        self.krankBis = jetzt + oekologie.SEUCHE_DAUER * FPSGAME
+        self.immunBis = self.krankBis + oekologie.SEUCHE_IMMUN * FPSGAME
+        self.gene[oekologie.ABWEHR] = min(oekologie.GEN_MAX, self.gene[oekologie.ABWEHR] + 0.35)  # Ueberlebende sind zaeher
+        self.updateStats()
+        return True
 
-    def getMaxSpeedHunting(self):
-        if self.basestats.get("Nachtaktiv") and self.game.istNacht():
-            return self.stats["SpeedHUNT"] * NACHT_TEMPO
-        return self.stats["SpeedHUNT"]
-
+    # ---------------------------------------------------------------- Tempo
     def getMaxSpeedNow(self):
         if self.imFlug:
-            return self.getMaxSpeedFlying()
+            return self.stats["SpeedFLY"]
         if self.hunt:
-            return self.getMaxSpeedHunting()
-        return self.getMaxSpeedNormal()
+            nacht = NACHT_TEMPO if self.basestats.get("Nachtaktiv") and self.game.istNacht() else 1
+            return self.stats["SpeedHUNT"] * nacht
+        return self.stats["Speed"]
 
     def getRealSpeed(self):
-        if self.istVersteckt():  # sitzt im Bau
+        if self.istVersteckt() or self.schlaeft():
             return 0
         if self.game.frames < self.fluchtBis:  # auf der Flucht: kein Fressen, Sprint
             return self.getMaxSpeedNow() * self.speedMultTerrain * FLUCHTTEMPO
         return self.getMaxSpeedNow() * self.speedMultTerrain * self.speedMultEssen
 
     def changeAngle(self, angle, to=False):
-        """if to is set to True, then the angle is set to angle,
-        else it changes the angle by angle"""
-        if to:
-            self.angle = angle
-        else:
-            self.angle += angle
+        """to=True: Winkel setzen, sonst um angle drehen."""
+        self.angle = angle if to else self.angle + angle
         self.direction = getSpeeds(1, self.angle)
 
-
+    # ---------------------------------------------------------------- Werte
     def getPos(self):
         return self.posx, self.posy
 
     def getRealFitness(self):
-        tmp = self.game.getTemp(self.terrain, self.tile)
-        temperaturAnpassung = np.exp(-((tmp - self.stats["OptimalTemp"]) / self.stats["Temprange"]) ** 2 / 2 * TEMPANPASSKOEFF)
-        w1 = (self.stats["Fitness"] - (self.hunger / self.getHungerResistence()) ** 3 * TODFAKTOR)
-        return w1 * temperaturAnpassung
+        """1.01 = die Herde waechst um 1 % pro Sekunde, unter 1 schrumpft sie."""
+        abweichung = (self.game.getTemp(self.terrain, self.tile) - self.stats["OptimalTemp"]) / self.stats["Temprange"]
+        w = self.stats["Fitness"] - (self.hunger / self.getHungerResistence()) ** 3 * TODFAKTOR
+        if self.istKrank():
+            w -= oekologie.SEUCHE_STERBEN * self.anfaelligkeit()
+        w -= REVIERKAMPF * self.enge
+        if self.symbiose:
+            w += SYMBIOSE_BONUS
+        return w * math.exp(-abweichung ** 2 / 2 * TEMPANPASSKOEFF)
 
     def getInt(self):
         return self.stats["Int"]
@@ -451,22 +585,14 @@ class Lebewesen:
     def getHungerResistence(self):
         return self.stats["Hungerres"]
 
-    def getHungerpersecNormal(self):
-        return self.stats["Hungerpersec"]
-
-    def getHungerpersecFlying(self):
-        return self.stats["HungerpersecFLY"]
-
     def getHungerpersecNow(self):
-        if self.imFlug:
-            return self.getHungerpersecFlying()
-        return self.getHungerpersecNormal()
+        return self.stats["HungerpersecFLY" if self.imFlug else "Hungerpersec"]
 
     def getSize(self):
         return self.stats["Size"]
 
     def getSwim(self):
-        return self.basestats["Swim"]
+        return self.stats["Swim"] if self.stats else self.basestats["Swim"]
 
     def isCarnivore(self):
         return self.basestats["CarniV"]
@@ -480,26 +606,8 @@ class Lebewesen:
     def isHunter(self):
         return self.basestats["Hunter"]
 
-    def getSpeedMultInTerrain(self):
-        return SPEEDIN[self.terrain]
-
     def getAttackList(self):
         return self.basestats["Targets"]
-
-    def terrainValid(self, terrain):
-        v = self.basestats["ValidTerrains"]
-        return v == "all" or terrain in v
-
-    def fliegen(self):
-        self.imFlug = True
-
-    def nichtFliegen(self):
-        # nicht ueber Wasser oder verbotenem Gelaende landen (sonst ertrinkt die Herde sofort)
-        if self.terrainValid(self.terrain) and SWIMIN[self.terrain] <= self.getSwim():
-            self.imFlug = False
-
-    def verteidigen(self, anderesObj, menge):
-        pass
 
     def changePop(self, change):
         self.popGroesse += change
@@ -510,477 +618,194 @@ class Lebewesen:
         return getTile((self.posx, self.posy))
 
 
-class Schnecke(Lebewesen):
+# ================================================================ Verhalten
+class Weidetier(Lebewesen):
+    """Laeuft umher und frisst Pflanzen."""
+
+    def verhalten(self):
+        self.umherlaufen()
+        self.grasen()
+
+
+class Raeuber(Lebewesen):
+    """Jagt Beute; frisst zuerst, was schon tot im Feld liegt."""
+
+    def verhalten(self):
+        if self.hunger > 0 and self.fleischHier() > 0.1:
+            self.speedMultEssen = 0
+            self.tierfressen()
+            self.opferImAuge = None
+            self.hunt = False
+            return
+        self.speedMultEssen = 1
+        if self.beuteSuchen() is not None:
+            self.hinlaufen(self.opferImAuge.getPos())
+            self.hunt = self.isHunter()
+        else:
+            self.hunt = False
+            self.umherlaufen()
+            self.nebenbeiFressen()
+        self.jagen()
+
+    def nebenbeiFressen(self):
+        pass
+
+
+class Allesfresser(Raeuber):
+    """Jagt nur, wenn Pflanzen nicht reichen."""
+
+    def beuteSuchen(self, hungerGrenze=0.6):
+        return Raeuber.beuteSuchen(self, hungerGrenze)
+
+    def jagen(self, hungerGrenze=0.6):
+        Raeuber.jagen(self, hungerGrenze)
+
+    def nebenbeiFressen(self):
+        self.grasen(0.05)
+
+
+class Fliegend(Lebewesen):
+    """Fliegt zur Beute oder bei Hunger, landet zum Fressen."""
+    ruheHunger = 0.6
+
+    def verhalten(self):
+        if self.hunger > 0 and self.fleischHier() > 0.1:
+            self.nichtFliegen()
+            self.speedMultEssen = 0
+            self.tierfressen()
+            self.opferImAuge = None
+            return
+        self.speedMultEssen = 1
+        if self.beuteSuchen() is not None:
+            self.fliegen()
+            self.hinlaufen(self.opferImAuge.getPos())
+        else:
+            self.umherlaufen()
+            if self.isHerbivore() and self.hunger > 0.05 and self.game.getPflanzenEssen(self.tile) > 0.5:
+                self.nichtFliegen()
+                if not self.imFlug:
+                    self.grasen(0.05)
+            elif self.hunger < self.ruheHunger:
+                self.nichtFliegen()
+            else:
+                self.fliegen()
+        self.jagen()
+
+
+# ================================================================ Arten
+class Schnecke(Weidetier):
     desc = "Schnecke"
     basestats = SCHNECKEBASESTATS
 
-    def __init__(self, game, startpos, startangle=0, info=None):
-        Lebewesen.__init__(self, game, startpos, startangle, info)
-        # self.standardSpeed = self.speed = SCHNECKEV
-        # self.standardspeed = SCHNECKEV
-        # self.eatSpeed = SCHNECKEESSEN
-        # self.hungerResistenz = SCHNECKEHUNGERRES
-        # self.standardW = FITNESS_SCHNECKE
-        # self.hungerproframe = HUNGERSCHNECKE / FPSGAME
-        # self.lastAngleChange = self.game.frames
-        # self.groesse = SCHNECKEGROESSE
-        # self.stats["OptimalTemp"], self.stats["Temprange"] = SCHNECKETEMP, SCHNECKETEMPRANGE
-        # self.standardEvasion = SCHNECKEEVASION
-        # self.standardPrecision = SCHNECKEPREC
 
-    def everyComplexFrame(self):
-        if DESERT in self.affinitaet:
-            self.stats["OptimalTemp"] = 30
-            self.hungerResistenz = 4 #IDKWHATTODO
-            self.fitness = 3
-        if self.game.frames >= self.lastAngleChange + self.stats["Decinterval"] * FPSGAME:
-            self.lastAngleChange = self.game.frames
-            self.changeAngle(random.random() * 90 - 45)
-        if self.game.getPflanzenEssen(getTile(self.getPos())) > 0.01:
-            self.speedMultEssen = 0.5
-            self.pflanzenfressen()
-        else:
-            self.speedMultEssen = 1
-        Lebewesen.everyComplexFrame(self)
-
-    # def randomteilen(self):
-    #     if self.popGroesse >= TEILPOPGROESSESCHNECKE and 1 == random.randint(1, 10 * FPSGAME):
-    #         groesse = random.randint(1, self.popGroesse - 1)
-    #         starta = random.randint(0, 359)
-    #         self.game.addCreature(Schnecke, (self.posx, self.posy), self.player,
-    #                               starta, [self.hunger, self.alter, self.mutationen[:], groesse])
-    #         self.popGroesse -= groesse
-
-
-class Kaefer(Lebewesen):
+class Kaefer(Weidetier):
     desc = "Käfer"
     basestats = KAEFERBASESTATS
 
-    def __init__(self, game, startpos, startangle=0, info=None):
-        Lebewesen.__init__(self, game, startpos, startangle, info)
-        # self.standardSpeed = self.speed = KAEFERV
-        # self.standardspeed = KAEFERV
-        # self.eatSpeed = self.popGroesse * KAEFERESSEN
-        # self.hungerResistenz = KAEFERHUNGERRES
-        # self.standardW = FITNESS_KAEFER
-        # self.hungerproframe = HUNGERKAEFER / FPSGAME
-        # self.lastAngleChange = self.game.frames
-        # self.groesse = KAEFERGROESSE
-        # self.stats["OptimalTemp"], self.stats["Temprange"] = KAEFERTEMP, KAEFERTEMPRANGE
-        # self.standardEvasion = KAEFEREVASION
-        # self.standardPrecision = KAEFERPREC
 
-    def everyComplexFrame(self):
-        if self.game.frames >= self.lastAngleChange + self.stats["Decinterval"] * FPSGAME:
-            self.lastAngleChange = self.game.frames
-            self.changeAngle(random.random() * 90 - 45)
-        if self.game.getPflanzenEssen(getTile(self.getPos())) > 0.01:
-            self.speedMultEssen = 0.5
-            self.pflanzenfressen()
-        else:
-            self.speedMultEssen = 1
-        Lebewesen.everyComplexFrame(self)
-
-    # def randomteilen(self):
-    #     if self.popGroesse >= TEILPOPGROESSEKAEFER and 1 == random.randint(1, 10 * FPSGAME):
-    #         groesse = random.randint(1, self.popGroesse - 1)
-    #         starta = random.randint(0, 359)
-    #         self.game.addCreature(Kaefer, (self.posx, self.posy), self.player,
-    #                               starta, [self.hunger, self.alter, self.mutationen[:], groesse])
-    #         self.popGroesse -= groesse
-
-
-class Maus(Lebewesen):
+class Maus(Weidetier):
     desc = "Maus"
     basestats = MAUSBASESTATS
 
-    def __init__(self, game, startpos, startangle=0, info=None):
-        Lebewesen.__init__(self, game, startpos, startangle, info)
-        # self.standardSpeed = self.speed = MAUSV
-        # self.eatSpeed = MAUSESSEN
-        # self.hungerResistenz = MAUSHUNGERRES
-        # self.standardW = FITNESS_MAUS
-        # self.hungerproframe = HUNGERMAUS / FPSGAME
-        # self.lastAngleChange = self.game.frames
-        # self.groesse = MAUSGROESSE
-        # self.fleischfresser = True
-        # self.standardStaerke = MAUSSTAERKE
-        # self.opfer = ANGRIFFSLISTEMAUS  # Die Objekte die es angreifen kann
-        # self.stats["OptimalTemp"], self.stats["Temprange"] = MAUSTEMP, MAUSTEMPRANGE
-        # self.standardInt = MAUSINTELLIGENZ
-        # self.standardEvasion = MAUSEVASION
-        # self.standardPrecision = MAUSPREC
 
-    def everyComplexFrame(self):
-        if self.game.frames >= self.lastAngleChange + self.stats["Decinterval"] * FPSGAME:
-            self.lastAngleChange = self.game.frames
-            self.changeAngle(random.random() * 90 - 45)
-        amFleischEssen = False
-        moegl = self.game.getFrischFleischMenge(getTile(self.getPos()), self.getAttackList())
-        if moegl > 0.1 and self.hunger > 0.1:
-            self.speedMultEssen = 0
-            self.tierfressen(self.getAttackList())
-            amFleischEssen = True
-        elif self.game.getPflanzenEssen(getTile(self.getPos())) > 0.1:
-            self.speedMultEssen = 0.5
-            self.pflanzenfressen()
-        else:
-            self.speedMultEssen = 1
-        lwInTile = self.game.getLivingThingsInTile(self.tile)
-        if self.hunger > 0.3 and not amFleischEssen:
-            for gegner in lwInTile:
-                if gegner.desc in self.getAttackList() and self.hunger > 0.3:
-                    self.angriff(gegner, min(self.popGroesse, gegner.popGroesse))
-                break
-        Lebewesen.everyComplexFrame(self)
-
-    # def randomteilen(self):
-    #     if self.popGroesse >= TEILPOPGROESSEMAUS and 1 == random.randint(1, 10 * FPSGAME):
-    #         groesse = random.randint(1, self.popGroesse - 1)
-    #         starta = random.randint(0, 359)
-    #         self.game.addCreature(type(self), (self.posx, self.posy), self.player,
-    #                               starta, [self.hunger, self.alter, self.mutationen[:], groesse])
-    #         self.popGroesse -= groesse
+class Kaninchen(Weidetier):
+    desc = "Kaninchen"
+    basestats = KANINCHENBASESTATS
+    fressTempo = 0.4
 
 
-class Krabbe(Lebewesen):
-    desc = "Krabbe"
-    basestats = KRABBEBASESTATS
-    def __init__(self, game, startpos, startangle=0, info=None):
-        Lebewesen.__init__(self, game, startpos, startangle, info)
-        # self.moveBy(0, 0)
-        # self.standardSpeed = self.speed = KRABBEV
-        # self.eatSpeed = self.popGroesse * KRABBEESSEN
-        # self.hungerResistenz = KRABBEHUNGERRES
-        # self.standardW = FITNESS_KRABBE
-        # self.hungerproframe = HUNGERKRABBE / FPSGAME
-        # self.fleischfresser = True
-        # self.lastAngleChange = self.game.frames
-        # self.groesse = KRABBEGROESSE
-        # self.standardStaerke = 0.5
-        # self.opfer = ANGRIFFSLISTEKRABBE  # Die Objekte die es angreifen kann
-        # self.erlaubteTerrains = [RIVER, RIVERBANK, COASTWATER, COASTGRASS, BEACH]
-        # self.swim = 2
-        # self.stats["OptimalTemp"], self.stats["Temprange"] = KRABBETEMP, KRABBETEMPRANGE
-        # self.standardInt = KRABBEINTELLIGENZ
-        # self.standardEvasion = KRABBEEVASION
-        # self.standardPrecision = KRABBEPREC
+class Ziege(Weidetier):
+    desc = "Ziege"
+    basestats = ZIEGEBASESTATS
 
-    def everyComplexFrame(self):
-        if self.game.frames >= self.lastAngleChange + self.stats["Decinterval"] * FPSGAME:
-            self.lastAngleChange = self.game.frames
-            self.changeAngle(random.random() * 360 - 180)
-        moegl = self.game.getFrischFleischMenge(getTile(self.getPos()), self.getAttackList())
-        if moegl > 0.1 and self.hunger > 0.1:
-            self.speedMultEssen = 0
-            self.tierfressen(self.getAttackList())
-        elif self.game.getPflanzenEssen(getTile(self.getPos())) > 0.01:
-            self.speedMultEssen = 0.5
-            self.pflanzenfressen()
-        else:
-            self.speedMultEssen = 1
-        if (self.game.frames - self.geboren) % 5 == 0 and self.hunger > 0.3:
-            lwInTile = self.game.getLivingThingsInTile(self.tile)
-            for gegner in lwInTile:
-                if gegner.desc in self.getAttackList():
-                    self.angriff(gegner, min(self.popGroesse, gegner.popGroesse))
-                    break
-        Lebewesen.everyComplexFrame(self)
-
-    # def randomteilen(self):
-    #     if self.popGroesse >= TEILPOPGROESSEKRABBE and 1 == random.randint(1, 10 * FPSGAME):
-    #         groesse = random.randint(1, self.popGroesse - 1)
-    #         starta = random.randint(0, 359)
-    #         self.game.addCreature(Krabbe, (self.posx, self.posy), self.player,
-    #                               starta, [self.hunger, self.alter, self.mutationen[:], groesse])
-    #         self.popGroesse -= groesse
+    def getSpeedMultInTerrain(self):
+        if self.terrain in (HIGHMOUNTAIN, SNOWYMOUNTAIN, LOWMOUNTAINS):
+            return 1
+        return Lebewesen.getSpeedMultInTerrain(self)
 
 
-class Falke(Lebewesen):
-    desc = "Falke"
-    basestats = FALKEBASESTATS
-
-    def __init__(self, game, startpos, startangle=0, info=None):
-        Lebewesen.__init__(self, game, startpos, startangle, info)
-        # self.moveBy(0, 0)
-        # self.standardSpeed = self.speed = FALKEVGEHEND
-        # self.essenProSekunde = FALKEESSEN
-        # self.hungerResistenz = FALKEHUNGERRES
-        # self.standardW = FITNESS_FALKE
-        # self.hungerproframe = HUNGERFALKEGEHEND / FPSGAME
-        # self.stats["OptimalTemp"], self.stats["Temprange"] = FALKETEMP, FALKETEMPRANGE
-        # self.lastAngleChange = self.game.frames
-        # self.groesse = FALKEGROESSE
-        # self.fleischfresser = True
-        # self.pflanzenfresser = False
-        # self.standardStaerke = FALKESTAERKE
-        # self.opfer = ANGRIFFSLISTEFALKE  # Die Objekte die es angreifen kann
-        # self.eatSpeed = FALKEESSEN
-        # self.standardInt = FALKEINTELLIGENZ
-        # self.standardEvasion = FALKEEVASION
-        # self.standardPrecision = FALKEPREC
-
-    def everyComplexFrame(self):
-        moegl = self.game.getFrischFleischMenge(getTile(self.getPos()), self.getAttackList())
-        if moegl > 0.1 and self.hunger > 0.001:
-            self.nichtFliegen()
-            self.speedMultEssen = 0
-            self.tierfressen(self.getAttackList())
-            self.opferImAuge = None
-        else:
-            self.speedMultEssen = 1
-            if self.beuteSuchen() is not None:
-                self.fliegen()
-                self.zumZiel()
-            else:
-                if self.game.frames >= self.lastAngleChange + self.stats["Decinterval"] * FPSGAME:
-                    self.lastAngleChange = self.game.frames
-                    self.changeAngle(random.random() * 90 - 45)
-                if self.hunger < FALKEHUNGERRES / 2:
-                    self.nichtFliegen()
-                else:
-                    self.fliegen()
-            self.jagen()
-        Lebewesen.everyComplexFrame(self)
-
-    # def randomteilen(self):
-    #     if self.popGroesse >= TEILPOPGROESSEFALKE and 1 == random.randint(1, 10 * FPSGAME):
-    #         groesse = random.randint(1, self.popGroesse - 1)
-    #         starta = random.randint(0, 359)
-    #         self.game.addCreature(Falke, (self.posx, self.posy), self.player,
-    #                               starta, [self.hunger, self.alter, self.mutationen[:], groesse])
-    #         self.popGroesse -= groesse
-
-
-class Singvogel(Lebewesen):
-    desc = "Singvogel"
-    basestats = SINGVOGELBASESTATS
-
-    def __init__(self, game, startpos, startangle=0, info=None):
-        Lebewesen.__init__(self, game, startpos, startangle, info)
-        # self.moveBy(0, 0)
-        # self.standardSpeed = self.speed = SINGVOGELVGEHEND
-        # self.essenProSekunde = SINGVOGELESSEN
-        # self.hungerResistenz = SINGVOGELHUNGERRES
-        # self.standardW = FITNESS_SINGVOGEL
-        # self.hungerproframe = HUNGERSINGVOGELGEHEND / FPSGAME
-        # self.stats["OptimalTemp"], self.stats["Temprange"] = SINGVOGELTEMP, SINGVOGELTEMPRANGE
-        # self.lastAngleChange = self.game.frames
-        # self.groesse = SINGVOGELGROESSE
-        # self.fleischfresser = True
-        # self.pflanzenfresser = True
-        # self.standardStaerke = SINGVOGELSTAERKE
-        # self.opfer = ANGRIFFSLISTESINGVOGEL  # Die Objekte die es angreifen kann
-        # self.eatSpeed = SINGVOGELESSEN
-        # self.standardInt = SINGVOGELINTELLIGENZ
-        # self.standardEvasion = SINGVOGELEVASION
-        # self.standardPrecision = SINGVOGELPREC
-
-    def everyComplexFrame(self):
-        moegl = self.game.getFrischFleischMenge(getTile(self.getPos()), self.getAttackList())
-        if moegl > 0.1 and self.hunger > 0.001:
-            self.nichtFliegen()
-            self.speedMultEssen = 0
-            self.tierfressen(self.getAttackList())
-            self.opferImAuge = None
-        else:
-            self.speedMultEssen = 1
-            pflanzen = self.game.getPflanzenEssen(getTile(self.getPos()))
-            if self.beuteSuchen(0.5) is not None:
-                self.fliegen()
-                self.zumZiel()
-            elif pflanzen > 0.01 and self.hunger > 0.01 and not self.imFlug:
-                self.speedMultEssen = 0.5
-                self.pflanzenfressen()
-            elif pflanzen > SINGVOGELESSENGRENZE*2 and self.hunger > 0.01:
-                self.nichtFliegen()
-                self.speedMultEssen = 0.5
-                self.pflanzenfressen()
-            elif (self.game.frames - self.geboren) % (SINGVOGELDECINTERVAL / 5 * FPSGAME) == 1:
-                if self.hunger >= SINGVOGELHUNGERRES / 2 and pflanzen < SINGVOGELESSENGRENZE:
-                    self.fliegen()
-            else:
-                if self.game.frames > self.lastAngleChange + self.stats["Decinterval"] * FPSGAME:
-                    self.lastAngleChange = self.game.frames
-                    self.changeAngle(random.random() * 90 - 45)
-            self.jagen(0.5)
-        Lebewesen.everyComplexFrame(self)
-
-    # def randomteilen(self):
-    #     if self.popGroesse >= TEILPOPGROESSESINGVOGEL and 1 == random.randint(1, 10 * FPSGAME):
-    #         groesse = random.randint(1, self.popGroesse - 1)
-    #         starta = random.randint(0, 359)
-    #         self.game.addCreature(Singvogel, (self.posx, self.posy), self.player,
-    #                               starta, [self.hunger, self.alter, self.mutationen[:], groesse])
-    #         self.popGroesse -= groesse
-
-
-class Doktorfisch(Lebewesen):
+class Doktorfisch(Weidetier):
     desc = "Doktorfisch"
     basestats = DOKTORFISCHBASESTATS
 
-    def __init__(self, game, startpos, startangle=0, info=None):
-        Lebewesen.__init__(self, game, startpos, startangle, info)
-        # self.standardSpeed = self.speed = DOKTORFISCHV
-        # self.moveBy(0, 0)
-        # self.standardspeed = DOKTORFISCHV
-        # self.eatSpeed = DOKTORFISCHESSEN
-        # self.hungerResistenz = DOKTORFISCHHUNGERRES
-        # self.standardW = FITNESS_DOKTORFISCH
-        # self.hungerproframe = HUNGERDOKTORFISCH / FPSGAME
-        # self.lastAngleChange = self.game.frames
-        # self.groesse = DOKTORFISCHGROESSE
-        # self.stats["OptimalTemp"], self.stats["Temprange"] = DOKTORFISCHTEMP, DOKTORFISCHTEMPRANGE
-        # self.swim = 3
-        # self.erlaubteTerrains = [OCEAN, COASTWATER]
-        # self.standardInt = DOKTORFISCHINTELLIGENZ
-        # self.standardEvasion = DOKTORFISCHEVASION
-        # self.standardPrecision = DOKTORFISCHPREC
 
-    def everyComplexFrame(self):
-        if self.game.frames > self.lastAngleChange + self.stats["Decinterval"] * FPSGAME:
+class Biber(Weidetier):
+    """Bleibt am Wasser und baut dort Daemme (siehe Lebewesen.lebensraumGestalten)."""
+    desc = "Biber"
+    basestats = BIBERBASESTATS
+
+    def umherlaufen(self):
+        if self.game.frames >= self.lastAngleChange + self.stats["Decinterval"] * FPSGAME:
+            wasser = self.game.naechstesWasser(self.tile, 6)
+            if wasser is not None and random.random() < 0.6:
+                self.hinlaufen((wasser[0] * 16 + 8, wasser[1] * 16 + 8))
+                return
+        Weidetier.umherlaufen(self)
+
+
+class Biene(Lebewesen):
+    """Fliegt immer, nascht Nektar und bestaeubt dabei die Pflanzen."""
+    desc = "Biene"
+    basestats = BIENEBASESTATS
+
+    def verhalten(self):
+        self.fliegen()
+        if self.game.frames >= self.lastAngleChange + self.stats["Decinterval"] * FPSGAME:
             self.lastAngleChange = self.game.frames
-            self.changeAngle(random.random() * 90 - 45)
-        if self.game.getPflanzenEssen(getTile(self.getPos())) > 0.01:
-            self.speedMultEssen = 0.5
-            self.pflanzenfressen()
-        else:
-            self.speedMultEssen = 1
-        Lebewesen.everyComplexFrame(self)
+            voraus = (self.posx + 40 * self.direction[0], self.posy + 40 * self.direction[1])
+            ueberWasser = self.ausserhalb(*voraus) or SWIMIN[self.game.getTerrain(voraus)] > 0
+            self.changeAngle(random.uniform(120, 240) if ueberWasser else random.uniform(-60, 60))
+        self.speedMultEssen = 1
+        if SWIMIN[self.terrain] == 0 and self.hunger > 0.02 and self.game.frames > self.wanderBis:
+            if self.game.getPflanzenEssen(self.tile) > 0.05:
+                self.speedMultEssen = 0.35
+                self.pflanzenfressen()
 
 
-
-class Aal(Lebewesen):
+class Falke(Fliegend):
     desc = "Falke"
+    basestats = FALKEBASESTATS
 
-    def __init__(self, game, startpos, startangle=0, info=None):
-        Lebewesen.__init__(self, game, startpos, startangle, info)
-        # self.moveBy(0, 0)
-        # self.standardSpeed = self.speed = FALKEVGEHEND
-        # self.essenProSekunde = FALKEESSEN
-        # self.hungerResistenz = FALKEHUNGERRES
-        # self.standardW = FITNESS_FALKE
-        # self.hungerproframe = HUNGERFALKEGEHEND / FPSGAME
-        # self.stats["OptimalTemp"], self.stats["Temprange"] = FALKETEMP, FALKETEMPRANGE
-        # self.lastAngleChange = self.game.frames
-        # self.groesse = FALKEGROESSE
-        # self.fleischfresser = True
-        # self.pflanzenfresser = False
-        # self.standardStaerke = 5
-        # self.opfer = ANGRIFFSLISTEFALKE  # Die Objekte die es angreifen kann
-        # self.eatSpeed = FALKEESSEN
-        # self.standardInt = 1
-        # self.standardEvasion = FALKEEVASION
-        # self.standardPrecision = FALKEPREC
 
-    def everyComplexFrame(self):
-        moegl = self.game.getFrischFleischMenge(getTile(self.getPos()), self.getAttackList())
-        if moegl > 0.1 and self.hunger > 0.001:
-            self.nichtFliegen()
-            self.speedMultEssen = 0
-            self.tierfressen(self.getAttackList())
-            self.opferImAuge = None
-        else:
-            self.speedMultEssen = 1
-            if self.opferImAuge == None and (self.game.frames - self.geboren) % (
-                    self.stats["Decinterval"] / 5 * FPSGAME) == 0 and self.hunger > 0.5:
-                self.opferImAuge = self.findeOpfer(2)
+class Singvogel(Fliegend):
+    desc = "Singvogel"
+    basestats = SINGVOGELBASESTATS
+    ruheHunger = 0.5
 
-            if self.opferImAuge != None:
+
+class Geier(Fliegend):
+    """Jagt nicht, sondern sucht aus der Luft nach Aas."""
+    desc = "Geier"
+    basestats = GEIERBASESTATS
+    ruheHunger = 0.3
+
+    def verhalten(self):
+        if self.hunger > 0.25 and self.fleischHier() <= 0.1 and self.game.frames >= self.naechsteSuche:
+            self.naechsteSuche = self.game.frames + FPSGAME
+            aas = self.game.naechstesAas(self.tile, self.basestats["Sicht"])
+            if aas is not None:
                 self.fliegen()
-                self.changeAngle(calcAngle(abst(self.getPos(), self.opferImAuge.getPos())), True)
-                if not self.opferImAuge.alive:
-                    self.opferImAuge = None
-            else:
-                if self.game.frames >= self.lastAngleChange + self.stats["Decinterval"] * FPSGAME:
-                    self.lastAngleChange = self.game.frames
-                    self.changeAngle(random.random() * 90 - 45)
-                if self.hunger < FALKEHUNGERRES / 2:
-                    self.nichtFliegen()
-                else:
-                    self.fliegen()
-        lwInTile = self.game.getLivingThingsInTile(self.tile)
-        for gegner in lwInTile:
-            if gegner.desc in self.getAttackList() and self.hunger > 0.5:
-                self.angriff(gegner, min(self.popGroesse, gegner.popGroesse))
-                break
-        if self.imFlug:
-            self.standardSpeed = FALKEVFLIEGEND
-            self.hungerproframe = HUNGERFALKEFLIEGEND / FPSGAME
+                self.hinlaufen((aas[0] * 16 + 8, aas[1] * 16 + 8))
+        Fliegend.verhalten(self)
+
+
+class Krabbe(Lebewesen):
+    """Raeumt den Strand auf: frisst Aas und Algen."""
+    desc = "Krabbe"
+    basestats = KRABBEBASESTATS
+
+    def verhalten(self):
+        if self.hunger > 0 and self.fleischHier() > 0.1:
+            self.speedMultEssen = 0
+            self.tierfressen()
         else:
-            self.standardSpeed = FALKEVGEHEND
-            self.hungerproframe = HUNGERFALKEGEHEND / FPSGAME
-        Lebewesen.everyComplexFrame(self)
+            self.umherlaufen()
+            self.grasen()
 
 
-
-class Fuchs(Lebewesen):
+class Fuchs(Raeuber):
     desc = "Fuchs"
     basestats = FUCHSBASESTATS
-
-    def __init__(self, game, startpos, startangle=0, info=None):
-        Lebewesen.__init__(self, game, startpos, startangle, info)
-        # self.standardSpeed = self.speed = FUCHSV
-        # self.eatSpeed = FUCHSESSEN
-        # self.hungerResistenz = FUCHSHUNGERRES
-        # self.standardW = FITNESS_FUCHS
-        # self.hungerproframe = HUNGERFUCHS / FPSGAME
-        # self.lastAngleChange = self.game.frames
-        # self.groesse = FUCHSGROESSE
-        # self.fleischfresser = True
-        # self.pflanzenfresser = False
-        # self.standardStaerke = 5
-        # self.opfer = ANGRIFFSLISTEFUCHS  # Die Objekte die es angreifen kann
-        # self.stats["OptimalTemp"], self.stats["Temprange"] = FUCHSTEMP, FUCHSTEMPRANGE
-        # self.standardInt = FUCHSINTELLIGENZ
-        # self.standardEvasion = FUCHSEVASION
-        # self.standardPrecision = FUCHSPREC
-
-    def everyComplexFrame(self):
-        moegl = self.game.getFrischFleischMenge(getTile(self.getPos()), self.getAttackList())
-        if moegl > 0.1 and self.hunger > 0:
-            self.speedMultEssen = 0
-            self.tierfressen(self.getAttackList())
-            self.opferImAuge = None
-        else:
-            self.speedMultEssen = 1
-            if self.beuteSuchen() is not None:
-                self.zumZiel()
-                self.hunt = True
-            else:
-                if self.game.frames >= self.lastAngleChange + self.stats["Decinterval"] * FPSGAME:
-                    self.lastAngleChange = self.game.frames
-                    self.changeAngle(random.random() * 90 - 45)
-                self.hunt = False
-            self.jagen()
-        Lebewesen.everyComplexFrame(self)
-
-class Raeuber(Lebewesen):
-    """Gemeinsames Verhalten von Tieren, die nur Fleisch fressen und Beute jagen (Hai, Frosch)."""
-
-    def everyComplexFrame(self):
-        moegl = self.game.getFrischFleischMenge(getTile(self.getPos()), self.getAttackList())
-        if moegl > 0.1 and self.hunger > 0:
-            self.speedMultEssen = 0
-            self.tierfressen(self.getAttackList())
-            self.opferImAuge = None
-        else:
-            self.speedMultEssen = 1
-            if self.beuteSuchen() is not None:
-                self.zumZiel()
-                self.hunt = self.isHunter()
-            else:
-                if self.game.frames >= self.lastAngleChange + self.stats["Decinterval"] * FPSGAME:
-                    self.lastAngleChange = self.game.frames
-                    self.changeAngle(random.random() * 90 - 45)
-                self.hunt = False
-            self.jagen()
-        Lebewesen.everyComplexFrame(self)
-
-
-class Hai(Raeuber):
-    desc = "Hai"
-    basestats = HAIBASESTATS
 
 
 class Wolf(Raeuber):
@@ -988,78 +813,27 @@ class Wolf(Raeuber):
     basestats = WOLFBASESTATS
 
 
+class Hai(Raeuber):
+    desc = "Hai"
+    basestats = HAIBASESTATS
+
+
 class Frosch(Raeuber):
     desc = "Frosch"
     basestats = FROSCHBASESTATS
 
 
-class Kaninchen(Lebewesen):
-    desc = "Kaninchen"
-    basestats = KANINCHENBASESTATS
-
-    def __init__(self, game, startpos, startangle=0, info=None):
-        Lebewesen.__init__(self, game, startpos, startangle, info)
-        self.amFressen = False
-        # self.standardSpeed = self.speed = KANINCHENV
-        # self.standardspeed = KANINCHENV
-        # self.eatSpeed = KANINCHENESSEN
-        # self.hungerResistenz = KANINCHENHUNGERRES
-        # self.standardW = FITNESS_KANINCHEN
-        # self.hungerproframe = HUNGERKANINCHEN / FPSGAME
-        # self.lastAngleChange = self.game.frames
-        # self.groesse = KANINCHENGROESSE
-        # self.stats["OptimalTemp"], self.stats["Temprange"] = KANINCHENTEMP, KANINCHENTEMPRANGE
-        # self.standardInt = KANINCHENINTELLIGENZ
-        # self.standardEvasion = KANINCHENEVASION
-        # self.standardPrecision = KANINCHENPREC
-
-    def everyComplexFrame(self):
-        if self.game.frames >= self.lastAngleChange + self.stats["Decinterval"] * FPSGAME:
-            self.lastAngleChange = self.game.frames
-            self.changeAngle(random.random() * 90 - 45)
-        # grast im Weiterhoppeln, solange auf dem aktuellen Feld Futter ist (frueher: entschied nur alle 3 s
-        # und sass dann 3 s auf einem laengst leer gefressenen Feld)
-        self.amFressen = self.game.getPflanzenEssen(getTile(self.getPos())) > 0.05
-        if self.amFressen:
-            self.speedMultEssen = 0.4
-            self.pflanzenfressen()
-        else:
-            self.speedMultEssen = 1
-        Lebewesen.everyComplexFrame(self)
+class Aal(Raeuber):
+    desc = "Aal"
+    basestats = AALBASESTATS
 
 
+class Baer(Allesfresser):
+    desc = "Bär"
+    basestats = BAERBASESTATS
 
-class Ziege(Lebewesen):
-    desc = "Ziege"
-    basestats = ZIEGEBASESTATS
 
-    def __init__(self, game, startpos, startangle=0, info=None):
-        Lebewesen.__init__(self, game, startpos, startangle, info)
-        # self.standardSpeed = self.speed = ZIEGEV
-        # self.standardspeed = ZIEGEV
-        # self.eatSpeed = ZIEGEESSEN
-        # self.hungerResistenz = ZIEGEHUNGERRES
-        # self.standardW = FITNESS_ZIEGE
-        # self.hungerproframe = HUNGERZIEGE / FPSGAME
-        # self.lastAngleChange = self.game.frames
-        # self.groesse = ZIEGEGROESSE
-        # self.stats["OptimalTemp"], self.stats["Temprange"] = ZIEGETEMP, ZIEGETEMPRANGE
-        # self.standardInt = ZIEGEINTELLIGENZ
-        # self.affinitaet = [SNOWYMOUNTAIN, LOWMOUNTAINS, HIGHMOUNTAIN]
-        # self.standardEvasion = ZIEGEEVASION
-
-    def everyComplexFrame(self):
-        if self.game.frames >= self.lastAngleChange + self.stats["Decinterval"] * FPSGAME:
-            self.lastAngleChange = self.game.frames
-            self.changeAngle(random.random() * 90 - 45)
-        if self.game.getPflanzenEssen(getTile(self.getPos())) > 0.01:
-            self.speedMultEssen = 0.5
-            self.pflanzenfressen()
-        else:
-            self.speedMultEssen = 1
-        Lebewesen.everyComplexFrame(self)
-
-    def getSpeedMultInTerrain(self):
-        if self.terrain in (HIGHMOUNTAIN, SNOWYMOUNTAIN, LOWMOUNTAINS):
-            return 1
-        return Lebewesen.getSpeedMultInTerrain(self)
+# Artname -> Klasse und Artname -> Grundwerte
+ARTEN = {k.desc: k for k in (Maus, Schnecke, Kaefer, Kaninchen, Ziege, Doktorfisch, Biber, Biene, Singvogel, Frosch, Fuchs, Aal,
+                             Falke, Wolf, Hai, Baer, Krabbe, Geier)}
+ARTSTATS = {name: k.basestats for name, k in ARTEN.items()}

@@ -4,7 +4,6 @@ SPIELTEMPO = 4  # Spielzeit laeuft so viel schneller als echte Zeit (4: 90 Spiel
 BILDRATE = 60  # gezeichnete Bilder pro echter Sekunde; pro Bild werden FPSGAME * SPIELTEMPO / BILDRATE Schritte gerechnet
 BIGSTEPEVERY = 3
 CFPSGAME = FPSGAME / BIGSTEPEVERY
-PFLANZENSECTIONS = 2 * int(FPSGAME)
 SEKUNDENZUG = 90  # Spielsekunden pro Zug = 2700 Spielschritte (bei SPIELTEMPO 4: 22,5 echte Sekunden)
 GAMELENGTH = 1350  # Spielsekunden pro Partie (15 Zuege, bei SPIELTEMPO 4 etwa 5,6 echte Minuten)
 SEKUNDENPUNKTE = 15
@@ -24,17 +23,18 @@ MAUSRAD_ZOOMT = False
 KARTENSCHIEBEN = 16  # Pixel pro Bild beim Verschieben mit den Pfeiltasten
 
 # Modellfaktoren
-GEBURTENREDUKTIONSFAKTOR = 0.5
 TODFAKTOR = 0.005
 TEMPANPASSKOEFF = 0.01  # Wie stark Temperaturanpassung sich auf die Fitness auswirkt
 ANGRIFFHUNGER = 0.1
 ANGRIFFSRADIUS = 14  # Pixel: so nah muss ein Raeuber an seinem Ziel sein, um anzugreifen
-PFLANZENREGENERATION = 0.05 # pro Sekunde
+PFLANZENREGENERATION = 0.085  # Wachstumsrate pro Sekunde (logistisch: abgefressene Felder erholen sich nur langsam)
+PFLANZENSAMEN = 0.0012  # so viel waechst auch auf kahlem Boden nach (Anteil des Maximums pro Sekunde)
+PFLANZENTAKT = 10  # nur jeden so vielten Schritt rechnen
 MAXPFLANZEN = 2
 STARTHUNGER = 0.7
 ANPASSUNGSEKUNDEN = 30
 ANPASSUNGSCHANCE = 3
-ERTRINKEN = 0.3  # Anteil einer Herde, der ertrinkt, wenn sie unaufmerksam in Wasser/verbotenes Gelaende laeuft
+ERTRINKEN = 0.1  # Anteil einer Herde, der ertrinkt, wenn sie unaufmerksam in Wasser/verbotenes Gelaende laeuft
 
 # Kartenarten
 MUTATIONEN = 0
@@ -50,16 +50,20 @@ HEATWAVEAMOUNT = 20
 HEATWAVEDURATION = 60
 COOLWAVEAMOUNT = 20
 COOLWAVEDURATION = 60
+REGENDAUER = 60       # Regenzeit: Pflanzen wachsen REGENWUCHS-mal so schnell
+REGENWUCHS = 2.2
+SCHUTZDAUER = 180     # Schutzgebiet: so lange wird darin nicht gejagt
 
 # Konstanten für Kommunikation
 # Client to server
 SPAWNTIER = 0
-GIVEMUTATION = 1
+EVOLUTION = 1
 DOEVENT = 2
 MOUSETILE = 3
 ADVANCE = 4
 INFOANIMALS = 5
 UNLOCK = 6
+GENFLUSS = 7
 KILLSERVER = 322
 #Server to client
 NOTURN = 100
@@ -73,10 +77,8 @@ SAISONRUNDEN = 2
 NACHTANTEIL = 0.4
 NACHT_PRAEZISION = 1.5  # nachtaktive Jaeger treffen nachts besser ...
 NACHT_TEMPO = 1.3       # ... und jagen schneller
-# Artenvielfalt: +ARTENVIELFALT_BONUS Punkte-Anteil pro eigener lebender Art ab der zweiten, hoechstens ..._MAX
-ARTENVIELFALT_BONUS = 0.1
-ARTENVIELFALT_MAX = 1.0
-WILDHERDEN = 10  # wilde Herden (keinem Spieler) beim Start
+WILDHERDEN_PRO_FELD = 0.011  # wilde Herden beim Start: 40 auf der kleinen Insel, auf grossen hoechstens WILDHERDEN_MAX
+WILDHERDEN_MAX = 90
 AUFTRAGBONUS = 0.2  # erfuellter Geheimauftrag: +20 % der eigenen Punkte
 # Intelligenz: wer einen Raeuber bemerkt, sprintet kurz davon und weicht eine Weile besser aus
 FLUCHTTEMPO = 1.6
@@ -93,3 +95,16 @@ GRABEN_INT = 4            # ab dieser Intelligenz graben auch Arten, die das nic
 # Hoechstzahl Baue pro Spieler und Art: ein Bau je BAU_TIERE Tiere dieser Art, kluge Tiere brauchen weniger
 # (Anzahl Tiere * (1 + Intelligenz / 4) / BAU_TIERE, mindestens 1)
 BAU_TIERE = 20
+# Wanderung: Herden, denen es zu heiss, zu kalt oder zu karg wird, ziehen weiter
+WANDER_SEKUNDEN = 7       # so lange laeuft eine Herde zu ihrem neuen Ziel
+WANDER_WEITE = 7          # Felder: so weit schaut sie sich um
+FAEHRTE_WEITE = 26        # Felder: so weit riechen hungrige Jaeger ihre Beute
+VERSTECKBONUS = 6.0        # je kleiner eine Herde, desto schwerer ist sie zu entdecken
+REVIERKAMPF = 0.012       # so viel weniger Nachwuchs pro Sekunde, wenn das Revier doppelt so voll ist, wie es sein sollte
+# Unterstuetzung durch Mutationen
+SYMBIOSE_BONUS = 0.007    # Vermehrung pro Sekunde neben zwei anderen eigenen Arten
+# Biber und Bienen
+DAMM_SEKUNDEN = 14        # so lange baut eine Biberherde an einem Damm
+DAMM_ABSTAND = 3          # Felder: so weit vom Wasser reicht ein Feuchtgebiet hoechstens
+DAMM_DAUER = 100          # so lange haelt ein Feuchtgebiet ohne Biber
+BESTAEUBEN = 1.9          # Pflanzenwachstum rund um einen Bienenschwarm

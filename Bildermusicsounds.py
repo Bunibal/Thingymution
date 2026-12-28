@@ -57,12 +57,15 @@ def prepareAnimalImages():
               "Ziege": (bild("goat.png"), None, BILDGROESSEZIEGE),
               "Hai": (bild("shark.png"), None, BILDGROESSEHAI),
               "Frosch": (bild("frog.png"), None, BILDGROESSEFROSCH),
-              "Wolf": (bild("wolf.png"), None, BILDGROESSEWOLF)}
+              "Wolf": (bild("wolf.png"), None, BILDGROESSEWOLF),
+              "Biene": (bild("bee.png"), None, BILDGROESSEBIENE),
+              "BieneFLG": (bild("bee.png"), None, BILDGROESSEBIENE),
+              "Geier": (bild("vulture.png"), None, BILDGROESSEGEIER),
+              "GeierFLG": (bild("vultureflying.png"), None, BILDGROESSEGEIER),
+              "Biber": (bild("beaver.png"), None, BILDGROESSEBIBER),
+              "Bär": (bild("bear.png"), None, BILDGROESSEBAER),
+              "Aal": (bild("eel.png"), None, BILDGROESSEAAL)}
     return images
-
-
-def prepareOtherImages():
-    pass
 
 
 # GUI
@@ -72,36 +75,10 @@ bar = pygame.transform.smoothscale(pygame.image.load("bar.png").convert(), (BREI
 buttonzug = bild("zugbutton.png", (GROESSEBUTTONSNEUERZUG, GROESSEBUTTONSNEUERZUG))
 greystone = bild("Magic_button_grey.png", (50, 50))
 
-# Karten zuerst die Tiere
-carddefault = bild("carddefault.png", GROESSECARD)
-cardfalcon = bild("cardfalcon.png", GROESSECARD)
-cardbird = bild("cardbird.png", GROESSECARD)
-cardslug = bild("cardslug.png", GROESSECARD)
-cardmouse = bild("cardmouse.png", GROESSECARD)
-cardbug = bild("cardbug.png", GROESSECARD)
-cardfox = bild("cardfox.png", GROESSECARD)
-cardrabbit = bild("cardrabbit.png", GROESSECARD)
-cardgoat = bild("cardgoat.png", GROESSECARD)
-carddoctorfish = bild("carddoctorfish.png", GROESSECARD)
-cardcrab = bild("cardcrab.png", GROESSECARD)
-cardeel = bild("cardeel.png", GROESSECARD)
-cardshark = bild("cardshark.png", GROESSECARD)
-cardfrog = bild("cardfrog.png", GROESSECARD)
-cardwolf = bild("cardwolf.png", GROESSECARD)
-
-# jetzt kommen die MUTATIONEN
-cardgetfast = bild("cardgetfast.png", GROESSECARD)
-cardfitnessboost = bild("cardfitnessboost.png", GROESSECARD)
-cardpowerboost = bild("cardpowerboost.png", GROESSECARD)
-cardintboost = bild("cardgetintelligent.png", GROESSECARD)
-cardgetflying = bild("cardgetflying.png", GROESSECARD)
-cardmutate = bild("cardmutate.png", GROESSECARD)
-
-# jetzt die Umweltkarten
+# Karten: cardfox usw. sind Namen in diesem Modul, die Bilder heissen genauso
+for _name in ("carddefault cardfalcon cardbird cardbee cardvulture cardslug cardmouse cardbug cardfox cardrabbit cardgoat cardwolf cardbear "
+              "carddoctorfish cardcrab cardeel cardshark cardfrog cardbeaver "
+              "cardmutate cardevolution cardgeneflow "
+              "cardheatwave cardcoolwave cardgranade cardforest carddrought cardflood cardrain cardreserve cardplague").split():
+    globals()[_name] = bild(_name + ".png", GROESSECARD)
 cardmeteorshower = bild("cardmeteor.png", GROESSECARD)
-cardheatwave = bild("cardheatwave.png", GROESSECARD)
-cardcoolwave = bild("cardcoolwave.png", GROESSECARD)
-cardgranade = bild("cardgranade.png", GROESSECARD)
-cardforest = bild("cardforest.png", GROESSECARD)
-carddrought = bild("carddrought.png", GROESSECARD)
-cardflood = bild("cardflood.png", GROESSECARD)

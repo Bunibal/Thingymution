@@ -116,8 +116,10 @@ def threaded_client(conn, player):
                     if msg[i][0] == SPAWNTIER:
                         for j in range(msg[i][3]):
                             game.addCreature(TIERE[msg[i][1]], msg[i][2], player)
-                    elif msg[i][0] == GIVEMUTATION:
-                        game.giveMutation(msg[i][1], msg[i][2])
+                    elif msg[i][0] == EVOLUTION:
+                        game.evolutionsschub(msg[i][1], player)
+                    elif msg[i][0] == GENFLUSS:
+                        game.genfluss(msg[i][1], player)
                     elif msg[i][0] == DOEVENT:
                         EVENTS[msg[i][1]](game, msg[i][2])
                     elif msg[i][0] == MOUSETILE:
