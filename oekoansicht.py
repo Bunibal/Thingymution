@@ -71,7 +71,9 @@ class OekoMixin:
         """Oekosystem-Index: Bogen mit Zahl, darunter die vier Teile. Gibt die untere Kante zurueck."""
         o = self.game.oekosystem(0)
         box = self.leistenPanel(oben, 210)
-        t = FONT3B.render("Dein Ökosystem", 1, TINTE)
+        weg = self.game.wege.get(0)
+        titel = weg or "Dein Ökosystem"
+        t = passend(titel, box.width - 20, FONT3B, FONT4).render(titel, 1, TINTE)
         self.screen.blit(t, (box.left + 12, box.top + 7))
         mitte = (box.left + 48, box.top + 70)
         self.bogen(mitte, 32, 1.0, (226, 214, 190))
@@ -318,9 +320,17 @@ class OekoMixin:
             if zeile.collidepoint(self.mauspos):
                 fokus = art
             y += zeilenhoehe
+        for schritt, name in self.game.ereignisVerlauf:  # Ereignisse als gestrichelte Linien
+            x = xvon(schritt / (FPSGAME * SEKUNDENPUNKTE))
+            for n in range(int(flaeche.top + 26), flaeche.bottom - 8, 9):
+                pygame.draw.line(self.screen, (150, 110, 90), (x, n), (x, n + 4), 2)
+            t = FONT4.render(name, 1, (130, 84, 60))
+            self.screen.blit(t, t.get_rect(midtop=(x, flaeche.top + 6)).clamp(flaeche))
+        beute = {a for a in arten if fokus and a in ARTSTATS[fokus]["Targets"]}
+        jaeger = {a for a in arten if fokus and fokus in ARTSTATS[a]["Targets"]}
         y = flaeche.top
         for art in reihenfolge:
-            blass = fokus not in (None, art)
+            blass = fokus not in (None, art) and art not in beute and art not in jaeger
             farbe = ARTENFARBEN.get(art, (150, 150, 150))
             if blass:
                 farbe = tuple(int(c + (245 - c) * 0.75) for c in farbe)
@@ -330,11 +340,12 @@ class OekoMixin:
             bild = self.tierbilder.holen(art, False, None, min(24, zeilenhoehe - 2), False)
             pygame.draw.rect(self.screen, farbe, (flaeche.right + 12, mitte - 8, 14, 16), border_radius=5)
             self.screen.blit(bild, bild.get_rect(center=(flaeche.right + 44, mitte)))
-            t = FONT4.render("%s %i" % (art, verlauf[-1].get(art, 0)), 1, TINTE)
+            t = FONT4.render("%s %i" % (art, verlauf[-1].get(art, 0)), 1,
+                             (60, 130, 60) if art in beute else (190, 70, 50) if art in jaeger else TINTE)
             self.screen.blit(t, t.get_rect(midleft=(flaeche.right + 62, mitte)))
             y += zeilenhoehe
         text = ("Tiere pro Art (gestauchte Skala, damit auch seltene Arten zu sehen sind). Farbige Flächen: Jahreszeiten. "
-                "Fahre über eine Art, um sie hervorzuheben.")
+                "Fahre über eine Art: Dann siehst du nur sie, ihre Beute (grün) und ihre Jäger (rot).")
         for n, zeile in enumerate(umbrechen(text, FONT4, flaeche.width)):
             t = FONT4.render(zeile, 1, (120, 104, 90))
             self.screen.blit(t, t.get_rect(midtop=(flaeche.centerx, flaeche.bottom + 8 + 18 * n)))

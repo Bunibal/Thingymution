@@ -135,11 +135,24 @@ def _labor(game):
 
 
 def _flut(game):
-    """Der Meeresspiegel ist gestiegen: grosse Teile der Insel stehen unter Wasser."""
+    """Der Meeresspiegel ist gestiegen: Von den Ufern her versinkt Feld um Feld, bis nur noch die halbe Insel uebrig ist."""
     rng = random.Random(3)
-    for _ in range(16):
-        x, y = rng.randrange(game.tilenbrx), rng.randrange(game.tilenbry)
-        game.gelaendeAendern((x - 3, y - 3), rng.randint(5, 8), COASTWATER, quelle="Start")
+    nass = {(x, y): any(SWIMIN[t] > 0 for t in game.tileMatrix[x][y]["Terrain"])
+            for x in range(game.tilenbrx) for y in range(game.tilenbry)}
+    versunken = []
+    ziel = sum(not w for w in nass.values()) // 2
+    while ziel > 0:
+        ufer = [(x, y) for (x, y), w in nass.items() if not w
+                and sum(nass.get((x + dx, y + dy), False) for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1))) > rng.random() * 3]
+        rng.shuffle(ufer)
+        for feld in ufer[:ziel]:
+            nass[feld] = True
+        versunken += ufer[:ziel]
+        ziel -= len(ufer[:ziel])
+    # die alten Ufer und Fluesse zwischen den versunkenen Feldern gehen mit unter
+    ufer = {(x + dx, y + dy) for x, y in versunken for dx in (-1, 0, 1) for dy in (-1, 0, 1)}
+    versunken += sorted(f for f in ufer - set(versunken) if nass.get(f))
+    game.felderAendern(versunken, COASTWATER, quelle="Start")
     game.wildtiereAussetzen(16)
 
 
@@ -245,6 +258,8 @@ def lehrerText(client):
             return "Wähle eine Mutation. Sie verändert, wie diese Herde lebt, und macht jedes Tier wertvoller."
         if client.aktiveKarte.type in ("Mutiere", "Evolution", "Genfluss"):
             return "Klicke eine deiner Herden an (sie haben einen farbigen Ring). Große Herden vererben die Mutation am schnellsten."
+        if client.aktiveKarte.type == "Umwelt":
+            return "Klicke auf die Stelle der Insel, an der „%s“ wirken soll." % client.aktiveKarte.desc
         return ("Klicke auf eine grüne Stelle der Insel, um das Tier auszusetzen: Dort passen Klima und Nahrung. Räuber gehören "
                 "neben ihre Beute.")
     if game.frames % (FPSGAME * SEKUNDENZUG) < FPSGAME * SEKUNDENZUG * 0.5:

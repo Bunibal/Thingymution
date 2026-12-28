@@ -7,10 +7,10 @@ Die Staerken unterscheiden sich nur darin, wie gut der Bot entscheidet:
     Leicht  - verteilt Steine und waehlt Karten zufaellig, setzt Tiere fast blind ab
     Mittel  - Steine auf die Kategorien mit den besten Karten, bewertet Karten (mit viel Zufall), testet ein paar Orte,
               merkt sich waehrend des Spiels, welche Tierarten gut wachsen
-    Schwer  - kennt die Tierarten (gemessenes Wachstum aus vielen Partien), plant seine Steine, baut gezielt ein
-              Oekosystem mit allen Rollen auf (Index!), setzt Raeuber neben fremde Beute und zielt genau
-    Experte - wie Schwer, aber ein gelerntes Wertnetz (ki_netz.py) sagt fuer jeden Ort voraus, wie viele Punkte eine
-              Herde dort bis zum Ende bringt
+    Schwer  - plant seine Steine, baut gezielt ein vielfaeltiges Oekosystem auf (Index!), folgt seinem Weg, sucht fuer jede
+              Herde einen eigenen Ort und greift zwischen den Zuegen ein, vergreift sich aber oft bei den Karten
+    Experte - wie Schwer ohne Fehlgriffe, und ein gelerntes Wertnetz (ki_netz.py) sagt fuer jeden Ort voraus, wie gross eine
+              Herde dort wird
 
 Jeder Bot hat ausserdem einen Charakter (CHARAKTERE) mit Vorlieben, damit sich Gegner unterschiedlich anfuehlen.
 
@@ -18,7 +18,6 @@ Benutzung im Spiel:  bot = Bot(game, player=1, staerke="Schwer");  aktionen = bo
 Bots gegeneinander testen (ohne Fenster):
     python bots.py Leicht Schwer --spiele 3 --minuten 5 --map 1
 """
-import json
 import os
 import sys
 
@@ -35,6 +34,7 @@ from gameelements import *
 import auftraege
 import entscheidungen
 import oekologie
+import wege
 from eingriffe import KRAFT_MAX, KRAFT_SEKUNDEN, RADIUS
 from skilltrees import skilltreeslug, zweigVon, ZWEIGE, kosten, freischaltbar, naechsteKnoten
 
@@ -42,11 +42,10 @@ STAERKEN = {
     "Leicht": {"steine": "zufall", "kartenwahl": "zufall", "positionen": 4, "rauschen": 0.0,
                "skilltree": "zufall", "zielen": "grob", "innen": False, "lernen": None},
     "Mittel": {"steine": "mittelwert", "kartenwahl": "wert", "positionen": 15, "rauschen": 0.6,
-               "skilltree": "breit", "zielen": "mittel", "innen": True, "lernen": "beobachten",
-               "zerstoerung": 1},
-    "Schwer": {"steine": "plan", "kartenwahl": "wert", "positionen": 25, "rauschen": 0.3,
+               "skilltree": "breit", "zielen": "mittel", "innen": True, "lernen": "beobachten"},
+    "Schwer": {"steine": "plan", "kartenwahl": "wert", "positionen": 25, "rauschen": 0.5,
                "skilltree": "plan", "zielen": "genau", "innen": True, "lernen": "beobachten",
-               "zerstoerung": 1, "oeko": True, "wissen": True, "eingreifen": 0.4},
+               "oeko": True, "eingreifen": 0.4},
 }
 
 # Name, Tier im Portrait, Spruch zu Beginn, Lieblingskategorien (Faktor auf den Kartenwert), Lieblingspfade im Mutationsbaum
@@ -63,16 +62,7 @@ CHARAKTERE = [
      "Geier": 1.35, "Biene": 1.2}, "pfade": ["Flucht", "Jagd"]},
 ]
 
-# Gemessen in vielen Bot-Partien (python trainieren.py --messen): mittlere Groesse einer Herdenlinie waehrend des restlichen
-# Spiels, geteilt durch ihre Startgroesse
-WISSEN = {}
-_WISSEN_DATEI = os.path.join(os.path.dirname(os.path.abspath(__file__)), "resources", "ki_wissen.json")
-if os.path.exists(_WISSEN_DATEI):
-    with open(_WISSEN_DATEI) as _f:
-        WISSEN = json.load(_f)
-
 EINGRIFF_TAKT = 5  # so oft (Spielsekunden) schaut ein Bot, ob sich ein Eingriff lohnt
-ARTEN_BEUTE = [a for a, s in ARTSTATS.items() if s["HerbiV"]]  # davon leben am Ende auch die Aasfresser
 SPAWNTYPEN = ("Landtier", "Wassertier", "Flieger")
 KATEGORIEN = (MUTATIONEN, UMWELT, FLIEGER, LANDTIERE, WASSERTIERE)
 
@@ -182,29 +172,11 @@ class Bot:
 
     def zukunftsFaktor(self, art):
         """Summe der relativen Herdengroesse ueber die restlichen Zuege (alle Kartenwerte sind 'Punkte bis zum Ende')."""
-        if self.cfg.get("wissen") and art in WISSEN:
-            return WISSEN[art] * self.horizont()
         r = self.wachstum[art]
         r = 1.0 if r is None else min(r, 1.4)
         return sum(r ** i for i in range(self.horizont()))
 
     # ---------------- Oekosystem ----------------
-    def oekoGewinn(self, dazu, herden):
-        """Wie stark der Oekosystem-Faktor steigt, wenn {(Art, Unterart): Tiere} dazukommen."""
-        bestand = oekologie.bestandVon(herden, self.player)
-        vorher = oekologie.oekoIndex(bestand, ARTSTATS)["faktor"]
-        bestand.update(dazu)
-        return oekologie.oekoIndex(bestand, ARTSTATS)["faktor"] - vorher, vorher
-
-    def monoFaktor(self, art, dazu):
-        """Wie viel von zusaetzlichen Punkten dieser Art nach dem Abzug fuer Monokulturen uebrig bleibt (0 bis 1)."""
-        werte = self.game.artenwerte(self.player, POINTS)
-        if len(werte) < 3:
-            return 1.0  # am Anfang ist jede Art noch ein grosser Anteil
-        vorher = oekologie.wertung(werte)
-        werte[art] = werte.get(art, 0) + 3 * dazu
-        return max(0.1, min(1.0, (oekologie.wertung(werte) - vorher) / (3 * dazu)))
-
     def vorliebe(self, name):
         """Lieblingskarten des Charakters. In den ersten Runden zaehlt der Geschmack staerker, damit sich die Gegner
         schon in der Eroeffnung unterscheiden."""
@@ -416,43 +388,44 @@ class Bot:
             return 0, 0
         return POINTS[karte.art] * klasse.basestats["Startpop"] * karte.anz * guete * self.zukunftsFaktor(karte.art), guete
 
+    def breitenWert(self, karte, herden):
+        """So planen Schwer und Experte: breit aufstellen. Je weniger von einer Art da ist, desto mehr ist ihre Karte wert, denn
+        das naehrt Vielfalt, Nahrungsnetz und Balance zugleich. In Testreihen schlug das jede genauere Rechnung."""
+        name = karte.art if karte.type in SPAWNTYPEN else karte.desc
+        faktor = self.vorliebe(name) * self.auftragsFaktor(name)
+        if karte.type in SPAWNTYPEN:
+            stats = TIERE[karte.art].basestats
+            da = sum(t.popGroesse for t in herden if t.player == self.player and t.desc == karte.art)
+            return faktor * wege.faktor(self.game.wege.get(self.player), stats) / (0.3 + da / (5 * stats["Startpop"]))
+        if karte.type == "Mutiere" and not self.game.unlockedMutations[self.player]:
+            return 0
+        reife = min(1, self.game.runde() / 6)  # erst die Arten, dann ihre Entwicklung
+        return faktor * reife * {"Mutiere": 1, "Evolution": 0.6, "Genfluss": 0.6}.get(karte.type, 0)
+
     def kartenWert(self, karte, herden):
         """Erwartete Punkte bis zum Ende, wenn diese Karte jetzt gespielt wird."""
+        if self.cfg.get("oeko"):
+            return self.breitenWert(karte, herden)
         if karte.type in SPAWNTYPEN:
             wert, guete = self.spawnWert(karte, herden)
             if wert <= 0:
                 return 0
-            basis = self.wert([t for t in herden if t.player == self.player])
-            if self.cfg.get("oeko"):  # was die Art fuer das ganze Oekosystem bringt
-                anzahl = TIERE[karte.art].basestats["Startpop"] * karte.anz
-                gewinn, faktor = self.oekoGewinn({(karte.art, None): anzahl}, herden)
-                wert = wert * self.monoFaktor(karte.art, POINTS[karte.art] * anzahl) * (faktor + gewinn) + basis * gewinn * self.horizont() * min(1, 0.4 + guete)
-            elif karte.art not in {t.desc for t in herden if t.player == self.player}:
-                wert += basis * 0.08 * self.horizont()
-            stats = TIERE[karte.art].basestats
-            if self.cfg.get("oeko") and self.game.runde() < 4 and not stats["HerbiV"] and not any(
-                    t.player == self.player and t.desc in (stats["Targets"] or ARTEN_BEUTE) for t in herden):
-                wert *= 0.25  # Eroeffnung: erst die Beute, dann der Jaeger
-            return wert * self.vorliebe(karte.art) * self.auftragsFaktor(karte.art)
+            if karte.art not in {t.desc for t in herden if t.player == self.player}:
+                wert += self.wert([t for t in herden if t.player == self.player]) * 0.08 * self.horizont()
+            return wert * self.vorliebe(karte.art)
         eigene = sorted((t for t in herden if t.player == self.player), key=herdenWert, reverse=True)
-        faktor = self.game.oekosystem(self.player)["faktor"] if self.cfg.get("oeko") else 1
         if karte.type == "Mutiere":
             frei = self.game.unlockedMutations[self.player]
             ziele = [t for t in eigene if naechsteKnoten(t.mutationen, frei)][:karte.targetNbr]
-            return self.cfg.get("mutationen", 0.6) * self.wert(ziele) * self.horizont() * faktor * self.vorliebe("Mutiere") * self.auftragsFaktor("Mutiere")
+            return 0.6 * self.wert(ziele) * self.horizont() * self.vorliebe("Mutiere")
         if karte.type == "Evolution":
-            wert = 0.15 * self.wert(eigene[:karte.targetNbr]) * self.horizont() * faktor
-            if self.cfg.get("oeko"):  # neue Unterarten zaehlen im Index
-                reif = [t for t in eigene if self.fastUnterart(t)][:karte.targetNbr]
-                gewinn, _ = self.oekoGewinn({(t.desc, "neu%i" % k): t.popGroesse for k, t in enumerate(reif)}, herden)
-                wert += self.wert(eigene) * gewinn * self.horizont() * 0.9
-            return wert * self.vorliebe("Evolutionsschub") * self.auftragsFaktor("Evolutionsschub")
+            return 0.15 * self.wert(eigene[:karte.targetNbr]) * self.horizont() * self.vorliebe("Evolutionsschub")
         if karte.type == "Genfluss":
             _, gewinn = self.genflussZiel(eigene)
-            return 0.6 * self.cfg.get("mutationen", 0.6) * gewinn * self.horizont() * faktor * self.vorliebe("Genfluss")
+            return 0.36 * gewinn * self.horizont() * self.vorliebe("Genfluss")
         if karte.type == "Umwelt":
             feinde = [t for t in herden if t.player not in (self.player, -1)]
-            h = min(self.horizont(), self.cfg.get("zerstoerung", 99))
+            h = min(self.horizont(), 1)  # was zerstoert wird, waechst schnell nach
             if karte.targeting == "TILE":
                 ziel, wert = self.zielFuer(karte, herden)
                 kurz = isinstance(karte, (Granade, Ueberflutung, Seuche, Schutzgebiet))
@@ -565,6 +538,14 @@ class Bot:
             self.tiere = []
             karte.spielen(self)
             klasse = TIERE[karte.art]
+            if self.cfg.get("oeko"):  # jede Herde an ihren eigenen besten Ort
+                n = 0
+                for art in self.tiere:
+                    pos, _ = self.besterOrt(klasse, [t for t in self.game.livingThings if t.alive])
+                    if pos is not None:
+                        self.game.addCreature(TIERE[art], pos, self.player)
+                        n += 1
+                return "setzt %ix %s" % (n, karte.art)
             pos, _ = self.besterOrt(klasse, herden)
             if pos is None:
                 return "findet keinen Platz für %s" % karte.art
@@ -648,6 +629,7 @@ class Faustregel(Bot):
     def zugMachen(self):
         steine = [0] * len(ZUGBUTTONS)
         steine[(LANDTIERE, WASSERTIERE, FLIEGER)[self.game.runde() % 3]] = STEINEANZAHL
+        self.entscheiden()
         hand = [k for k in handkarten(steine) if k.type in SPAWNTYPEN]
         for _ in range(min(ANZAHLKARTENSPIELEN, len(hand))):
             bestand = collections.Counter()

@@ -111,3 +111,35 @@ def test_spielstand_speichern_und_laden(spiel, aussetzen, tmp_path, monkeypatch)
         neu.step()
     (tmp_path / "stand.pickle").write_bytes(b"kaputt")
     assert speicher.laden() is None and not speicher.vorhanden()
+
+
+def test_genfluss_gibt_keine_zweite_spezialform(spiel, aussetzen):
+    a = aussetzen("Kaninchen")
+    b = aussetzen("Kaninchen", pos=a.getPos())
+    gib(a, "robust", "genuegsam", "riese")
+    gib(b, "robust", "genuegsam", "kinderreich")
+    spiel.genfluss(a.id, 0)
+    assert b.spezial == "kinderreich" and "riese" not in b.mutationen
+
+
+def test_robuste_herden_vertragen_gedraenge(spiel, aussetzen):
+    zart = aussetzen("Kaninchen")
+    robust = aussetzen("Kaninchen", pos=zart.getPos())
+    gib(robust, "robust")
+    zart.popGroesse = robust.popGroesse = 60
+    spiel.sekunde()
+    assert 0 < robust.enge < zart.enge
+
+
+def test_weg_macht_seine_tiere_wertvoller(spiel, aussetzen):
+    import entscheidungen
+    import wege
+    fisch, ziege = aussetzen("Doktorfisch"), aussetzen("Ziege")
+    spiel.frames = entscheidungen.ERSTE * SEKUNDENZUG * FPSGAME
+    angebot = entscheidungen.entscheidungFuer(spiel, 0)
+    assert len(angebot["wahl"]) == 3 and all(w[0] in wege.WEGE for w in angebot["wahl"])
+    angebot["wahl"][0][2](None)
+    assert spiel.wege[0] == angebot["wahl"][0][0]
+    assert entscheidungen.entscheidungFuer(spiel, 0)["titel"] != angebot["titel"]  # man geht nur einen Weg
+    spiel.wege[0] = "Reich der Meere"
+    assert fisch.punktwert() > 1.5 and ziege.punktwert() == 1

@@ -47,6 +47,7 @@ ANLEITUNG = [
      ["Vielfalt: Jede Art ab 3 Tieren zählt, bis zu 13 Arten. Voll zählt sie erst, wenn sie zwei Runden lebt und gut gewachsen ist.",
       "Nahrungsnetz: Es gibt fünf Rollen (Pflanzenfresser, Jäger, Spitzenräuber, Aufräumer, Ingenieure). Jede besetzte Rolle "
       "und jedes Paar aus eigenem Räuber und eigener Beute bringt Punkte, solange genug Beute für die Räuber da ist.",
+      "Dein Weg: In Runde 3 legst du dich fest, welche Tiere bei dir mehr zählen sollen. Alle anderen brauchst du trotzdem.",
       "Balance: Keine Art sollte alle anderen verdrängen. Was eine einzige Art über gut ein Fünftel deiner Punkte hinaus "
       "bringt, zählt kaum noch. Formen: Jede Unterart und jede Spezialform zählt extra.",
       "Mit N öffnest du das Nahrungsnetz, mit P die Bestandskurven. Unter den Steinen steht immer ein Tipp, was gerade fehlt."]),
@@ -173,7 +174,7 @@ class MenueMixin:
             zeilen = ["insel"] + (["groesse", "stil"] if wahl["insel"] == "Zufallsinsel" else []) + ["gegner"]
             zeilen += ["staerke"] if wahl["gegner"][0] != "k" else []
             tafel = pygame.Rect(0, 0, 720, 480 if HOEHE < 800 else 540)
-            tafel.midtop = (BREITE // 2, max(10, HOEHE // 2 - tafel.height // 2 + 40))
+            tafel.midtop = (BREITE // 2, max(176, HOEHE // 2 - tafel.height // 2 + 40))
             start = ButtonNormal((tafel.centerx + 10, tafel.bottom - 78), "Los geht's!")
             zurueck = ButtonNormal((tafel.centerx - GROESSEBUTTONS - 10, tafel.bottom - 78), "Zurück")
             self.uhr.tick(FPSMENU)
@@ -638,6 +639,7 @@ class MenueMixin:
         while not erzeugung.fertig:
             self.uhr.tick(30)
             self.menueHintergrund()
+            self.tafel(pygame.Rect(BREITE // 2 - 330, HOEHE // 3 - 30, 660, 180), "")
             punkte = "." * (1 + (pygame.time.get_ticks() - start) // 400 % 3)
             self.ueberschrift("Insel wird erschaffen" + punkte, HOEHE // 3)
             info = FONT2B.render("%s, %s  (Seed %i)" % (groesse, stil, erzeugung.seed), 1, (250, 240, 215))

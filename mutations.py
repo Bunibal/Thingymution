@@ -15,9 +15,9 @@ def _mut(name, titel, effekt, beschreibung, stats, faehigkeit=None):
 
 
 # ---------------------------------------------------------------- Ueberleben
-robust = _mut("robust", "Robust", "+0,4 % Vermehrung/s",
-              "Die Herde wird widerstandsfähiger und vermehrt sich schneller. Bei langsamen Tieren wie Ziege oder Fuchs "
-              "macht das fast die Hälfte des Wachstums aus.", {"FitnessFLAT": 0.004})
+robust = _mut("robust", "Robust", "lebt dichter, +0,4 % Verm./s",
+              "Verträgt Gedränge: Ein volles Revier und eine volle Insel bremsen die Herde ein Drittel weniger, sie kann also "
+              "größer werden als andere. Vermehrt sich außerdem schneller.", {"FitnessFLAT": 0.004}, "robust")
 genuegsam = _mut("genuegsam", "Genügsam", "-20 % Hunger",
                  "Braucht ein Fünftel weniger Futter und hält Hunger länger aus. Hilft vor allem großen Fressern, "
                  "in kargem Gelände und im Winter.", {"Hungerpersec": -0.2, "HungerpersecFLY": -0.2, "Hungerres": 0.2})
@@ -45,9 +45,9 @@ giftig = _mut("giftig", "Giftig", "Räuber sterben an ihrer Beute",
               "Spezialform: wer diese Tiere reißt, verliert selbst Tiere. Räuber lernen das schnell und lassen die Herde "
               "in Ruhe.", {"FitnessFLAT": 0.003}, "giftig")
 # ---------------------------------------------------------------- Jagd
-scharfsinnig = _mut("scharfsinnig", "Scharfe Sinne", "+3 Treffsicherheit",
-                    "Trifft Beute viel öfter, die Beute kann schlechter ausweichen. Gut für Räuber.",
-                    {"PrecisionFLAT": 3, "FitnessFLAT": 0.002})
+scharfsinnig = _mut("scharfsinnig", "Scharfe Sinne", "+3 Treffer, sieht 3 Felder weiter",
+                    "Entdeckt Beute aus viel größerer Entfernung und trifft sie öfter. Für Räuber, deren Beute knapp oder "
+                    "weit verstreut ist.", {"PrecisionFLAT": 3, "FitnessFLAT": 0.002}, "scharfsinnig")
 stark = _mut("stark", "Stark", "+3 Kraft",
              "Gewinnt Kämpfe gegen schwächere Tiere. Ein starkes Beutetier kann sogar seinen Räuber besiegen.",
              {"PowerFLAT": 3, "FitnessFLAT": 0.002})

@@ -263,6 +263,9 @@ class AnzeigeMixin:
         spalten = sorted(proSpieler, key=lambda p: (p == -1, p))
         arten = [a for a in TIERE if any(a in proSpieler[p] for p in spalten)]
         box = pygame.Rect(16, 120, 150 + 74 * len(spalten), 44 + 22 * (len(arten) + 1))
+        karte = self.minikarteRect()
+        if karte is not None and box.colliderect(karte):
+            box.left = karte.right + 14
         panel(self.screen, box, radius=14, dicke=2)
         for n, p in enumerate(spalten):
             name = "wild" if p == -1 else self.spielerKurz(p)
@@ -317,6 +320,11 @@ class AnzeigeMixin:
                 text, farbe = "kann hier nicht leben", (170, 50, 40)
             else:
                 text, farbe = wohlfuehlen(stats, temp)
+                if stats["Targets"] and not stats["HerbiV"] and not any(
+                        t.desc in stats["Targets"] and math.dist(t.getPos(), mapPos) < 16 * 12 for t in self.game.livingThings):
+                    text, farbe = "keine Beute in der Nähe", (190, 90, 40)
+                else:
+                    text = "Klima " + text
             zeilen.append(FONT3.render("%s: %s" % (platzierteArt, text), 1, farbe))
         breite = max(z.get_width() for z in zeilen) + 70
         box = pygame.Rect(16, 16, breite, sum(z.get_height() + 4 for z in zeilen) + 20)
@@ -373,7 +381,7 @@ class AnzeigeMixin:
         box.topleft = (neben.right + 10, neben.top)
         if box.right > BARBREITE:
             box.topright = (neben.left - 10, neben.top)
-        box.clamp_ip(self.screen.get_rect())
+        box.clamp_ip(pygame.Rect(0, 0, BARBREITE, HOEHE - (96 if self.zugpause else 0)))
         panel(self.screen, box, radius=14, dicke=2)
         y = box.top + 11
         for b in bilder:

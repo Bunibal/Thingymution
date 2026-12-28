@@ -7,6 +7,7 @@ import random
 import ereignisse
 import speicher
 import toene
+import wege
 from Bildermusicsounds import *
 from cards import *
 from gameelements import *
@@ -551,8 +552,9 @@ class ZugMixin:
         pygame.draw.rect(self.screen, ROLLENFARBEN[stats["Rolle"]], schild, border_radius=11)
         self.screen.blit(rolle, rolle.get_rect(center=schild.center))
         n = int(self.eigenerBestand().get(karte.art, 0)) if self.singleplayer else 0
-        text = "%i P%s" % (POINTS[karte.art], "" if schmal and n else " pro Tier") + (" · du: %i" % n if n else "")
-        bild = passend(text, rect.width - 40, FONT3B, FONT4).render(text, 1, TINTE)
+        plus = wege.faktor(self.game.wege.get(0), stats) if self.singleplayer else 1
+        text = "%i P%s" % (round(POINTS[karte.art] * plus), "" if schmal and n else " pro Tier") + (" · du: %i" % n if n else "")
+        bild = passend(text, rect.width - 40, FONT3B, FONT4).render(text, 1, (170, 90, 20) if plus > 1 else TINTE)
         schild = bild.get_rect().inflate(14, 2)
         schild.width = max(schild.width, int(rect.width * 0.66))
         schild.center = (rect.centerx, rect.top + int(rect.height * 0.915))  # statt der Gattung, die schon die Kartenfarbe zeigt
@@ -635,6 +637,9 @@ class ZugMixin:
     def nextcard(self):
         self.tiere = []
         self.mutationWahl = self.aktiveKarte = None
+        self.effekte = [e for e in self.effekte if e.get("geklappt", True)]  # alte Hinweise nicht ueber der naechsten Hand
+        if self.singleplayer and self.herausforderung:
+            self.zielePruefen(zaehlen=False)
         if self.kartenGespielt >= ANZAHLKARTENSPIELEN or not self.karten:
             self.phase = "fertig"
         else:

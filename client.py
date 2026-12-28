@@ -570,6 +570,9 @@ class Execute(MenueMixin, WeltMixin, DarstellungMixin, OekoMixin, AnzeigeMixin, 
                     self.baueGemeldet.add(schluessel)
                     self.melden("Neuer Bau %s: %s" % ("bei dir" if inhalt["spieler"] == 0 else "bei " + self.spielerName(
                         inhalt["spieler"]), inhalt["art"]), FARBENSPIELER[inhalt["spieler"]])
+            elif typ == "Weg":
+                if inhalt["spieler"] != 0:
+                    self.melden("%s geht den Weg „%s“" % (self.spielerName(inhalt["spieler"]), inhalt["weg"]), FARBENSPIELER[inhalt["spieler"]])
             elif typ == "Gelaende":
                 if inhalt["felder"]:
                     self.gelaendeMalen(inhalt["felder"], inhalt["terrain"])

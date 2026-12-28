@@ -102,7 +102,7 @@ class NetzBot(Bot):
         self.netz = netz or Wertnetz.laden()
         self._umfeld = (None, None)
         Bot.__init__(self, game, player, "Schwer", charakter)
-        self.cfg = dict(self.cfg, rauschen=0.0, positionen=60, mutationen=2, eingreifen=1)  # ohne Fehlgriffe, kennt den Wert der Mutationen
+        self.cfg = dict(self.cfg, rauschen=0.0, positionen=60, eingreifen=1)  # ohne Fehlgriffe
         self.staerke, self.name = "Experte", "KI (Experte)"
 
     def umfeld(self, herden):
@@ -120,8 +120,3 @@ class NetzBot(Bot):
         werte = self.netz.vorhersage(self.umfeld(herden).merkmale(tierKlasse, orte))
         i = int(np.argmax(werte))
         return orte[i], float(werte[i])
-
-    def zukunftsFaktor(self, art):
-        if self.netz is None:
-            return Bot.zukunftsFaktor(self, art)
-        return self.game.runden - self.game.frames / (SEKUNDENZUG * FPSGAME)  # Wachstum steckt schon in der Guete

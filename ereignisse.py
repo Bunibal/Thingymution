@@ -110,6 +110,7 @@ def pruefen(game):
     runde = game.runde()
     if runde in game.ereignisse and game.sekundeDerRunde() >= VERZOEGERUNG:
         name = game.ereignisse.pop(runde)
+        game.ereignisVerlauf.append((game.frames, name))
         game.ereignisJetzt = (name, runde)
         EREIGNISSE[name][3](game)
         game.sendNotification("Ereignis", {"name": name})

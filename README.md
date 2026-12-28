@@ -26,7 +26,7 @@ The main menu (the game itself is in German):
 | left or right click | use the active card on a herd or place |
 | click a herd | its genes, mutations and wellbeing |
 | `Space`, `1` `2` `3` | pause, game speed |
-| `n`, `p` | food web, population curves |
+| `n`, `p` | food web, population curves (point at a species to see only its prey and hunters) |
 | `s`, `c` | statistics, player markers |
 | `Q` `W` `E` | interventions while time runs: lure your herds, rain, scare predators |
 | `Z` | take back the animal you just placed |
@@ -49,6 +49,7 @@ All rules live in `oekologie.py` (genes, index, epidemics), `animals.py` (behavi
 - **Evolved herds are worth more**: every mutation adds 8 % to the points of an animal, a special form another 25 % (giants 60 %).
 - **Interventions** (`eingriffe.py`): between turns you spend sparks of power (one per 30 game seconds) to lure herds, bring rain or scare off predators. The stronger opponents do the same.
 - **Decisions** (`entscheidungen.py`): every second round something happens that depends on the state of your ecosystem, such as the last animals of a species, an epidemic, overcrowding or castaways, and you choose between two answers.
+- **Paths** (`wege.py`): in round 3 every player commits to one of three drawn paths (sea, sky, hunters, plant eaters or special forms). Its animals are worth 35 to 60 % more until the end, so there is more than one good plan, but the index still asks for diversity.
 - **Limits**: every species has a territory. Where it is too dense, or once the whole island is full of it, it stops growing, and hunters immigrate to feed on the glut.
 - **Island events** (`ereignisse.py`): drought, frost, volcano, wolf pack, bird migration and rain hit everyone, announced one round ahead.
 - **Seasons, day and night**, secret missions (up to +20 %, paid for each of the last 8 rounds you hold them), wild animals that keep immigrating, and cards that change weather and terrain.
@@ -61,8 +62,8 @@ A match has 15 rounds of 90 game seconds, about 6 real minutes plus your turns. 
 |---|---|
 | Leicht | random stones and cards, drops animals almost anywhere |
 | Mittel | rates cards with noise, learns during the game which species grow |
-| Schwer | knows how well each species does, builds a complete food web, puts predators next to *your* prey, keeps an eye on its secret mission, but misjudges cards now and then and misses many good moments to intervene |
-| Experte | Schwer without the misjudgements, times every intervention, values mutations properly, plus a learned value network (`ki_netz.py`, numpy only) that predicts how well a herd will do at any spot |
+| Schwer | builds a broad food web and evolves it later, follows its path, finds every herd its own place, puts predators next to *your* prey, but often misjudges cards and misses many good moments to intervene |
+| Experte | Schwer without the misjudgements, times every intervention, plus a learned value network (`ki_netz.py`, numpy only) that predicts how well a herd will do at any spot |
 
 24 matches with one opponent of each strength on the small island:
 

@@ -1,9 +1,9 @@
-"""Trainiert den KI-Gegner "Experte" (ki_netz.py) und misst, wie gut die Tierarten gedeihen (fuer den Schwer-Bot).
+"""Trainiert den KI-Gegner "Experte" (ki_netz.py) und misst, wie gut die Tierarten gedeihen.
 
 1. Bots verschiedener Staerke spielen gegeneinander. Fuer jede ausgesetzte Herde wird das Umfeld notiert und am Ende, wie
    gross ihre Linie (sie und alle Nachkommen) im Mittel war.
 2. Ein kleines Netz lernt, aus dem Umfeld diese Groesse vorherzusagen -> resources/ki_experte.npz
-3. Die Mittelwerte pro Tierart kommen nach resources/ki_wissen.json
+3. Eine Tabelle zeigt, was jede Tierart im Mittel bringt (hilft beim Austarieren der Punkte)
 
     python trainieren.py                    # 80 Partien, einige Minuten
     python trainieren.py --partien 300      # genauer
@@ -20,7 +20,6 @@ HIER = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HIER)
 
 import argparse  # noqa: E402
-import json  # noqa: E402
 import multiprocessing as mp  # noqa: E402
 import random  # noqa: E402
 import time  # noqa: E402
@@ -28,7 +27,6 @@ import time  # noqa: E402
 import numpy as np  # noqa: E402
 
 ORDNER = os.path.join(HIER, "ki_training")
-WISSEN_DATEI = os.path.join(HIER, "resources", "ki_wissen.json")
 
 
 def partie(auftrag):
@@ -130,18 +128,14 @@ def main():
     netz = Wertnetz(*lernen(X[~prob].astype(float), y[~prob].astype(float), VERSTECKT))
     korrelation = np.corrcoef(np.sqrt(netz.vorhersage(X[prob])), np.sqrt(np.minimum(y[prob], 60)))[0, 1]
     netz.speichern()
-    wissen = {}
     print("%-12s %7s %8s %14s" % ("Art", "Herden", "Groesse", "Punkte/Karte"))
     from cards import SpawnTier
     from gameelements import KARTEN_VORHANDEN, TIERE
     anzahl = {k.art: k.anz for liste in KARTEN_VORHANDEN.values() for k in liste if issubclass(k, SpawnTier)}
     for art in sorted(set(arten)):
         werte = np.minimum(y[arten == art], 60)
-        wissen[str(art)] = round(float(werte.mean()), 3)
         print("%-12s %7i %8.2f %14.0f" % (art, len(werte), werte.mean(),
                                           werte.mean() * TIERE[art].basestats["Startpop"] * anzahl[art] * POINTS[art]))
-    with open(WISSEN_DATEI, "w") as f:
-        json.dump(wissen, f, indent=1, ensure_ascii=False)
     print("%i Herden, Korrelation auf ungesehenen Daten: %.2f" % (len(X), korrelation))
 
 

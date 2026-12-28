@@ -97,12 +97,15 @@ class Game:
         self.todeAlt = {}           # Stand vor hoechstens 30 Sekunden
         self.runden = int(GAMELENGTH // SEKUNDENZUG)  # so lange dauert die Partie (Herausforderungen: andere Laenge)
         self.letzteEntscheidung = {}  # Spieler -> Titel (entscheidungen.py), damit sich nichts gleich wiederholt
+        self.entscheidungen = collections.Counter()  # (Spieler, Titel) -> wie oft, damit alle Arten von Entscheidungen drankommen
         self.ueberfuellt = collections.Counter()  # Art -> Bestand der ganzen Insel, 1 = gerade noch gut vertraeglich
         self.lebtSeit = {}          # (Spieler, Art) -> Schritt, seit dem die Art ohne Unterbrechung da ist
         self.vereinigt = set()      # Herden, die in einer anderen aufgegangen sind (der Client zeigt sie nicht als tot)
         self.lebtNoch = set()       # (Spieler, Art) mit lebenden Tieren
         self.indexCache = {}
         self.wildZiel = 0
+        self.wege = {}              # Spieler -> Name seines Wegs (wege.py)
+        self.ereignisVerlauf = []   # [(Schritt, Name)], was schon war (Markierungen in den Bestandskurven)
         self.ereignisse = {}        # {Runde: Name}, siehe ereignisse.py; leer = keine
         self.ereignisJetzt = None   # (Name, Runde) des letzten Ereignisses
         self.dauerSaison = None     # Herausforderungen koennen eine Jahreszeit festhalten (Index)
@@ -382,7 +385,9 @@ class Game:
             self.ueberfuellt[art] = sum(n for (_, a), n in bestand.items() if a == art) / self.vertraeglich(art)
         for t in self.livingThings:
             voll = dichte[(t.desc, t.tile[0] // 5, t.tile[1] // 5)] / t.basestats["Revier"]
-            t.enge = min(3.0, max(0.0, voll - 1) + 1.5 * max(0.0, self.ueberfuellt[t.desc] - 1))
+            t.enge = min(5.0, max(0.0, voll - 1) + 1.5 * max(0.0, self.ueberfuellt[t.desc] - 1))
+            if t.kann("robust"):
+                t.enge *= 0.7
             t.selten = max(0.0, 1 - bestand[(t.player, t.desc)] / (2 * t.basestats["Startpop"]))
         for art, herden in self.herdenNachArt.items():
             kranke = [t for t in herden if t.alive and t.istKrank()]
@@ -630,7 +635,7 @@ class Game:
         return TEMP[terrain] + extra + saison
 
     def gelaendeAendern(self, ziel, groesse, neu, nurLand=True, quelle="Karte", spieler=-1):
-        geaendert = []
+        felder = []
         rand = groesse - 1
         for x in range(ziel[0], ziel[0] + groesse):
             for y in range(ziel[1], ziel[1] + groesse):
@@ -638,12 +643,15 @@ class Game:
                     continue  # ohne Ecken sieht es natuerlicher aus
                 if not (0 <= x < self.tilenbrx and 0 <= y < self.tilenbry):
                     continue
-                feld = self.tileMatrix[x][y]
-                if nurLand and any(SWIMIN[t] > 0 for t in feld["Terrain"]):
+                if nurLand and any(SWIMIN[t] > 0 for t in self.tileMatrix[x][y]["Terrain"]):
                     continue  # Wasser bleibt Wasser
-                feld["Terrain"] = [neu] * 4
-                self._feldNeu(x, y)
-                geaendert.append((x, y))
+                felder.append((x, y))
+        return self.felderAendern(felder, neu, quelle, spieler)
+
+    def felderAendern(self, geaendert, neu, quelle="Karte", spieler=-1):
+        for x, y in geaendert:
+            self.tileMatrix[x][y]["Terrain"] = [neu] * 4
+            self._feldNeu(x, y)
         self.sendNotification("Gelaende", {"felder": geaendert, "terrain": neu, "quelle": quelle, "spieler": spieler})
         return geaendert
 
@@ -722,8 +730,8 @@ class Game:
         for t in self.herdenNachArt.get(quelle.desc, ()):
             if t is quelle or not t.alive or t.player != quelle.player or math.dist(t.getPos(), quelle.getPos()) > radius:
                 continue
-            for name in quelle.mutationen:
-                if name not in t.mutationen:
+            for name in quelle.mutationen:  # nur was in den Baum der Herde passt: keine zweite Spezialform, kein Sprung ueber Stufen
+                if KNOTEN_NACH_NAME[name] in naechsteKnoten(t.mutationen, ALLE_KNOTEN):
                     t.addMutation(MUTATION_NACH_NAME[name])
             t.gene = [(a + b) / 2 for a, b in zip(t.gene, quelle.gene)]
             t.genePruefen()

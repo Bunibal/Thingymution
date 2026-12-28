@@ -89,7 +89,7 @@ HAIBASESTATS = _art(
 
 # Allesfresser: Beeren und Gras, Fische aus dem Fluss, Honig; haelt im Winter Winterschlaf
 BAERBASESTATS = _art(
-    Revier=2, Winterschlaf=True, Speed=11, SpeedHUNT=25, Eatspeed=0.8, Hungerres=2.4, Hungerpersec=0.085, Fitness=1.006,
+    Revier=2.5, Winterschlaf=True, Speed=11, SpeedHUNT=25, Eatspeed=0.8, Hungerres=2.4, Hungerpersec=0.07, Fitness=1.006,
     Decinterval=4, Startpop=3, Splitpop=7, Size=18, Targets=["Aal", "Biene", "Ziege", "Biber", "Krabbe"], Sicht=5,
     OptimalTemp=14, Temprange=22, Evasion=0, Precision=1, Power=9, Int=3, Swim=1, CarniV=True, Hunter=True,
     Rolle="Spitzenräuber")
@@ -101,7 +101,7 @@ KRABBEBASESTATS = _art(
     CarniV=True, Rolle="Aufräumer", ValidTerrains=[RIVER, RIVERBANK, COASTWATER, COASTGRASS, BEACH, WETLAND])
 
 GEIERBASESTATS = _art(
-    Revier=10, Aasfresser=True, Speed=4, SpeedFLY=26, Eatspeed=1.2, Hungerres=2.6, Hungerpersec=0.03, HungerpersecFLY=0.042,
+    Revier=7, Aasfresser=True, Speed=4, SpeedFLY=26, Eatspeed=1.2, Hungerres=2.6, Hungerpersec=0.03, HungerpersecFLY=0.042,
     Fitness=1.008, Decinterval=5, Startpop=4, Splitpop=12, Size=7, Targets=[], Sicht=14, OptimalTemp=24, Temprange=24,
     Evasion=2, Precision=0, Power=3, Int=2, HerbiV=False, CarniV=True, Flying=True, Rolle="Aufräumer")
 

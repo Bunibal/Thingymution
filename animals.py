@@ -3,6 +3,7 @@ import math
 import random
 
 import oekologie
+import wege
 from helpfunctions import *
 from animalstats import *
 from gameconstants import *
@@ -405,7 +406,8 @@ class Lebewesen:
     def punktwert(self):
         """So viel zaehlt ein Tier dieser Herde im Vergleich zu einem Artgenossen ohne Mutationen."""
         spezial = 0 if self.spezial is None else RIESEN_PUNKTE if self.spezial == "riese" else SPEZIAL_PUNKTE
-        return 1 + MUTATION_PUNKTE * len(self.mutationen) + spezial
+        weg = wege.faktor(self.game.wege.get(self.player), self.basestats, self.spezial)
+        return (1 + MUTATION_PUNKTE * len(self.mutationen) + spezial) * weg
 
     # ---------------------------------------------------------------- Fressen und Vermehren
     def grasen(self, mindestens=0.01):
@@ -627,7 +629,7 @@ class Lebewesen:
 
     def beuteSuchen(self, hungerGrenze=0.3):
         """Behaelt das aktuelle Ziel oder schaut regelmaessig in Sichtweite nach Beute."""
-        sicht = self.basestats.get("Sicht", 1) + int(self.getInt()) // 2  # klugere Jaeger sehen weiter
+        sicht = self.basestats.get("Sicht", 1) + int(self.getInt()) // 2 + 3 * self.kann("scharfsinnig")  # klugere Jaeger sehen weiter
         ziel = self.opferImAuge
         if ziel is not None and (not ziel.alive or ziel.istVersteckt() or self.game.geschuetzt(ziel.tile)
                                  or normabst(self.getPos(), ziel.getPos()) > 16 * sicht * 1.5):
@@ -699,7 +701,7 @@ class Lebewesen:
         satt = max(0.0, 1 - leer)
         nachwuchs = self.stats["Fitness"] - 1
         if nachwuchs > 0:
-            nachwuchs *= SATT_FLEISCH * satt if self.fleischfresser else satt if self.basestats["CarniV"] else min(1.0, SATT_PFLANZEN * satt)
+            nachwuchs *= SATT_FLEISCH * satt if self.fleischfresser else 1.2 * satt if self.basestats["CarniV"] else min(1.0, SATT_PFLANZEN * satt)
         w = 1 + nachwuchs - leer ** 3 * TODFAKTOR * (JAEGER_TOD if self.fleischfresser else 1)
         if self.istKrank():
             w -= oekologie.SEUCHE_STERBEN * self.anfaelligkeit()

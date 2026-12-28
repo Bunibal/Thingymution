@@ -1,7 +1,7 @@
 """Entscheidungen: alle paar Runden passiert zu Beginn des Zuges etwas auf der Insel, das eine Wahl verlangt.
 
 Was geschieht, haengt vom Zustand des eigenen Oekosystems ab. Die Regeln (entscheidungFuer) gelten fuer Menschen und KIs gleich;
-ein "akteur" ist Execute (client.py) oder ein Bot. EntscheidungMixin zeigt die beiden Moeglichkeiten an."""
+ein "akteur" ist Execute (client.py) oder ein Bot. EntscheidungMixin zeigt die Moeglichkeiten an."""
 import math
 import random
 
@@ -9,10 +9,11 @@ import pygame
 
 import oekologie
 import toene
+import wege
 from Bildermusicsounds import *
 from gameconstants import *
-from gameelements import ARTSTATS, TIERE
-from oekoansicht import panel
+from gameelements import ARTSTATS, POINTS, TIERE
+from oekoansicht import panel, passend
 from skilltreeclass import umbrechen
 
 ERSTE = 2       # Runde (ab 0 gezaehlt), in der es losgeht
@@ -64,6 +65,8 @@ def entscheidungFuer(game, spieler):
         bestand.setdefault(t.desc, []).append(t)
     if not bestand:
         return None
+    if game.runde() == ERSTE and spieler not in game.wege:
+        return wege.wahl(game, spieler, lambda t: POINTS[t.desc] * t.popGroesse * t.punktwert())
     zahl = {a: sum(t.popGroesse for t in h) for a, h in bestand.items()}
 
     def punkt(akteur):
@@ -91,7 +94,7 @@ def entscheidungFuer(game, spieler):
                          lambda a: _aussetzen(game, art, spieler, bestand[voll][0]), 2))
         else:
             wahl.append(("Laufen lassen", "Nichts geschieht. Deine Kraft für Eingriffe wird aufgefüllt.", kraft, 2))
-        moeglich.append({"tier": voll, "titel": "Es wird eng", "text": "Zu viele Tiere dieser Art: %s. Sie wachsen kaum noch." % voll,
+        moeglich.append({"tier": voll, "titel": "Es wird eng", "text": "%s: Auf der ganzen Insel leben zu viele, auch durch deine %i. Sie wachsen kaum noch." % (voll, zahl[voll]),
                          "wahl": wahl})
     # nur Arten, die schon laenger als eine Runde hier leben und wirklich fast verschwunden sind
     selten = [a for a, n in zahl.items() if n <= max(2, 0.4 * ARTSTATS[a]["Startpop"])
@@ -111,7 +114,7 @@ def entscheidungFuer(game, spieler):
             ("Verbreiten", "Artgenossen in der Nähe übernehmen ihre Gene und Mutationen.",
              lambda a: game.genfluss(herde.id, spieler), 2)]})
     hungrig = [t for t in eigene if t.basestats["HerbiV"] and t.hunger > 0.6 * t.getHungerResistence()]
-    if sum(t.popGroesse for t in hungrig) > 0.25 * sum(zahl.values()):
+    if sum(t.popGroesse for t in hungrig) > 0.35 * sum(zahl.values()):
         herde = max(hungrig, key=lambda t: t.popGroesse)
         moeglich.append({"tier": herde.desc, "titel": "Hungersnot", "text": "Viele deiner Pflanzenfresser finden nicht genug zu fressen.",
                          "wahl": [("Füttern", "Im weiten Umkreis der größten hungrigen Herde sprießt sofort Futter.",
@@ -131,7 +134,9 @@ def entscheidungFuer(game, spieler):
                 "wahl": [("Aufnehmen", "Sie leben fortan bei dir, an einem Ort, der zu ihnen passt.",
                           lambda a: _aussetzen(game, art, spieler), 2),
                          ("Untersuchen", "Du lernst von ihnen und lässt sie ziehen: ein Mutationspunkt.", punkt, 1)]}
-    wahl = random.choice(moeglich)
+    seltenste = min(game.entscheidungen[(spieler, m["titel"])] for m in moeglich)  # was es am wenigsten gab, kommt zuerst
+    wahl = random.choice([m for m in moeglich if game.entscheidungen[(spieler, m["titel"])] == seltenste])
+    game.entscheidungen[(spieler, wahl["titel"])] += 1
     game.letzteEntscheidung[spieler] = wahl["titel"]
     return wahl
 
@@ -151,10 +156,12 @@ class EntscheidungMixin:
 
     def entscheidungRects(self):
         breite = min(BARBREITE - 60, 760)
-        tafel = pygame.Rect(0, 0, breite, 330)
+        bilder = bool(self.entscheidung and self.entscheidung.get("bilder"))
+        tafel = pygame.Rect(0, 0, breite, 390 if bilder else 330)
         tafel.center = (BARBREITE // 2, HOEHE // 2)
-        w = (breite - 60) // 2
-        return tafel, [pygame.Rect(tafel.left + 20 + k * (w + 20), tafel.top + 160, w, 146) for k in range(2)]
+        anzahl = len(self.entscheidung["wahl"]) if self.entscheidung else 2
+        w = (breite - 20 * (anzahl + 1)) // anzahl
+        return tafel, [pygame.Rect(tafel.left + 20 + k * (w + 20), tafel.top + 160, w, tafel.height - 184) for k in range(anzahl)]
 
     def entscheidungZeichnen(self):
         e = self.entscheidung
@@ -169,16 +176,19 @@ class EntscheidungMixin:
         self.screen.blit(FONT1.render(e["titel"], 1, TINTE), (tafel.left + 170, tafel.top + 26))
         for n, zeile in enumerate(umbrechen(e["text"], FONT3, tafel.width - 200)):
             self.screen.blit(FONT3.render(zeile, 1, (90, 74, 62)), (tafel.left + 170, tafel.top + 78 + 23 * n))
-        for (name, text, _, _), rect in zip(e["wahl"], rects):
+        for (name, text, _, _), rect, tier in zip(e["wahl"], rects, e.get("bilder", [None] * len(rects))):
             hover = rect.collidepoint(self.mauspos)
             if hover:
                 rect = rect.move(0, -4)
             panel(self.screen, rect, rand=(222, 150, 50) if hover else TINTE, radius=18, dicke=4 if hover else 2)
-            t = FONT2B.render(name, 1, TINTE)
+            t = (FONT3B if len(rects) > 2 else passend(name, rect.width - 20, FONT2B, FONT3B)).render(name, 1, TINTE)
             self.screen.blit(t, t.get_rect(midtop=(rect.centerx, rect.top + 14)))
             for n, zeile in enumerate(umbrechen(text, FONT3, rect.width - 30)):
                 t = FONT3.render(zeile, 1, (100, 84, 72))
                 self.screen.blit(t, t.get_rect(midtop=(rect.centerx, rect.top + 52 + 23 * n)))
+            if tier:
+                bild = self.tierbilder.holen(tier, False, None, 56, False)
+                self.screen.blit(bild, bild.get_rect(midbottom=(rect.centerx, rect.bottom - 8)))
 
     def entscheidungKlick(self, pos):
         for wahl, rect in zip(self.entscheidung["wahl"], self.entscheidungRects()[1]):

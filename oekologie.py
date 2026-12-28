@@ -54,7 +54,7 @@ BODEN_MAX, BODEN_MIN = 2.0, 0.45
 INDEX_VIELFALT, INDEX_NETZ, INDEX_GLEICHGEWICHT, INDEX_GENE = 32, 33, 19, 16
 VIELFALT_ZIEL, UNTERARTEN_ZIEL, KETTEN_ZIEL = 13, 10, 12
 REIFE_RUNDEN = 2          # so lange muss eine Art bei dir leben, bis sie voll zaehlt (am Anfang zur Haelfte)
-# Monokultur: was eine einzige Art ueber diesen Anteil deiner Punkte hinaus bringt, zaehlt nur noch zu einem Viertel
+# Monokultur: was eine einzige Art ueber diesen Anteil deiner Punkte hinaus bringt, zaehlt kaum noch (MONO_REST)
 MONO_AB, MONO_REST = 0.22, 0.15
 MONO_FREI = 300           # so viele Punkte pro Wertung darf jede Art auf jeden Fall voll einbringen
 BESTAND_ZIEL = 2.5        # erst ab so vielen Startgruppen zaehlt eine Art voll

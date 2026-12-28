@@ -5,7 +5,7 @@ from gameclass import *
 # So gewaehlt, dass jede Spawn-Karte ueber ein Spiel ungefaehr gleich viele Punkte bringt: wer wenig wert ist,
 # vermehrt sich stark (Schnecke) - wer viel wert ist, ist selten oder schwer am Leben zu halten (Baer).
 POINTS = {"Schnecke": 4, "Biene": 4, "Doktorfisch": 4, "Käfer": 5, "Krabbe": 6, "Maus": 9, "Kaninchen": 9, "Biber": 9, "Ziege": 9,
-          "Geier": 12, "Frosch": 16, "Singvogel": 13, "Falke": 28, "Aal": 22, "Wolf": 36, "Fuchs": 28, "Bär": 60, "Hai": 40}
+          "Geier": 12, "Frosch": 16, "Singvogel": 13, "Falke": 28, "Aal": 22, "Wolf": 36, "Fuchs": 28, "Bär": 50, "Hai": 40}
 TIERE = ARTEN  # Name -> Klasse
 EVENTS = {"Meteor": Game.meteorShower, "Coolwave": Game.coolWave,
           "Heatwave": Game.heatWave, "Granade": Game.granade,
