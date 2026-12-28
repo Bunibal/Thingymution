@@ -239,7 +239,7 @@ class ZugMixin:
     def handZiehen(self):
         """Zieht Handkarten. Wer noch keine Tiere hat, bekommt mindestens zwei Tierkarten, sonst waere der Zug verloren."""
         if self.singleplayer:
-            return self.ausgelost(self.stonetype, self.handMischen)
+            return self.ausgelost("hand", self.handMischen)
         return handkarten(self.stonetype)
 
     def ausgelost(self, was, funktion, *args):

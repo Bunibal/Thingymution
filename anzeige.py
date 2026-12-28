@@ -2,6 +2,7 @@
 Execute (client.py) erbt von AnzeigeMixin."""
 import math
 
+import auftraege
 import einstellungen
 import oekologie
 import toene
@@ -186,8 +187,10 @@ class AnzeigeMixin:
 
     def auftragPanel(self, y, grenze):
         """Eigener Geheimauftrag mit Fortschritt."""
-        auftrag = self.auftraege[0]
-        erfuellt, fortschritt = auftrag["pruefen"](self.game, 0)
+        auftrag = auftraege.von(self.game, 0)
+        if auftrag is None:
+            return y
+        erfuellt, fortschritt = auftraege.pruefen(self.game, 0)
         breite = BREITE - BARBREITE - 48
         zeilen = [(FONT3B, z, (150, 90, 30)) for z in umbrechen("Auftrag: " + auftrag["name"], FONT3B, breite)]
         zeilen += [(FONT4, z, TINTE) for z in umbrechen(auftrag["text"], FONT4, breite)]
@@ -327,7 +330,8 @@ class AnzeigeMixin:
                     text = "Klima " + text
             zeilen.append(FONT3.render("%s: %s" % (platzierteArt, text), 1, farbe))
         breite = max(z.get_width() for z in zeilen) + 70
-        box = pygame.Rect(16, 16, breite, sum(z.get_height() + 4 for z in zeilen) + 20)
+        oben = 16 if 16 + breite < BARBREITE // 2 - 165 else 66  # nicht unter das Schild mit der Jahreszeit
+        box = pygame.Rect(16, oben, breite, sum(z.get_height() + 4 for z in zeilen) + 20)
         pygame.draw.rect(self.screen, (252, 246, 232), box, border_radius=14)
         pygame.draw.rect(self.screen, TINTE, box, 2, border_radius=14)
         # Thermometer: Fuellhoehe von -10 bis 45 °C, Farbe von blau (kalt) nach rot (heiss)
@@ -562,7 +566,7 @@ class AnzeigeMixin:
                 if mitDiagramm:
                     text = "Index %i" % self.game.oekosystem(player)["index"]
                     if self.playerCount > 1:  # Geheimauftraege werden aufgedeckt
-                        text += "  ·  %s: %s" % (self.auftraege[player]["name"], "+" + tausender(self.auftragsBonus[player])
+                        text += "  ·  %s: %s" % (self.game.auftraege.get(player, "kein Auftrag"), "+" + tausender(self.auftragsBonus[player])
                                                   if self.auftragGehalten[player] else "verfehlt")
                     info = FONT3.render(text, 1, (60, 130, 60) if self.auftragGehalten[player] else (120, 100, 84))
                     self.screen.blit(info, info.get_rect(midleft=(links + 250, r.centery)))

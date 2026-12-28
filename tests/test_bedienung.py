@@ -130,8 +130,9 @@ def test_karte_zurueck_schliesst_die_mutationsauswahl(spieler):
         schritt[0] += 1
         if schritt[0] == 1:
             herde = ex.game.addCreature(TIERE["Kaninchen"], ex.game.passenderOrt(TIERE["Kaninchen"]), 0)
-            ex.freigeschaltet.add((0, 0))
-            ex.unlockMutation((0, 0))
+            for knoten in ((0, 0), (0, 1)):  # bei nur einer Moeglichkeit gaebe es nichts auszuwaehlen
+                ex.freigeschaltet.add(knoten)
+                ex.unlockMutation(knoten)
             ex.aktiveKarte, ex.phase, ex.karten = Mutate(), "spielen", []
             ex.kartenGespielt, ex.kartenStart = 1, 0
             ex.kartenAnordnen([ex.aktiveKarte])

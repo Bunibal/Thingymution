@@ -163,9 +163,9 @@ HERAUSFORDERUNGEN = [
     {"id": "start", "name": "Erste Schritte", "tier": "Kaninchen", "map": 1, "runden": 8, "gegner": (), "start": wildnis(14),
      "text": "Lerne Schritt für Schritt, wie ein Ökosystem entsteht: erst Pflanzenfresser, dann ihre Jäger.",
      "tipp": "Folge den Hinweisen des Kaninchens oben auf der Insel.", "anleitung": True, "bisZumSchluss": True,
-     "ziele": [("Habe 2 Arten auf der Insel", arten(2), False),
-               ("Habe einen Räuber und seine Beute zugleich", verbindungen(1), False),
-               ("Gib einer Herde 2 Mutationen", mutationen(2), False)]},
+     "ziele": [("Habe einen Räuber und seine Beute zugleich", verbindungen(1), False),
+               ("Gib einer Herde 2 Mutationen", mutationen(2), False),
+               ("Erreiche einen Ökosystem-Index von 55", index(55), False)]},
     {"id": "vielfalt", "name": "Insel der Vielfalt", "tier": "Singvogel", "map": 1, "runden": 10, "gegner": (), "start": wildnis(),
      "text": "Zeig, dass auf dieser kleinen Insel Platz für alle ist.",
      "tipp": "Jede Rolle im Nahrungsnetz zählt. Achte darauf, dass keine Art zu häufig wird.",
@@ -244,13 +244,16 @@ def lehrerText(client):
             if runde == 5:
                 return ("Bald kommt der Winter: Es wird 12 Grad kälter. Aufforsten, Regenzeit oder die Mutation „Klimafest“ "
                         "helfen deinen Tieren hindurch.")
+            if runde >= 3 and game.oekosystem(0)["index"] < 55:
+                return winter + ("Für den letzten Stern brauchst du einen Index von 55. Am schnellsten hilft eine Art, die du noch nicht "
+                                 "hast, und eine Rolle, die noch fehlt (Taste N).")
             return winter + "Welche Rolle fehlt deinem Ökosystem noch? Der Tipp unter den Steinen verrät es dir."
         if client.phase == "wahl":
             if not pflanzenfresser:
                 return ("Fahre mit der Maus über die Karten: Jedes Tier hat eine Rolle. Beginne mit Pflanzenfressern wie "
                         "Schnecke, Maus oder Kaninchen.")
             if client.freigeschaltet and mutiert < 2 and any(k.type == "Mutiere" for k in client.karten):
-                return "Spiele „Mutiere“ und klicke deine größten Herden an. Zwei Mutationen in einer Herde bringen den dritten Stern."
+                return "Spiele „Mutiere“ und klicke deine größten Herden an. Zwei Mutationen in einer Herde bringen den zweiten Stern."
             return winter + "Wähle bis zu drei Karten. Räuber überleben nur, wenn ihre Beute in der Nähe lebt."
         if client.phase == "fertig":
             return "Alle Karten sind gespielt. Mit „Rückgängig“ kannst du das letzte Tier noch versetzen, sonst beende den Zug."

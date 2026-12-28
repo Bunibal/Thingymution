@@ -46,13 +46,13 @@ All rules live in `oekologie.py` (genes, index, epidemics), `animals.py` (behavi
 - **Mutation tree**: five paths, each ending in a choice of two special forms: many young or giants, wings or poison, lightning hunters or packs, amphibians or omnivores, symbiosis or glowing guards. A herd can carry only one, you can see it on the animals, and it changes how they behave. The card *Mutiere* offers three of your unlocked mutations per herd; offspring inherit them and mating slowly spreads them through nearby herds. *Evolutionsschub* fast-forwards evolution, *Genfluss* spreads traits to neighbours.
 - **Epidemics** break out in crowded populations; survivors become more resistant.
 - **Ecosystem index** (0 to 100): diversity 32 (13 species), food web 33, balance 19, subspecies and special forms 16. A species counts fully only once it has lived for two rounds and grown beyond a few animals, and a predator-prey link only as far as your prey can feed your predators. All points are multiplied by up to 3 (steeper the higher the index), and whatever one species earns beyond 22 % of your total counts only 15 %, so mass never beats diversity.
-- **Evolved herds are worth more**: every mutation adds 8 % to the points of an animal, a special form another 25 % (giants 60 %).
-- **Interventions** (`eingriffe.py`): between turns you spend sparks of power (one per 30 game seconds) to lure herds, bring rain or scare off predators. The stronger opponents do the same.
+- **Evolved herds are worth more**: every mutation adds 20 % to the points of an animal, a special form another 50 % (giants 90 %).
+- **Interventions** (`eingriffe.py`): between turns you spend sparks of power (one per 30 game seconds) to lure herds, bring rain or scare off predators. When one of your herds starts to starve or is under attack, the game points at it and at the help that fits. The stronger opponents intervene too.
 - **Decisions** (`entscheidungen.py`): every second round something happens that depends on the state of your ecosystem, such as the last animals of a species, an epidemic, overcrowding or castaways, and you choose between two answers.
 - **Paths** (`wege.py`): in round 3 every player commits to one of three drawn paths (sea, sky, hunters, plant eaters or special forms). Its animals are worth 35 to 60 % more until the end, so there is more than one good plan, but the index still asks for diversity.
 - **Limits**: every species has a territory. Where it is too dense, or once the whole island is full of it, it stops growing, and hunters immigrate to feed on the glut.
 - **Island events** (`ereignisse.py`): drought, frost, volcano, wolf pack, bird migration and rain hit everyone, announced one round ahead.
-- **Seasons, day and night**, secret missions (up to +20 %, paid for each of the last 8 rounds you hold them), wild animals that keep immigrating, and cards that change weather and terrain.
+- **Seasons, day and night**, secret missions (choose one of three in round 2; up to +12 %, paid for each of the last 8 rounds you hold it), wild animals that keep immigrating, and cards that change weather and terrain.
 
 ## Playing against the AI
 
@@ -65,16 +65,16 @@ A match has 15 rounds of 90 game seconds, about 6 real minutes plus your turns. 
 | Schwer | builds a broad food web and evolves it later, follows its path, finds every herd its own place, puts predators next to *your* prey, but often misjudges cards and misses many good moments to intervene |
 | Experte | Schwer without the misjudgements, times every intervention, plus a learned value network (`ki_netz.py`, numpy only) that predicts how well a herd will do at any spot |
 
-24 matches with one opponent of each strength on the small island:
+22 matches with one opponent of each strength on the small island:
 
 | | wins | average share of all points |
 |---|---|---|
-| Experte | 21 | 39 % |
-| Schwer | 3 | 32 % |
-| Mittel | 0 | 20 % |
-| Leicht | 0 | 9 % |
+| Experte | 13 | 38 % |
+| Schwer | 9 | 34 % |
+| Mittel | 0 | 17 % |
+| Leicht | 0 | 11 % |
 
-Bots only compared with each other can all be bad, so there is a yardstick outside the game: `Faustregel` plays nothing but animals, always the species it has least of. One against one, Experte beat it in 18 of 25 matches (16 % more points) and Schwer in 16 of 25 (11 % more). Single matches vary a lot (a drought or a wolf pack can turn them), so compare over many.
+Bots only compared with each other can all be bad, so there is a yardstick outside the game: `Faustregel` plays nothing but animals, always the species it has least of. One against one, Experte beat it in 46 of 50 matches (48 % more points) and Schwer in 16 of 22 (15 % more). Single matches vary a lot (a drought or a wolf pack can turn them), so compare over many.
 
 Diversity is meant to win, and it does: in 12 matches between three equal Experte bots, the one with the highest average ecosystem index won 11 times.
 

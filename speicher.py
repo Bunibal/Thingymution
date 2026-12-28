@@ -10,11 +10,11 @@ import Bildermusicsounds as bms
 import herausforderungen
 
 DATEI = os.path.join(os.path.dirname(os.path.abspath(__file__)), "spielstand.pickle")
-VERSION = 6
+VERSION = 7
 
 # Alles, was Execute ueber eine Partie weiss und was sich nicht aus dem Spiel selbst neu berechnen laesst
 FELDER = ("game bots partieSaat mapNr spielRunden sandbox playerCount points punkteVerlauf artenPunkte artenVerlauf skilltreePoints "
-          "freigeschaltet zugBestand zugTode bestandVerlauf inselVerlauf auftraege auftragErfuellt auftragGehalten auftragsBonus abgerechnet "
+          "freigeschaltet zugBestand zugTode bestandVerlauf inselVerlauf auftragErfuellt auftragGehalten auftragsBonus abgerechnet "
           "chronikStand saisonZuletzt ersteNacht daemmeGemeldet baueGemeldet botLog endeAuswahl kraft").split()
 
 

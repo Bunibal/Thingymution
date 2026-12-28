@@ -95,7 +95,6 @@ class Bot:
         # Wachstum pro Zug je Tierart (1 = bleibt gleich, None = unbekannt)
         self.wachstum = {art: None for art in TIERE}
         self.schnappschuss = None
-        self.auftrag = None  # Geheimauftrag (auftraege.py), setzt der Client
 
     # ---------------- Hilfen ----------------
     def eigene(self):
@@ -185,10 +184,10 @@ class Bot:
     def auftragsFaktor(self, name):
         """Karten, die dem Geheimauftrag helfen, sind etwas mehr wert, solange er nicht erfuellt ist. Nur etwas: Wer ihm alles
         unterordnet, verliert mehr Punkte, als der Auftrag bringt."""
-        if self.auftrag is None or not self.cfg.get("oeko") or not auftraege.kartenHilft(
-                self.auftrag, self.game, self.player, name):
+        auftrag = auftraege.von(self.game, self.player)
+        if auftrag is None or not self.cfg.get("oeko") or not auftraege.kartenHilft(auftrag, self.game, self.player, name):
             return 1.0
-        return 1.0 if self.auftrag["pruefen"](self.game, self.player)[0] else 1.1
+        return 1.0 if auftraege.pruefen(self.game, self.player)[0] else 1.1
 
     # ---------------- Eingriffe zwischen den Zuegen ----------------
     def eingreifen(self):
@@ -400,7 +399,9 @@ class Bot:
         if karte.type == "Mutiere" and not self.game.unlockedMutations[self.player]:
             return 0
         reife = min(1, self.game.runde() / 6)  # erst die Arten, dann ihre Entwicklung
-        return faktor * reife * {"Mutiere": 1, "Evolution": 0.6, "Genfluss": 0.6}.get(karte.type, 0)
+        if karte.type == "Genfluss" and self.genflussZiel(self.eigene())[0] is None:
+            return 0
+        return faktor * reife * {"Mutiere": 5, "Evolution": 2, "Genfluss": 3}.get(karte.type, 0)
 
     def kartenWert(self, karte, herden):
         """Erwartete Punkte bis zum Ende, wenn diese Karte jetzt gespielt wird."""
@@ -668,9 +669,6 @@ def erstelleBot(game, player, staerke, charakter=None):
 def simuliere(staerken, mapNr=1, minuten=22.5, ausgabe=True):
     game = Game(mapNr)
     bots = [erstelleBot(game, i, s) for i, s in enumerate(staerken)]
-    auftrag = auftraege.verteilen(len(bots))
-    for bot, a in zip(bots, auftrag):
-        bot.auftrag = a
     gehalten = [0] * len(bots)
     game.wildtiereAussetzen()
     punkte = [0] * len(bots)
@@ -686,8 +684,8 @@ def simuliere(staerken, mapNr=1, minuten=22.5, ausgabe=True):
             for i, p in enumerate(game.getpoints(len(bots), POINTS)):
                 punkte[i] += p
         if auftraege.wirdGezaehlt(game.frames, game.runden):
-            for i, a in enumerate(auftrag):
-                gehalten[i] += a["pruefen"](game, i)[0]
+            for i in range(len(bots)):
+                gehalten[i] += auftraege.pruefen(game, i)[0]
     punkte = [p + auftraege.bonus(p, n) for p, n in zip(punkte, gehalten)]
     if ausgabe:
         print("  " + "  ".join("%s: %i" % (b.name, p) for b, p in zip(bots, punkte)))

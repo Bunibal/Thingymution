@@ -71,7 +71,7 @@ ANLEITUNG = [
       "Amphibisch oder Allesfresser, Symbiose oder Leuchtwächter. Eine Herde kann nur eine davon tragen, und man sieht sie ihr an.",
       "Mit der Karte „Mutiere“ gibst du bis zu drei Herden je eine Mutation. Du wählst aus drei Vorschlägen. "
       "Nachkommen erben sie, und durch Paarung breiten sie sich langsam unter Artgenossen in der Nähe aus.",
-      "Jede Mutation macht ein Tier 8 % wertvoller, eine Spezialform noch einmal 25 %, Riesenwuchs sogar 60 %."]),
+      "Jede Mutation macht ein Tier 20 % wertvoller, eine Spezialform noch einmal 50 %, Riesenwuchs sogar 90 %."]),
     ("Die Insel lebt", "Falke",
      ["Alle 2 Runden wechselt die Jahreszeit. Der Sommer ist heiß, im Winter ist es kalt und es wächst kaum Futter. "
       "Bären halten dann Winterschlaf.",
@@ -81,8 +81,8 @@ ANLEITUNG = [
       "Inselereignisse wie Dürre, Frost, Vogelzug oder ein Vulkan treffen alle. Die Vorhersage steht eine Runde vorher im "
       "Rundenbericht: Bereite dich vor!",
       "Umweltkarten verändern das Wetter und das Gelände. Schutzgebiete bewahren Beutetiere vor der Jagd.",
-      "Geheimauftrag: In der Seitenleiste steht dein Ziel. Es zählt am Ende jeder der letzten 8 Runden: Hältst du es immer, "
-      "gibt es 20 % Punkte dazu, sonst einen Teil davon."]),
+      "Geheimauftrag: In Runde 2 wählst du einen von dreien. Er zählt am Ende jeder der letzten 8 Runden: Hältst du ihn immer, "
+      "gibt es 12 % Punkte dazu, sonst einen Teil davon."]),
     ("Steuerung", "Singvogel",
      ["Karte verschieben: ziehen, Pfeiltasten oder zwei Finger / Mausrad.",
       "Zoomen: die runden Knöpfe + und −, Strg/Cmd + Mausrad oder die Tasten + und −.",
@@ -641,9 +641,10 @@ class MenueMixin:
             self.menueHintergrund()
             self.tafel(pygame.Rect(BREITE // 2 - 330, HOEHE // 3 - 30, 660, 180), "")
             punkte = "." * (1 + (pygame.time.get_ticks() - start) // 400 % 3)
-            self.ueberschrift("Insel wird erschaffen" + punkte, HOEHE // 3)
-            info = FONT2B.render("%s, %s  (Seed %i)" % (groesse, stil, erzeugung.seed), 1, (250, 240, 215))
-            self.screen.blit(info, info.get_rect(midtop=(BREITE // 2, HOEHE // 3 + 100)))
+            t = FONT1.render("Insel wird erschaffen" + punkte, 1, TINTE)
+            self.screen.blit(t, t.get_rect(midtop=(BREITE // 2, HOEHE // 3 + 10)))
+            info = FONT2B.render("%s, %s" % (groesse, stil), 1, TINTE)
+            self.screen.blit(info, info.get_rect(midtop=(BREITE // 2, HOEHE // 3 + 76)))
             pygame.display.flip()
             for event in pygame.event.get():
                 if event.type == pygame.QUIT:

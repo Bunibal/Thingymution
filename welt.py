@@ -36,7 +36,6 @@ class WeltMixin:
         elif neu:
             self.game.wildtiereAussetzen()
             self.game.ereignisse = ereignisse.planen(self.spielRunden)
-        self.auftraege = auftraege.verteilen(self.playerCount)
         self.auftragErfuellt = [False] * self.playerCount
         self.auftragGehalten = [0] * self.playerCount  # in so vielen gezaehlten Runden war er erfuellt
         self.auftragsBonus = [0] * self.playerCount
@@ -94,10 +93,15 @@ class WeltMixin:
         if not self.bots:
             return
         # eigener Geheimauftrag gerade erfuellt?
-        erfuellt, _ = self.auftraege[0]["pruefen"](self.game, 0)
+        erfuellt, _ = auftraege.pruefen(self.game, 0)
         if erfuellt and not self.auftragErfuellt[0]:
-            self.melden("Geheimauftrag „%s“ erfüllt! Halte es, das zahlt sich jede Runde aus." % self.auftraege[0]["name"], (255, 220, 120))
+            self.melden("Geheimauftrag „%s“ erfüllt! Halte es, das zahlt sich jede Runde aus." % self.game.auftraege[0], (255, 220, 120))
         self.auftragErfuellt[0] = erfuellt
+        for spieler in range(1, self.playerCount):  # von den Gegnern erfaehrt man nur, dass sie auf einem guten Weg sind
+            if auftraege.pruefen(self.game, spieler)[0] != self.auftragErfuellt[spieler]:
+                self.auftragErfuellt[spieler] = not self.auftragErfuellt[spieler]
+                self.melden("%s %s" % (self.spielerName(spieler), "erfüllt gerade einen Geheimauftrag" if self.auftragErfuellt[spieler]
+                                       else "verfehlt den Geheimauftrag wieder"), FARBENSPIELER[spieler])
 
     def weltPruefen(self):
         """Jedes Bild: Wechsel der Jahreszeit, erste Nacht."""
@@ -189,7 +193,7 @@ class WeltMixin:
         if not self.bots or not auftraege.wirdGezaehlt(self.game.frames, self.spielRunden):
             return
         for spieler in range(self.playerCount):
-            self.auftragGehalten[spieler] += self.auftraege[spieler]["pruefen"](self.game, spieler)[0]
+            self.auftragGehalten[spieler] += auftraege.pruefen(self.game, spieler)[0]
         if self.game.frames == (self.spielRunden - 1) * SEKUNDENZUG * FPSGAME:
             self.melden("Die letzte Runde beginnt!", (255, 220, 120))
 
@@ -231,7 +235,7 @@ class WeltMixin:
                 self.screen.blit(FONT4.render(zeile, 1, (60, 130, 60) if ziel["erreicht"] else TINTE), (rect.left + 32, y + 2 + 17 * n))
             y += 8 + 17 * (n + 1)
         for n, zeile in enumerate(umbrechen(self.herausforderung["tipp"], FONT4, rect.width)):
-            if y + 18 < rect.bottom + 8:
+            if y + 18 < rect.bottom:
                 self.screen.blit(FONT4.render(zeile, 1, (130, 100, 60)), (rect.left, y + 2))
                 y += 17
 

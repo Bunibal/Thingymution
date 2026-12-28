@@ -496,7 +496,7 @@ class DarstellungMixin:
 
     # ---------------------------------------------------------------- Uebersicht: Gruppen und Minikarte
     GRUPPE_AB = 60          # so viele Herden duerfen einzeln stehen, danach werden benachbarte zusammengefasst
-    GRUPPE_RADIUS = 34      # Bildpunkte; wer dabei ist, bleibt bis zum 1,5-fachen Abstand
+    GRUPPE_RADIUS = 38      # Bildpunkte; wer dabei ist, bleibt bis zum 1,5-fachen Abstand
 
     def gruppieren(self):
         """Benachbarte Herden derselben Art, Form und Seite werden als eine Gruppe mit Kopfzahl gezeichnet.
@@ -506,7 +506,7 @@ class DarstellungMixin:
             self.gruppenAlt = {}
             return
         auswahl, anfuehrer, neu = self.auswahlId, {}, {}
-        grund = self.GRUPPE_RADIUS * min(2.8, max(1.0, len(self.gameInfo) / 90))  # je voller die Insel, desto groesser die Gruppen
+        grund = self.GRUPPE_RADIUS * min(3.2, max(1.0, len(self.gameInfo) / 80))  # je voller die Insel, desto groesser die Gruppen
         for obj in self.gameInfo:  # die Reihenfolge ist fest, also bleiben auch die Anfuehrerinnen dieselben
             herdenId = self.getId(obj)
             unterart, _, _, _, versteckt, spezial = self.tierInfo(obj)
@@ -622,7 +622,10 @@ class DarstellungMixin:
             links = self.richtung.get(herdenId, False)
             startpop = TIERSTARTPOP[art]
             gezeigt = min(7 if len(self.gameInfo) < 120 else 4 if len(self.gameInfo) < 180 else 3, max(1, round(math.sqrt(anzahl / startpop) * 2.3))) if anzahl > 1 else 1
-            breite = self.spriteBreite(art, (0.82 if spieler == -1 and len(self.gameInfo) > self.GRUPPE_AB else 1) * (1 + 0.085 * gene[oekologie.GROESSE]) * (0.86 if gezeigt > 2 else 1)
+            # auf der vollen Insel treten fremde Herden zurueck: weniger und kleinere Tiere, damit man die eigenen findet
+            fremd = spieler != self.eigeneSpielerNr() and len(self.gameInfo) > (self.GRUPPE_AB if spieler == -1 else 110)
+            gezeigt = min(gezeigt, 2) if fremd and len(self.gameInfo) > 110 and herdenId != self.auswahlId else gezeigt
+            breite = self.spriteBreite(art, (0.78 if fremd else 1) * (1 + 0.085 * gene[oekologie.GROESSE]) * (0.86 if gezeigt > 2 else 1)
                                        * (1.35 if spezial == "riese" else 1))
             bild = self.tierbilder.holen(art, fliegt, unterart, breite, links, krank, spezial)
             bw, bh = bild.get_size()

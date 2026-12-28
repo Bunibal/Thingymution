@@ -24,8 +24,8 @@ genuegsam = _mut("genuegsam", "Genügsam", "-20 % Hunger",
 kinderreich = _mut("kinderreich", "Kinderreich", "+1 % Vermehrung/s",
                    "Spezialform: Masse statt Klasse. Sehr viel mehr Nachwuchs, aber dichte Bestände fressen die Wiesen "
                    "kahl und ziehen Seuchen an.", {"FitnessFLAT": 0.010})
-riese = _mut("riese", "Riesenwuchs", "+60 % Punkte pro Tier",
-             "Spezialform: Klasse statt Masse. Jedes Tier zählt 60 % mehr, ist doppelt so groß und viel stärker, braucht "
+riese = _mut("riese", "Riesenwuchs", "+90 % Punkte pro Tier",
+             "Spezialform: Klasse statt Masse. Jedes Tier zählt 90 % mehr, ist doppelt so groß und viel stärker, braucht "
              "aber mehr Futter und bekommt etwas weniger Nachwuchs.",
              {"Size": 0.8, "PowerFLAT": 2, "Hungerpersec": 0.2, "HungerpersecFLY": 0.2, "Eatspeed": 0.4,
               "FitnessFLAT": -0.001}, "riese")

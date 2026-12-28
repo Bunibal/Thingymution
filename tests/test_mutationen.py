@@ -143,3 +143,39 @@ def test_weg_macht_seine_tiere_wertvoller(spiel, aussetzen):
     assert entscheidungen.entscheidungFuer(spiel, 0)["titel"] != angebot["titel"]  # man geht nur einen Weg
     spiel.wege[0] = "Reich der Meere"
     assert fisch.punktwert() > 1.5 and ziege.punktwert() == 1
+
+
+def test_entscheidungen_meinen_was_sie_sagen(spiel, aussetzen, monkeypatch):
+    """Mehrere moegliche Entscheidungen zugleich: jede bezieht sich trotzdem auf ihre eigene Herde."""
+    import entscheidungen
+    falke, hungrig, letzter = aussetzen("Falke"), aussetzen("Kaninchen"), aussetzen("Biber")
+    falke.unterart, falke.popGroesse = "Schnee", 6
+    hungrig.popGroesse, hungrig.hunger = 40, hungrig.getHungerResistence()
+    letzter.popGroesse = 1
+    spiel.frames = 5 * SEKUNDENZUG * FPSGAME
+    spiel.lebtSeit[(0, "Biber")] = 0
+    angebote = []
+    monkeypatch.setattr(entscheidungen.random, "choice", lambda liste: angebote.append(liste) or liste[0])
+    entscheidungen.entscheidungFuer(spiel, 0)
+    neu = next(m for m in angebote[-1] if m["titel"] == "Etwas Neues entsteht")
+    assert len(angebote[-1]) == 3
+    orte = []
+    monkeypatch.setattr(spiel, "schutzgebiet", lambda ziele: orte.append(ziele[0]))
+    neu["wahl"][0][2](None)
+    assert orte == [(falke.tile[0] - 3, falke.tile[1] - 3)]
+
+
+def test_geheimauftrag_wird_gewaehlt_und_zaehlt(spiel, aussetzen):
+    import auftraege
+    import entscheidungen
+    spiel.frames = entscheidungen.AUFTRAGWAHL * SEKUNDENZUG * FPSGAME
+    for spieler in (0, 1):
+        entscheidungen.entscheidungFuer(spiel, spieler)["wahl"][0][2](None)
+    assert len(set(spiel.auftraege.values())) == 2
+    spiel.auftraege[0] = "Herdentrieb"
+    assert not auftraege.pruefen(spiel, 0)[0]
+    aussetzen("Käfer").popGroesse = 300
+    assert auftraege.pruefen(spiel, 0)[0] and not auftraege.pruefen(spiel, 1)[1].startswith("300")
+    spiel.wettstreit = False  # allein auf der Insel gibt es weder Auftrag noch Weg
+    spiel.auftraege.clear()
+    assert entscheidungen.entscheidungFuer(spiel, 0) is None

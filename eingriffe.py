@@ -6,11 +6,13 @@ import pygame
 
 import toene
 from gameconstants import FPSGAME, KRAFT_MAX
+from gameelements import POINTS
 from graphicalconstants import *
 from helpfunctions import *
 from oekoansicht import PERGAMENT
 
 KRAFT_SEKUNDEN = 30     # Spielsekunden, bis ein Funke Kraft nachgeladen ist
+NOTFALL_AB = 60         # so viele Punkte pro Wertung muessen auf dem Spiel stehen, damit gewarnt wird
 RADIUS = 110            # Wirkung rund um den Klick, in Kartenpixeln
 
 # Name -> (Taste, was er tut, Farbe); die Wirkung selbst steht in gameclass.eingreifen
@@ -24,11 +26,59 @@ EINGRIFFE = {
 class EingriffMixin:
     def eingriffStart(self):
         self.kraft = 1.0
+        self.notfall = None     # {"herde", "eingriff", "text"}: hier wuerde ein Eingriff gerade am meisten helfen
         self.eingriff = None    # gewaehlter Eingriff, wartet auf einen Klick auf die Insel
 
     def kraftLaden(self):
-        """Einmal pro Spielschritt."""
+        """Einmal pro Spielschritt; alle zwei Sekunden wird nach Notfaellen geschaut."""
         self.kraft = min(KRAFT_MAX, self.kraft + 1 / (KRAFT_SEKUNDEN * FPSGAME))
+        if self.game.frames % (2 * FPSGAME) == 0:
+            self.notfallSuchen()
+
+    def notfallSuchen(self):
+        """Einmal pro Spielsekunde: welcher eigenen Herde wuerde ein Eingriff jetzt am meisten helfen? So wird vor einem Einbruch
+        gewarnt, solange er sich noch verhindern laesst."""
+        self.notfall = None
+        if self.kraft < 1 or self.game.runde() < 1:
+            return
+        bestes = NOTFALL_AB
+        gejagt = {id(t.opferImAuge): t for t in self.game.livingThings if t.player != 0 and t.opferImAuge is not None}
+        for t in self.game.livingThings:
+            if t.player != 0 or not t.alive or t.popGroesse < 4:
+                continue
+            wert = POINTS[t.desc] * t.popGroesse
+            hunger = t.hunger / t.getHungerResistence()
+            jaeger = gejagt.get(id(t))
+            if t.basestats["HerbiV"] and hunger > 0.6:
+                fall = (wert * hunger, "Regenguss", "%s: Futter wird knapp" % t.artName())
+            elif jaeger is not None and math.dist(jaeger.getPos(), t.getPos()) < 70:
+                fall = (0.6 * wert, "Verscheuchen", "%s: %s greift an" % (t.artName(), jaeger.artName()))
+            elif t.basestats["Targets"] and not t.basestats["HerbiV"] and hunger > 0.7:
+                fall = (0.8 * wert * hunger, "Locken", "%s: findet keine Beute" % t.artName())
+            else:
+                continue
+            if fall[0] > bestes:
+                bestes = fall[0]
+                self.notfall = {"herde": t, "eingriff": fall[1], "text": fall[2]}
+
+    def notfallZeichnen(self, ganz):
+        """Sprechblase ueber den Knoepfen und ein pulsierender Ring um die Herde, der geholfen werden kann."""
+        n = self.notfall
+        if n is None or not n["herde"].alive or self.kraft < 1:
+            return
+        farbe = EINGRIFFE[n["eingriff"]][2]
+        puls = 0.5 + 0.5 * math.sin(pygame.time.get_ticks() / 160)
+        ort = self.getScreenPos(n["herde"].getPos())
+        if ort[0] < BARBREITE:
+            pygame.draw.circle(self.screen, farbe, ort, int(30 + 8 * puls), 4)
+        pygame.draw.circle(self.screen, farbe, self.eingriffRects()[n["eingriff"]].center, int(27 + 5 * puls), 4)
+        if self.eingriff is None and not any(r.collidepoint(self.mauspos) for r in self.eingriffRects().values()):
+            text = FONT3B.render("%s (%s hilft)" % (n["text"], n["eingriff"]), 1, TINTE)
+            box = text.get_rect().inflate(28, 14)
+            box.midbottom = (ganz.centerx, ganz.top - 8)
+            pygame.draw.rect(self.screen, PERGAMENT, box, border_radius=12)
+            pygame.draw.rect(self.screen, farbe, box, 3, border_radius=12)
+            self.screen.blit(text, text.get_rect(center=box.center))
 
     def eingriffRects(self):
         n = len(EINGRIFFE)
@@ -66,7 +116,7 @@ class EingriffMixin:
         self.effekte.append({"typ": "ring", "pos": mapPos, "start": pygame.time.get_ticks(), "farbe": EINGRIFFE[self.eingriff][2]})
         toene.spielen("kaelte" if self.eingriff == "Regenguss" else "freischalten", 0.6)
         self.kraft -= 1
-        self.eingriff = None
+        self.eingriff = self.notfall = None
 
     def eingriffeZeichnen(self):
         rects = self.eingriffRects()
@@ -82,6 +132,7 @@ class EingriffMixin:
         ganz = rects["Locken"].unionall(list(rects.values())).inflate(24, 34).move(0, -8)
         pygame.draw.rect(self.screen, HOLZHELL, ganz, border_radius=18)
         pygame.draw.rect(self.screen, TINTE, ganz, 2, border_radius=18)
+        self.notfallZeichnen(ganz)
         for k in range(KRAFT_MAX):  # Kraft als kleine Balken
             balken = pygame.Rect(ganz.left + 16 + k * (ganz.width - 32) // KRAFT_MAX, ganz.top + 6, (ganz.width - 32) // KRAFT_MAX - 5, 8)
             pygame.draw.rect(self.screen, (222, 206, 176), balken, border_radius=4)

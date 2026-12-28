@@ -115,7 +115,12 @@ class OekoMixin:
             if self.herausforderung and self.herausforderung.get("raeuberZuerst"):
                 return "Hier leben schon viele wilde Kaninchen: Setze gleich Räuber aus, sie finden reichlich Beute."
             return "Setze zuerst Pflanzenfresser aus: Sie sind die Grundlage für alles andere."
-        voll = max({t.desc for t in self.game.livingThings if t.player == 0}, key=lambda a: self.game.ueberfuellt[a], default=None)
+        eigene = {}
+        for t in self.game.livingThings:
+            if t.player == 0:
+                eigene[t.desc] = eigene.get(t.desc, 0) + t.popGroesse
+        viele = [a for a, n in eigene.items() if n > 0.25 * self.game.vertraeglich(a)]  # nur wenn man selbst etwas daran aendern kann
+        voll = max(viele, key=lambda a: self.game.ueberfuellt[a], default=None)
         if voll is not None and self.game.ueberfuellt[voll] > 1.3:
             jaeger = [a for a, s in ARTSTATS.items() if voll in s["Targets"]]
             return "Die Insel ist voll mit der Art %s: Sie wächst nicht mehr. %s" % (
@@ -410,6 +415,10 @@ class OekoMixin:
         knoten = self.wahlMerker.get(herde.id) or self.ausgelost(herde.id, self.game.mutationsAuswahl, herde.id, 0)
         if not knoten:
             return False
+        if len(knoten) == 1:  # nichts zu entscheiden
+            self.game.mutate(herde.id, 0, knoten[0])
+            self.zielErledigt()
+            return True
         self.wahlMerker[herde.id] = knoten
         self.mutationWahl = {"id": herde.id, "knoten": knoten, "herde": herde}
         return True

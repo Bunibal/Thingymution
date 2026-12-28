@@ -128,6 +128,7 @@ class Execute(MenueMixin, WeltMixin, DarstellungMixin, OekoMixin, AnzeigeMixin, 
         self.spielRunden = herausforderung["runden"] if herausforderung else int(GAMELENGTH // SEKUNDENZUG)
         self.game = Game(mapNr) if stand is None else stand["felder"]["game"]
         self.game.runden = self.spielRunden
+        self.game.wettstreit = bool(botStaerken)
         if stand is None:
             self.partieSaat = random.randrange(10 ** 9)  # bestimmt die Handkarten: neu laden bringt keine neue Hand
             self.game.addPlayer()  # Spieler 0 = Mensch
@@ -149,8 +150,6 @@ class Execute(MenueMixin, WeltMixin, DarstellungMixin, OekoMixin, AnzeigeMixin, 
         self.zugBestand = self.zugTode = None
         self.oekoStart()
         self.weltStart(neu=stand is None)  # Wildtiere, Geheimauftraege, Ticker, Partikel
-        for bot, auftrag in zip(self.bots, self.auftraege[1:]):
-            bot.auftrag = auftrag
         self.darstellungStart()
         self.eingriffStart()
         self.bestandMerken()

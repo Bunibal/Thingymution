@@ -104,6 +104,8 @@ class Game:
         self.lebtNoch = set()       # (Spieler, Art) mit lebenden Tieren
         self.indexCache = {}
         self.wildZiel = 0
+        self.wettstreit = True      # gegen andere Spieler: dann gibt es Geheimauftraege und Wege
+        self.auftraege = {}         # Spieler -> Name seines Geheimauftrags (auftraege.py)
         self.wege = {}              # Spieler -> Name seines Wegs (wege.py)
         self.ereignisVerlauf = []   # [(Schritt, Name)], was schon war (Markierungen in den Bestandskurven)
         self.ereignisse = {}        # {Runde: Name}, siehe ereignisse.py; leer = keine
@@ -279,7 +281,7 @@ class Game:
         wild = sum(t.player == -1 for t in self.livingThings)
         anzahl = 2 + max(0, int(0.6 * self.wildZiel) - wild) // 4
         plage = {art for art, voll in self.ueberfuellt.items() if voll > 1 and vorhanden[art]}  # viel Beute lockt Jaeger an
-        kandidaten = sorted(set(WILDTIERE), key=lambda k: (not plage & set(k.basestats["Targets"]), min(vorhanden[k.desc], 3), random.random()))
+        kandidaten = sorted(dict.fromkeys(WILDTIERE), key=lambda k: (not plage & set(k.basestats["Targets"]), min(vorhanden[k.desc], 3), random.random()))
         for klasse in kandidaten[:min(anzahl, 6)]:
             # Raeuber kommen nur, wenn es Beute fuer sie gibt
             beute = klasse.basestats["Targets"]
@@ -446,6 +448,8 @@ class Game:
 
     def dammBauen(self, herde):
         """Biber stauen den Fluss: ein Landfeld am Wasser neben der Herde wird zum Feuchtgebiet."""
+        if len(self.feuchtgebiete) >= DAMM_ANTEIL * self.tilenbrx * self.tilenbry:
+            return
         x0, y0 = herde.tile
         kandidaten = []
         for x in range(max(0, x0 - 2), min(self.tilenbrx, x0 + 3)):

@@ -7,6 +7,7 @@ import random
 
 import pygame
 
+import auftraege
 import oekologie
 import toene
 import wege
@@ -16,12 +17,13 @@ from gameelements import ARTSTATS, POINTS, TIERE
 from oekoansicht import panel, passend
 from skilltreeclass import umbrechen
 
-ERSTE = 2       # Runde (ab 0 gezaehlt), in der es losgeht
-ABSTAND = 2     # danach alle so viele Runden
+AUFTRAGWAHL = 1  # Runde (ab 0 gezaehlt), in der jeder seinen Geheimauftrag waehlt
+ERSTE = 2        # in dieser Runde waehlt jeder seinen Weg, danach entscheidet die Lage
+ABSTAND = 2      # danach alle so viele Runden
 
 
 def faellig(runde):
-    return runde >= ERSTE and (runde - ERSTE) % ABSTAND == 0
+    return runde == AUFTRAGWAHL or runde >= ERSTE and (runde - ERSTE) % ABSTAND == 0
 
 
 def _aussetzen(game, art, spieler, neben=None):
@@ -63,9 +65,11 @@ def entscheidungFuer(game, spieler):
     bestand = {}
     for t in eigene:
         bestand.setdefault(t.desc, []).append(t)
+    if game.runde() == AUFTRAGWAHL:
+        return auftraege.wahl(game, spieler) if game.wettstreit and spieler not in game.auftraege else None
     if not bestand:
         return None
-    if game.runde() == ERSTE and spieler not in game.wege:
+    if game.wettstreit and game.runde() == ERSTE and spieler not in game.wege:
         return wege.wahl(game, spieler, lambda t: POINTS[t.desc] * t.popGroesse * t.punktwert())
     zahl = {a: sum(t.popGroesse for t in h) for a, h in bestand.items()}
 
@@ -78,7 +82,7 @@ def entscheidungFuer(game, spieler):
     moeglich = []
     krank = [t for t in eigene if t.istKrank()]
     if krank:
-        art = max({t.desc for t in krank}, key=zahl.get)
+        art = max(sorted({t.desc for t in krank}), key=zahl.get)
         kranke = [t for t in krank if t.desc == art]
         moeglich.append({"tier": art, "titel": "Seuche in deinen Herden", "text": "Kranke Tiere: %s. Was tust du?" % art, "wahl": [
             ("Pflegen", "Alle kranken Herden dieser Art werden sofort gesund.", lambda a: _heilen(kranke), 2),
@@ -91,7 +95,7 @@ def entscheidungFuer(game, spieler):
         if jaeger:
             art = min(jaeger, key=lambda a: (zahl.get(a, 0), a))
             wahl.append(("Jäger holen", "Eine Gruppe der Art %s schließt sich dir an, gleich neben der Beute." % art,
-                         lambda a: _aussetzen(game, art, spieler, bestand[voll][0]), 2))
+                         lambda a, art=art: _aussetzen(game, art, spieler, bestand[voll][0]), 2))
         else:
             wahl.append(("Laufen lassen", "Nichts geschieht. Deine Kraft für Eingriffe wird aufgefüllt.", kraft, 2))
         moeglich.append({"tier": voll, "titel": "Es wird eng", "text": "%s: Auf der ganzen Insel leben zu viele, auch durch deine %i. Sie wachsen kaum noch." % (voll, zahl[voll]),
@@ -103,22 +107,22 @@ def entscheidungFuer(game, spieler):
         art = random.choice(sorted(selten))
         moeglich.append({"tier": art, "titel": "Die Letzten ihrer Art", "text": "Du hast nur noch %i Tiere der Art %s." % (zahl[art], art),
                          "wahl": [("Retten", "Eine neue Gruppe stößt zu ihnen.",
-                                   lambda a: _aussetzen(game, art, spieler, bestand[art][0]), 2),
+                                   lambda a, art=art: _aussetzen(game, art, spieler, bestand[art][0]), 2),
                                   ("Der Natur überlassen", "Du steckst die Mühe in die Forschung: ein Mutationspunkt.", punkt, 1)]})
     formen = [t for t in eigene if t.unterart and t.popGroesse >= 3]
     if formen:
         herde = max(formen, key=lambda t: t.popGroesse)
         moeglich.append({"tier": herde.desc, "titel": "Etwas Neues entsteht", "text": "Deine Unterart %s gedeiht." % herde.artName(), "wahl": [
             ("Schützen", "Rund um die Herde entsteht ein Schutzgebiet, in dem niemand jagt.",
-             lambda a: game.schutzgebiet([(herde.tile[0] - 3, herde.tile[1] - 3)]), 1),
+             lambda a, herde=herde: game.schutzgebiet([(herde.tile[0] - 3, herde.tile[1] - 3)]), 1),
             ("Verbreiten", "Artgenossen in der Nähe übernehmen ihre Gene und Mutationen.",
-             lambda a: game.genfluss(herde.id, spieler), 2)]})
+             lambda a, herde=herde: game.genfluss(herde.id, spieler), 2)]})
     hungrig = [t for t in eigene if t.basestats["HerbiV"] and t.hunger > 0.6 * t.getHungerResistence()]
     if sum(t.popGroesse for t in hungrig) > 0.35 * sum(zahl.values()):
         herde = max(hungrig, key=lambda t: t.popGroesse)
         moeglich.append({"tier": herde.desc, "titel": "Hungersnot", "text": "Viele deiner Pflanzenfresser finden nicht genug zu fressen.",
                          "wahl": [("Füttern", "Im weiten Umkreis der größten hungrigen Herde sprießt sofort Futter.",
-                                   lambda a: game.eingreifen("Regenguss", herde.getPos(), spieler, radius=220), 2),
+                                   lambda a, herde=herde: game.eingreifen("Regenguss", herde.getPos(), spieler, radius=220), 2),
                                   ("Durchhalten", "Sie hungern weiter, werden aber genügsamer: Das Größen-Gen sinkt.",
                                    lambda a: _schrumpfen(hungrig), 1)]})
     zuletzt = game.letzteEntscheidung.get(spieler)
