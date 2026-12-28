@@ -544,6 +544,7 @@ class Execute(MenueMixin, WeltMixin, DarstellungMixin, OekoMixin, AnzeigeMixin, 
 
     def hinweis(self, mapPos, text):
         toene.spielen("fehler")
+        self.effekte = [e for e in self.effekte if e.get("text") != text]  # denselben Hinweis nicht stapeln
         self.effekte.append({"pos": mapPos, "text": text, "geklappt": False, "player": -1,
                              "start": pygame.time.get_ticks(), "stapel": 0})
 
