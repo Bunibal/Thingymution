@@ -1,11 +1,15 @@
 # Spielmodifier
-FPSGAME = 30
+FPSGAME = 30  # Spielzeit-Einheit: so viele Frames sind eine Spielsekunde (Tiere, Hunger, Wachstum rechnen damit)
+SPIELTEMPO = 4  # Spielzeit laeuft so viel schneller als echte Zeit (4: 90 Spielsekunden = 22,5 echte Sekunden)
+BILDRATE = 60  # gezeichnete Bilder pro echter Sekunde; pro Bild werden FPSGAME * SPIELTEMPO / BILDRATE Schritte gerechnet
 BIGSTEPEVERY = 3
 CFPSGAME = FPSGAME / BIGSTEPEVERY
 PFLANZENSECTIONS = 2 * int(FPSGAME)
-SEKUNDENZUG = 30
-GAMELENGTH = 600
+SEKUNDENZUG = 90  # Spielsekunden pro Zug = 2700 Spielschritte (bei SPIELTEMPO 4: 22,5 echte Sekunden)
+GAMELENGTH = 1350  # Spielsekunden pro Partie (15 Zuege, bei SPIELTEMPO 4 etwa 5,6 echte Minuten)
 SEKUNDENPUNKTE = 15
+SKILLPUNKTESTART = 1  # Mutationspunkte am Anfang
+SKILLPUNKTEPROZUG = 1  # ... und zu Beginn jedes Zuges dazu (Kosten pro Stufe: skilltrees.KOSTEN)
 
 HANDKARTEN = 6
 STONEGEWICHTUNG = 4
@@ -14,17 +18,23 @@ ANZAHLKARTENSPIELEN = 3
 
 # menu
 FPSMENU = 60
+# Steuerung: False = Mausrad / zwei Finger verschieben die Karte (zoomen mit Cmd/Strg + Rad, + und -),
+#            True  = Mausrad zoomt (verschieben dann mit Ziehen oder Pfeiltasten)
+MAUSRAD_ZOOMT = False
+KARTENSCHIEBEN = 16  # Pixel pro Bild beim Verschieben mit den Pfeiltasten
 
 # Modellfaktoren
 GEBURTENREDUKTIONSFAKTOR = 0.5
 TODFAKTOR = 0.005
 TEMPANPASSKOEFF = 0.01  # Wie stark Temperaturanpassung sich auf die Fitness auswirkt
 ANGRIFFHUNGER = 0.1
+ANGRIFFSRADIUS = 14  # Pixel: so nah muss ein Raeuber an seinem Ziel sein, um anzugreifen
 PFLANZENREGENERATION = 0.05 # pro Sekunde
 MAXPFLANZEN = 2
 STARTHUNGER = 0.7
 ANPASSUNGSEKUNDEN = 30
 ANPASSUNGSCHANCE = 3
+ERTRINKEN = 0.3  # Anteil einer Herde, der ertrinkt, wenn sie unaufmerksam in Wasser/verbotenes Gelaende laeuft
 
 # Kartenarten
 MUTATIONEN = 0
@@ -55,3 +65,31 @@ KILLSERVER = 322
 NOTURN = 100
 TURN = 101
 GAMEOVER = 102
+
+# Jahreszeiten: je SAISONRUNDEN Runden; (Name, Temperatur-Versatz in Grad, Pflanzenwachstum)
+JAHRESZEITEN = [("Frühling", 0, 1.3), ("Sommer", 8, 1.0), ("Herbst", -3, 0.8), ("Winter", -12, 0.35)]
+SAISONRUNDEN = 2
+# Tag und Nacht: jede Runde ist ein Tag, das letzte NACHTANTEIL davon ist Nacht
+NACHTANTEIL = 0.4
+NACHT_PRAEZISION = 1.5  # nachtaktive Jaeger treffen nachts besser ...
+NACHT_TEMPO = 1.3       # ... und jagen schneller
+# Artenvielfalt: +ARTENVIELFALT_BONUS Punkte-Anteil pro eigener lebender Art ab der zweiten, hoechstens ..._MAX
+ARTENVIELFALT_BONUS = 0.1
+ARTENVIELFALT_MAX = 1.0
+WILDHERDEN = 10  # wilde Herden (keinem Spieler) beim Start
+AUFTRAGBONUS = 0.2  # erfuellter Geheimauftrag: +20 % der eigenen Punkte
+# Intelligenz: wer einen Raeuber bemerkt, sprintet kurz davon und weicht eine Weile besser aus
+FLUCHTTEMPO = 1.6
+FLUCHTSEKUNDEN = 2
+WACHSAM_SEKUNDEN = 3
+WACHSAM_AUSWEICHEN = 1.5
+# Baue: kluge Beutetiere graben Baue und verstecken sich darin vor Raeubern
+BAU_SEKUNDEN = 12         # so lange muss eine Herde in der Gegend (6 Felder) bleiben, bis der Bau fertig ist
+BAU_LEBENSDAUER = 180     # Sekunden, bis ein Bau verfaellt
+BAU_RADIUS = 6            # Felder: so weit laeuft eine fliehende Herde zu ihrem Bau
+VERSTECK_SEKUNDEN = 4     # so lange bleibt sie mindestens drin (verlaengert, solange Gefahr da ist)
+VERSTECK_MAX = 10         # hoechstens so lange am Stueck, dann muss sie wieder raus zum Fressen
+GRABEN_INT = 4            # ab dieser Intelligenz graben auch Arten, die das nicht von Natur aus tun
+# Hoechstzahl Baue pro Spieler und Art: ein Bau je BAU_TIERE Tiere dieser Art, kluge Tiere brauchen weniger
+# (Anzahl Tiere * (1 + Intelligenz / 4) / BAU_TIERE, mindestens 1)
+BAU_TIERE = 20

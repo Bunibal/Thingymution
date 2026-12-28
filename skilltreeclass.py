@@ -1,116 +1,179 @@
+import math
+
 from Bildermusicsounds import *
-from mutations import *
-import random
 from skilltrees import *
+from gameconstants import SKILLPUNKTEPROZUG
 
-POSTIER4 = HOEHE // 6
-POSTIER0 = POSTIER4 * 5
-POSTIER1 = POSTIER4 * 4
-POSTIER2 = POSTIER4 * 3
-POSTIER3 = POSTIER4 * 2
-POSTIER = [POSTIER0, POSTIER1, POSTIER2, POSTIER3, POSTIER4]
+HINTERGRUND_OBEN = (52, 88, 66)
+HINTERGRUND_UNTEN = (26, 48, 38)
+GOLD = (240, 190, 60)
+GESPERRT = (128, 138, 128)
 
-def newMutationAndPos(skilltree, pos):
-    tier, indexInTier = pos
-    if tier == -1:
-        possible = skilltree[0]
-    else:
-        if tier == len(skilltree) - 1:
-            print("Hoechstes Tier erreicht")
-            return None
-        possible = [mut for mut in skilltree[tier+1] if mut["Parent"] == indexInTier]
-        if possible == []:
-            print("Keine Möglichkeiten")
-            return None
-    newMut = random.choice(possible)
-    return newMut["Mutation"], ((tier+1), skilltree[tier+1].index(newMut))
+
+def mischen(farbe, ziel, anteil):
+    return tuple(int(a + (b - a) * anteil) for a, b in zip(farbe, ziel))
+
+
+def umbrechen(text, font, breite):
+    zeilen, zeile = [], ""
+    for wort in text.split():
+        probe = (zeile + " " + wort).strip()
+        if font.size(probe)[0] > breite and zeile:
+            zeilen.append(zeile)
+            zeile = wort
+        else:
+            zeile = probe
+    if zeile:
+        zeilen.append(zeile)
+    return zeilen
+
 
 class Skilltree:
-    def __init__(self, background, animal, treeinfo=skilltreeslug, header=None):
-        self.background = background
-        self.animal = animal
-        self.header = header
-        self.treeinfo = treeinfo
-        self.tiers = len(treeinfo)
-        self.buttons = []
-        self.image = pygame.Surface(GROESSE)
-        self.background.fill((60, 92, 78))
-        self.erstellen()
-        self.createImage()
+    """Zeichnet den Mutationsbaum (Daten in skilltrees.py) links neben der Seitenleiste."""
 
-    def erstellen(self):
-        for tierNR, tier in enumerate(self.treeinfo):
-            buttonsInTier = []
-            for buttoni, button in enumerate(tier):
-                pos = self.getplacement(tierNR, buttoni)
-                buttonsInTier.append(Mutationbutton(button["Mutation"], pos, (tierNR, buttoni)))
-            self.buttons.append(buttonsInTier)
+    def __init__(self, breite=BARBREITE, hoehe=HOEHE):
+        self.breite, self.hoehe = breite, hoehe
+        self.hintergrund = pygame.Surface((breite, hoehe))
+        for y in range(hoehe):
+            pygame.draw.line(self.hintergrund, mischen(HINTERGRUND_OBEN, HINTERGRUND_UNTEN, y / hoehe), (0, y), (breite, y))
+        self.titel = FONT1.render("Mutationsbaum", 1, (250, 240, 215))
+        erklaerung = ("Schalte Mutationen mit einem Klick frei. Die Karte „Mutiere“ entwickelt eine Herde "
+                      "Stufe für Stufe entlang deiner freigeschalteten Pfade weiter.")
+        self.erklaerung = [FONT3.render(z, 1, (225, 225, 205)) for z in umbrechen(erklaerung, FONT3, breite - 80)]
+        self.punkteY = 34 + self.titel.get_height() + sum(z.get_height() + 2 for z in self.erklaerung) + 8
+        oben = self.punkteY + 44 + 24
+        self.knotenGroesse = (min(260, breite // 3 - 40), 116)
+        kw, kh = self.knotenGroesse
+        self.zweigLabelY = oben
+        yOben = oben + 50 + kh // 2
+        yUnten = hoehe - 40 - kh // 2
+        abstand = (yUnten - yOben) / (len(skilltreeslug) - 1)
+        self.rects = {}
+        for ebene, knoten in enumerate(skilltreeslug):
+            for i, _ in enumerate(knoten):
+                rect = pygame.Rect(0, 0, kw, kh)
+                rect.center = (int(breite * (i + 0.5) / len(ZWEIGE)), int(yUnten - ebene * abstand))
+                self.rects[(ebene, i)] = rect
+        # Hintergrundspalten und Verbindungslinien aendern sich nicht -> einmal vorzeichnen
+        for i, zweig in enumerate(ZWEIGE):
+            spalte = pygame.Rect(0, 0, kw + 40, yUnten - yOben + kh + 90)
+            spalte.midbottom = (int(breite * (i + 0.5) / len(ZWEIGE)), yUnten + kh // 2 + 20)
+            flaeche = pygame.Surface(spalte.size, pygame.SRCALPHA)
+            pygame.draw.rect(flaeche, (*zweig["Farbe"], 34), flaeche.get_rect(), border_radius=28)
+            self.hintergrund.blit(flaeche, spalte)
+            label = FONT2B.render(zweig["Name"], 1, (255, 255, 255))
+            pille = label.get_rect().inflate(36, 14)
+            pille.center = (spalte.centerx, self.zweigLabelY + 20)
+            pygame.draw.rect(self.hintergrund, zweig["Farbe"], pille, border_radius=pille.height // 2)
+            self.hintergrund.blit(label, label.get_rect(center=pille.center))
+        self.hintergrund.blit(self.titel, self.titel.get_rect(midtop=(breite // 2, 24)))
+        y = 30 + self.titel.get_height()
+        for zeile in self.erklaerung:
+            self.hintergrund.blit(zeile, zeile.get_rect(midtop=(breite // 2, y)))
+            y += zeile.get_height() + 2
 
-    def getplacement(self, tierindex, buttonindex):
-        x = BREITE // (len(self.treeinfo[tierindex]) + 1) * (buttonindex + 1)
-        y = POSTIER[tierindex]
-        return x, y
-
-    def createImage(self):
-        self.image.blit(self.background, (0, 0))
-        for tierNR, buttons in enumerate(self.buttons):
-            if tierNR == 0:  # Erste Ebene ignoriert
-                continue
-            buttonsInfo = self.treeinfo[tierNR]
-            for index, button in enumerate(buttons):
-                parent = buttonsInfo[index]["Parent"]
-                endButton = self.buttons[tierNR - 1][parent]
-                pygame.draw.line(self.image, (240, 230, 200), button.rect.center, endButton.rect.center, 4)
-
-        for tier in self.buttons:
-            for button in tier:
-                button.blitButton(self.image)
-
-    def blitSkilltree(self, surface, pos):
-        surface.blit(self.image, pos)
-
-    def findParent(self, button):
-        if button.tier == 0:
-            return None
-        index = self.treeinfo[button.tier][button.indexInTier]["Parent"]
-        return self.buttons[button.tier - 1][index]
-
-    def unlock(self, pos):
-        button = self.clicked(pos)
-        if button == None:
-            return None
-        if button.tier == 0 or self.findParent(button).unlocked:
-            button.unlock()
-            button.blitButton(self.image)
-            return button.indizes
+    def knotenBei(self, pos):
+        for k, rect in self.rects.items():
+            if rect.collidepoint(pos):
+                return k
         return None
 
+    def zustand(self, k, freigeschaltet, punkte):
+        if k in freigeschaltet:
+            return "frei"
+        if not freischaltbar(k, freigeschaltet):
+            return "gesperrt"
+        return "kaufbar" if punkte >= kosten(k) else "zuteuer"
 
-    def clicked(self, pos):
-        for tier in self.buttons:
-            for button in tier:
-                if button.checkCollision(pos):
-                    return button
+    def zeichnen(self, screen, freigeschaltet, punkte, maus, herdenProMutation=None):
+        herdenProMutation = herdenProMutation or {}
+        screen.blit(self.hintergrund, (0, 0))
+        puls = (math.sin(pygame.time.get_ticks() / 250) + 1) / 2
+        # Punkte unter der Erklaerung
+        text = FONT2B.render("Mutationspunkte: %i   (+%i pro Zug)" % (punkte, SKILLPUNKTEPROZUG), 1, TINTE)
+        pille = text.get_rect().inflate(36, 14)
+        pille.midtop = (self.breite // 2, self.punkteY)
+        pygame.draw.rect(screen, GOLD if punkte else HOLZ, pille, border_radius=pille.height // 2)
+        screen.blit(text, text.get_rect(center=pille.center))
+        # Linien zwischen den Stufen
+        for (ebene, i), rect in self.rects.items():
+            if ebene == 0:
+                continue
+            eltern = self.rects[(ebene - 1, skilltreeslug[ebene][i]["Parent"])]
+            farbe = ZWEIGE[i]["Farbe"] if (ebene, i) in freigeschaltet else (70, 96, 80)
+            pygame.draw.line(screen, farbe, eltern.midtop, rect.midbottom, 10)
+        # Knoten
+        hover = self.knotenBei(maus)
+        for k, rect in self.rects.items():
+            self.knotenZeichnen(screen, k, rect.move(0, -4) if k == hover else rect,
+                                self.zustand(k, freigeschaltet, punkte), puls, herdenProMutation)
+        if hover is not None:
+            self.tooltip(screen, hover, self.zustand(hover, freigeschaltet, punkte), punkte, maus)
 
+    def knotenZeichnen(self, screen, k, rect, zustand, puls, herdenProMutation):
+        ebene, i = k
+        mutation = skilltreeslug[ebene][i]["Mutation"]
+        zweigFarbe = ZWEIGE[i]["Farbe"]
+        schrift = TINTE
+        if zustand == "frei":
+            fuellung, rand, breite = mischen(zweigFarbe, (255, 255, 255), 0.55), zweigFarbe, 5
+        elif zustand == "kaufbar":
+            fuellung, rand, breite = HOLZHELL, mischen(GOLD, (255, 250, 200), puls), 4 + int(3 * puls)
+        elif zustand == "zuteuer":
+            fuellung, rand, breite = HOLZ, TINTE, 3
+        else:
+            fuellung, rand, breite, schrift = GESPERRT, (95, 105, 95), 3, (70, 76, 70)
+        schatten = rect.move(0, 6)
+        pygame.draw.rect(screen, (20, 36, 28), schatten, border_radius=20)
+        pygame.draw.rect(screen, fuellung, rect, border_radius=20)
+        pygame.draw.rect(screen, rand, rect, breite, border_radius=20)
+        titel = FONT2B.render(mutation["Titel"], 1, schrift)
+        screen.blit(titel, (rect.left + 16, rect.top + 14))
+        effekt = FONT3.render(mutation["Effekt"], 1, schrift)
+        screen.blit(effekt, (rect.left + 16, rect.top + 18 + titel.get_height()))
+        anzahl = herdenProMutation.get(mutation["Name"], 0)
+        if anzahl:
+            text = FONT3.render("%i deiner Herden" % anzahl, 1, schrift)
+            screen.blit(text, (rect.left + 16, rect.bottom - text.get_height() - 12))
+        # rechts oben: Haken oder Kosten
+        mitte = (rect.right - 26, rect.top + 26)
+        if zustand == "frei":
+            pygame.draw.circle(screen, zweigFarbe, mitte, 17)
+            pygame.draw.lines(screen, (255, 255, 255), False,
+                              [(mitte[0] - 8, mitte[1]), (mitte[0] - 2, mitte[1] + 7), (mitte[0] + 9, mitte[1] - 7)], 4)
+        else:
+            pygame.draw.circle(screen, GOLD if zustand == "kaufbar" else (200, 196, 180), mitte, 17)
+            pygame.draw.circle(screen, TINTE, mitte, 17, 2)
+            zahl = FONT2B.render(str(kosten(k)), 1, TINTE)
+            screen.blit(zahl, zahl.get_rect(center=mitte))
 
-class Mutationbutton:
-    def __init__(self, mutation, pos, indizes):
-        self.font = FONT2
-        self.mutation = mutation
-        self.rect = pygame.rect.Rect(pos, (160, 100))
-        self.text = self.font.render(self.mutation["Name"], 1, TINTE)
-        self.pos = pos
-        self.unlocked = False
-        self.indizes = self.tier, self.indexInTier = indizes
-
-    def blitButton(self, screen):
-        farbe = (150, 210, 120) if self.unlocked else HOLZ
-        pygame.draw.rect(screen, farbe, self.rect, border_radius=18)
-        pygame.draw.rect(screen, TINTE, self.rect, 3, border_radius=18)
-        screen.blit(self.text, self.text.get_rect(center=self.rect.center))
-
-    def checkCollision(self, pos):
-        return self.rect.collidepoint(pos)
-
-    def unlock(self):
-        self.unlocked = True
+    def tooltip(self, screen, k, zustand, punkte, maus):
+        ebene, i = k
+        mutation = skilltreeslug[ebene][i]["Mutation"]
+        if zustand == "frei":
+            status = "Freigeschaltet"
+        elif zustand == "kaufbar":
+            status = "Klicken zum Freischalten (%i Punkt%s)" % (kosten(k), "" if kosten(k) == 1 else "e")
+        elif zustand == "zuteuer":
+            status = "Noch %i Punkt%s nötig" % (kosten(k) - punkte, "" if kosten(k) - punkte == 1 else "e")
+        else:
+            vorher = skilltreeslug[ebene - 1][skilltreeslug[ebene][i]["Parent"]]["Mutation"]["Titel"]
+            status = "Erst „%s“ freischalten" % vorher
+        breite = 340
+        zeilen = [FONT2B.render(mutation["Titel"], 1, TINTE)]
+        zeilen += [FONT3.render(z, 1, TINTE) for z in umbrechen(mutation["Beschreibung"], FONT3, breite)]
+        zeilen.append(FONT3.render(status, 1, ZWEIGE[i]["Farbe"] if zustand != "gesperrt" else (120, 60, 50)))
+        hoehe = sum(z.get_height() + 4 for z in zeilen) + 8
+        box = pygame.Rect(0, 0, breite + 28, hoehe + 20)
+        box.topleft = (maus[0] + 20, maus[1] + 20)
+        if box.bottom > self.hoehe:  # unten kein Platz -> ueber der Maus anzeigen
+            box.bottom = maus[1] - 20
+        box.clamp_ip(pygame.Rect(0, 0, self.breite, self.hoehe))
+        pygame.draw.rect(screen, (252, 246, 232), box, border_radius=14)
+        pygame.draw.rect(screen, ZWEIGE[i]["Farbe"], box, 3, border_radius=14)
+        y = box.top + 12
+        for n, zeile in enumerate(zeilen):
+            if n == len(zeilen) - 1:
+                y += 6
+            screen.blit(zeile, (box.left + 14, y))
+            y += zeile.get_height() + 4

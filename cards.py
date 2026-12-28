@@ -61,6 +61,21 @@ class Spawndoctorfish(SpawnTier):
                            carddoctorfish, "Wassertier", 3)
 
 
+class Spawnwolf(SpawnTier):
+    def __init__(self):
+        SpawnTier.__init__(self, "Wolf", cardwolf, "Landtier", 2)
+
+
+class Spawnshark(SpawnTier):
+    def __init__(self):
+        SpawnTier.__init__(self, "Hai", cardshark, "Wassertier", 1)
+
+
+class Spawnfrog(SpawnTier):
+    def __init__(self):
+        SpawnTier.__init__(self, "Frosch", cardfrog, "Wassertier", 3)
+
+
 class Spawnfox(SpawnTier):
     def __init__(self):
         SpawnTier.__init__(self, "Fuchs",
@@ -222,3 +237,36 @@ class Granade(Karte):
 
     def spielen(self, execlass, targets):
         execlass.doevent("Granade", targets)
+
+
+class Gelaendekarte(Karte):
+    """Umweltkarte, die das Gelaende in einem Bereich veraendert (Ziel anklicken)."""
+
+    def __init__(self, bild, name, ereignis, groesse):
+        super().__init__()
+        self.image = bild
+        self.type = "Umwelt"
+        self.desc = name
+        self.ereignis = ereignis
+        self.targeting = "TILE"
+        self.targetNbr = 1
+        self.showAOE = True
+        self.aoe = (groesse, groesse)
+
+    def spielen(self, execlass, targets):
+        execlass.doevent(self.ereignis, targets)
+
+
+class Aufforsten(Gelaendekarte):
+    def __init__(self):
+        super().__init__(cardforest, "Aufforsten", "Wald", 4)
+
+
+class Duerre(Gelaendekarte):
+    def __init__(self):
+        super().__init__(carddrought, "Dürre", "Duerre", 5)
+
+
+class Ueberflutung(Gelaendekarte):
+    def __init__(self):
+        super().__init__(cardflood, "Überflutung", "Flut", 3)

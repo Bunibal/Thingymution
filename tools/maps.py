@@ -37,7 +37,19 @@ def fbm(size, rng, cells=(3, 6, 12, 24, 48), amps=(1, .5, .25, .13, .07)):
     return out / out.max()
 
 
-def classify(px, rng):
+# Landschaftsstile fuer halb zufaellige Inseln (Zufallsinsel im Spiel): Form, Fluesse usw. bleiben zufaellig,
+# der Stil verschiebt nur Wasseranteil, Hoehenstufen und Trockenheit.
+STILE = {
+    "Ausgewogen": {},
+    "Viel Wasser": {"land": 0.62},
+    "Gebirgig": {"berge": (0.42, 0.58, 0.74, 0.88)},
+    "Trocken": {"trocken": (0.35, 0.62), "wald": 0.85},
+    "Grün": {"trocken": (0.02, 0.10), "wald": 0.45},
+}
+
+
+def classify(px, rng, stil=None):
+    stil = stil or {}
     yy, xx = np.mgrid[0:px, 0:px] / (px - 1) * 2 - 1
     dist = np.sqrt(xx ** 2 + yy ** 2) / math.sqrt(1.2)
     elev = fbm(px, rng) * 0.75 + 0.55 - dist ** 2 * 0.95
@@ -45,7 +57,7 @@ def classify(px, rng):
     kind = fbm(px, rng, cells=(5, 10, 20), amps=(1, .5, .25))
     rivn = fbm(px, rng, cells=(4, 8, 16), amps=(1, .4, .15))
 
-    land = elev > np.quantile(elev, 0.47)
+    land = elev > np.quantile(elev, stil.get("land", 0.47))
     land = ndimage.binary_opening(land, iterations=3)
     land = ndimage.binary_fill_holes(land)
     lab, n = ndimage.label(land)  # drop tiny specks
@@ -59,17 +71,19 @@ def classify(px, rng):
 
     le, lm = elev[land], moist[land]
     q = lambda a, p: np.quantile(a, p)
-    T[land & (moist < q(lm, .15))] = DESERT
-    T[land & (moist >= q(lm, .15)) & (moist < q(lm, .35))] = STEPPE
-    T[land & (moist >= q(lm, .35))] = GREENFIELD
-    T[land & (moist >= q(lm, .35)) & (kind > .78)] = DIRT
-    forest = land & (moist > q(lm, .66))
+    wueste, steppe = stil.get("trocken", (0.15, 0.35))
+    T[land & (moist < q(lm, wueste))] = DESERT
+    T[land & (moist >= q(lm, wueste)) & (moist < q(lm, steppe))] = STEPPE
+    T[land & (moist >= q(lm, steppe))] = GREENFIELD
+    T[land & (moist >= q(lm, steppe)) & (kind > .78)] = DIRT
+    forest = land & (moist > q(lm, stil.get("wald", .66)))
     T[forest & (kind <= .5)] = FOREST
     T[forest & (kind > .5)] = FOREST1
-    T[land & (elev > q(le, .62))] = HILLS
-    T[land & (elev > q(le, .76))] = LOWMOUNTAINS
-    T[land & (elev > q(le, .86))] = HIGHMOUNTAIN
-    T[land & (elev > q(le, .94))] = SNOWYMOUNTAIN
+    huegel, mittel, hoch, schnee = stil.get("berge", (0.62, 0.76, 0.86, 0.94))
+    T[land & (elev > q(le, huegel))] = HILLS
+    T[land & (elev > q(le, mittel))] = LOWMOUNTAINS
+    T[land & (elev > q(le, hoch))] = HIGHMOUNTAIN
+    T[land & (elev > q(le, schnee))] = SNOWYMOUNTAIN
 
     river = land & (np.abs(rivn - .5) < .010) & (elev < q(le, .80)) & (to_water > 6)
     river = ndimage.binary_dilation(river, iterations=2)
@@ -239,8 +253,8 @@ def write_tmx(path, terr):
         f.write(xml)
 
 
-def make_map(out_dir, name, n_tiles, seed):
+def make_map(out_dir, name, n_tiles, seed, stil=None):
     rng = np.random.default_rng(seed)
-    T, elev, land, to_land = classify(n_tiles * TILE, rng)
+    T, elev, land, to_land = classify(n_tiles * TILE, rng, STILE.get(stil, {}) if isinstance(stil, str) else stil)
     write_tmx(os.path.join(out_dir, name + ".tmx"), tile_terrain(T, n_tiles))
     paint(T, elev, land, to_land, rng).save(os.path.join(out_dir, name + ".png"), optimize=True)

@@ -27,9 +27,12 @@ CARDS = {  # file name: (title, category, art key)
     "cardfox": ("Fuchs", "land", "fox"),
     "cardrabbit": ("Kaninchen", "land", "rabbit"),
     "cardgoat": ("Ziege", "land", "goat"),
+    "cardwolf": ("Wolf", "land", "wolf"),
     "carddoctorfish": ("Doktorfisch", "water", "doctorfish"),
     "cardcrab": ("Krabbe", "water", "crab"),
     "cardeel": ("Aal", "water", "eel"),
+    "cardshark": ("Hai", "water", "shark"),
+    "cardfrog": ("Frosch", "water", "frog"),
     "cardgetfast": ("Tempo", "mutation", "icon:getfast"),
     "cardfitnessboost": ("Fitness", "mutation", "icon:fitnessboost"),
     "cardpowerboost": ("Kraft", "mutation", "icon:powerboost"),
@@ -40,6 +43,9 @@ CARDS = {  # file name: (title, category, art key)
     "cardheatwave": ("Hitzewelle", "event", "icon:heatwave"),
     "cardcoolwave": ("Kältewelle", "event", "icon:coolwave"),
     "cardgranade": ("Granate", "event", "icon:granade"),
+    "cardforest": ("Aufforsten", "event", "icon:forest"),
+    "carddrought": ("Dürre", "event", "icon:drought"),
+    "cardflood": ("Überflutung", "event", "icon:flood"),
 }
 
 

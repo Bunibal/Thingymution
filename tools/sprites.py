@@ -122,6 +122,43 @@ def eel():
     return c.result(OUT)
 
 
+def shark():
+    c = Canvas(240, 120)
+    body, dark, belly = (128, 156, 184, 255), (92, 118, 148, 255), (236, 242, 246, 255)
+    c.poly([(46, 62), (6, 20), (22, 62), (4, 104)], dark)           # Schwanzflosse
+    c.poly([(96, 40), (122, 0), (146, 40)], dark)                    # Rueckenflosse
+    c.poly([(118, 82), (100, 116), (148, 84)], dark)                 # Brustflosse
+    c.ellipse(124, 64, 96, 34, body)
+    c.chord(132, 70, 86, 26, 0, 180, belly)                          # heller Bauch
+    for x in (166, 176, 186):                                        # Kiemen
+        c.arc(x, 62, 10, 120, 240, dark, 3)
+    c.eye(196, 52, 8)
+    c.blush(198, 72, 7)
+    c.arc(208, 72, 8, 20, 150, INK, 2.5)                             # Laecheln
+    return c.result(OUT)
+
+
+def frog():
+    c = Canvas(160, 160)
+    green, dark, belly = (124, 196, 96, 255), (86, 150, 70, 255), (220, 240, 170, 255)
+    c.ellipse(40, 128, 30, 16, dark)                                 # Hinterbein
+    c.ellipse(26, 146, 22, 8, dark)
+    c.ellipse(80, 108, 56, 40, green)
+    c.ellipse(90, 122, 36, 20, belly)
+    c.line([(118, 120), (126, 146)], dark, 10)                       # Vorderbein
+    c.ellipse(132, 148, 12, 6, dark)
+    for x in (68, 98):                                               # Glupschaugen oben
+        c.circle(x, 58, 22, green)
+        c.circle(x, 56, 15, WHITE, INK, 2)
+        c.circle(x + 3, 57, 7, INK)
+        c.circle(x + 6, 53, 2.5, WHITE)
+    for x, y in ((54, 100), (74, 92), (60, 118)):                    # Flecken
+        c.circle(x, y, 6, dark)
+    c.arc(106, 92, 22, 20, 150, INK, 3)                              # breites Laecheln
+    c.blush(122, 92, 7)
+    return c.result(OUT)
+
+
 def falcon(flying=False):
     c = Canvas(160, 160)
     brown, dark, cream = (172, 116, 76, 255), (128, 84, 56, 255), (246, 226, 190, 255)
@@ -195,6 +232,29 @@ def fox():
     return c.result(OUT)
 
 
+def wolf():
+    c = Canvas(160, 160)
+    grey, dark, light = (150, 156, 168, 255), (104, 110, 124, 255), (226, 228, 232, 255)
+    c.poly([(30, 92), (4, 66), (14, 60), (40, 84)], grey)                # buschiger Schwanz
+    c.circle(10, 64, 9, light)
+    for x in (44, 60, 96, 110):                                          # Beine
+        c.line([(x, 112), (x, 146)], dark if x in (60, 110) else grey, 10)
+        c.ellipse(x + 2, 148, 8, 5, dark)
+    c.ellipse(76, 100, 46, 26, grey)                                     # Koerper
+    c.ellipse(80, 112, 30, 12, light)                                    # heller Bauch
+    c.poly([(104, 48), (100, 16), (120, 38)], grey)                      # Ohren
+    c.poly([(106, 42), (104, 26), (116, 38)], dark)
+    c.poly([(124, 40), (136, 12), (142, 44)], grey)
+    c.poly([(127, 40), (135, 24), (138, 42)], dark)
+    c.circle(122, 62, 26, grey)                                          # Kopf
+    c.poly([(134, 56), (158, 70), (136, 82)], grey)                      # Schnauze
+    c.poly([(128, 70), (158, 72), (138, 84)], light)
+    c.circle(156, 70, 5, INK)
+    c.eye(126, 58, 6)
+    c.blush(128, 74, 6)
+    return c.result(OUT)
+
+
 def rabbit():
     c = Canvas(160, 160)
     fur, light, pink = (226, 204, 180, 255), (250, 242, 232, 255), (246, 170, 180, 255)
@@ -236,7 +296,7 @@ ANIMALS = {
     "slug": slug, "mouse": mouse, "crab": crab, "bug": bug, "doctorfish": doctorfish,
     "eel": eel, "falcon": falcon, "falconflying": lambda: falcon(True), "fox": fox,
     "rabbit": rabbit, "goat": goat, "singvogel": singvogel,
-    "singvogelflying": lambda: singvogel(True),
+    "singvogelflying": lambda: singvogel(True), "shark": shark, "frog": frog, "wolf": wolf,
 }
 
 
@@ -371,9 +431,46 @@ def icon_leaf():
     return c.result(OUT)
 
 
+def icon_forest():
+    c = Canvas(160, 160)
+    for x, y, r in ((50, 86, 34), (110, 80, 38), (80, 60, 42)):  # drei Baumkronen
+        c.line([(x, y), (x, y + 62)], (140, 96, 60, 255), 10)
+        c.circle(x, y, r, (90, 170, 80, 255))
+        c.circle(x - r * 0.3, y - r * 0.3, r * 0.35, (130, 205, 110, 255))
+    c.ellipse(80, 146, 66, 8, (110, 160, 80, 255))
+    return c.result(OUT)
+
+
+def icon_drought():
+    c = Canvas(160, 160)
+    c.rrect(14, 70, 146, 146, 16, (226, 186, 120, 255))
+    for pts in ([(40, 74), (52, 100), (44, 118), (60, 144)], [(96, 74), (90, 96), (104, 112), (98, 144)],
+                [(52, 100), (90, 96)], [(104, 112), (140, 120)]):
+        c.line(pts, (150, 104, 66, 255), 5)  # Risse
+    c.circle(118, 38, 26, (255, 196, 70, 255))
+    for k in range(8):
+        import math as _m
+        a = k / 8 * 2 * _m.pi
+        c.line([(118 + 32 * _m.cos(a), 38 + 32 * _m.sin(a)), (118 + 42 * _m.cos(a), 38 + 42 * _m.sin(a))], (255, 170, 60, 255), 5)
+    return c.result(OUT)
+
+
+def icon_flood():
+    c = Canvas(160, 160)
+    blau, hell = (76, 150, 220, 255), (150, 206, 246, 255)
+    c.rrect(10, 86, 150, 150, 18, blau)
+    for y in (96, 120):
+        pts = [(14 + i * 3.3, y + 7 * math.sin(i / 6)) for i in range(41)]
+        c.line(pts, hell, 6)
+    for x, y in ((50, 40), (84, 22), (116, 46)):  # Tropfen
+        c.poly([(x, y - 22), (x - 14, y + 4), (x + 14, y + 4)], blau)
+        c.circle(x, y + 6, 14, blau)
+    return c.result(OUT)
+
+
 ICONS = {
     "getfast": icon_bolt, "fitnessboost": icon_heart, "powerboost": icon_dumbbell,
     "getintelligent": icon_bulb, "getflying": icon_wings, "meteor": icon_meteor,
     "heatwave": icon_sun, "coolwave": icon_snowflake, "granade": icon_bomb,
-    "mutate": icon_dna, "default": icon_leaf,
+    "mutate": icon_dna, "default": icon_leaf, "forest": icon_forest, "drought": icon_drought, "flood": icon_flood,
 }

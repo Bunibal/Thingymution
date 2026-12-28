@@ -25,6 +25,7 @@ except socket.error as e:
 s.listen(2)
 print("Waiting for a connection, Server Started")
 game = Game(mapNr)
+game.wildtiereAussetzen()  # wilde Herden beim Start
 activePlayers = []
 forcePausing = []
 doingTurn = []
@@ -42,7 +43,7 @@ def threaded_simulation():
     lastFrames = 0
     lastTime = get_ticks()
     while gameLaeuft:
-        uhr.tick(FPSGAME)
+        uhr.tick(FPSGAME * SPIELTEMPO)
         if not isBlocking():
             game.step()
             if (game.frames - lastFrames) >= 5*FPSGAME:
@@ -51,11 +52,11 @@ def threaded_simulation():
                 print("FPS:", (game.frames - lastFrames) / (now-lastTime) * 1000)
                 lastTime = get_ticks()
                 lastFrames = game.frames
-            if game.frames >= 20 * GAMELENGTH:
+            if game.frames >= FPSGAME * GAMELENGTH:
                 gameover = True
-            elif game.frames % (20 * SEKUNDENZUG) == 0:
+            elif game.frames % (FPSGAME * SEKUNDENZUG) == 0:
                 forcePausing = playerCount * [True]
-            if game.frames % (20 * SEKUNDENPUNKTE) == 0:
+            if game.frames % (FPSGAME * SEKUNDENPUNKTE) == 0:
                 pointsRN = game.getpoints(playerCount, POINTS)
                 for i in range(len(points)):
                     points[i] += pointsRN[i]

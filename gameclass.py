@@ -4,6 +4,8 @@ from terrainstats import *
 from Bildermusicsounds import MAPFILES
 from skilltreeclass import *
 
+import math
+
 import numpy as np
 
 
@@ -79,6 +81,9 @@ class Game:
         self.modifiers = []
         self.notifications = []
         self.unlockedMutations = []
+        self.gespawnt = {}  # Tierart -> insgesamt neu gesetzte Tiere
+        self.baue = []      # Baue kluger Beutetiere: {"pos", "art", "spieler", "entstanden"}
+        self.mapNr = mapNr
 
     def levelmenu(self):
         pass
@@ -86,6 +91,9 @@ class Game:
     def step(self):
         self.frames += 1
         self.pflanzenRegenerieren(1)
+        if self.frames % FPSGAME == 0 and self.baue:  # verfallene und ueberflutete Baue entfernen
+            self.baue = [b for b in self.baue if self.frames - b["entstanden"] < BAU_LEBENSDAUER * FPSGAME
+                         and SWIMIN[self.getTerrain(b["pos"])] == 0]
         for obj in self.livingThings[:]:
             if obj.alive:
                 if self.frames % BIGSTEPEVERY == obj.cycle:
@@ -107,6 +115,8 @@ class Game:
         newCreature.player = player
         newCreature.cycle = random.randint(0, BIGSTEPEVERY - 1)
         self.creatureIdCount += 1
+        if info is None:  # neu gesetzt (nicht durch Teilung entstanden), fuer die Statistik der Bots
+            self.gespawnt[newCreature.desc] = self.gespawnt.get(newCreature.desc, 0) + newCreature.popGroesse
         self.livingThings.append(newCreature)
         self.sendNotification("Tier gespawnt", newCreature.desc)
         return newCreature
@@ -145,7 +155,114 @@ class Game:
         for mod in self.modifiers:
             if mod.effectType == "MODTEMPCHANGE" and mod.rect.collidepoint(tile):
                 extra += mod.amount
-        return TEMP[terrain] + extra
+        return TEMP[terrain] + extra + self.jahreszeit()[1]
+
+    # ---------------------------------------------------------------- Jahreszeiten, Tag und Nacht
+    def jahreszeitIndex(self):
+        return (self.runde() // SAISONRUNDEN) % len(JAHRESZEITEN)
+
+    def jahreszeit(self):
+        """(Name, Temperatur-Versatz, Pflanzenwachstum)"""
+        return JAHRESZEITEN[self.jahreszeitIndex()]
+
+    def tageszeit(self):
+        """0 = Morgen (Rundenbeginn) bis 1 = Ende der Nacht."""
+        rundenFrames = FPSGAME * SEKUNDENZUG
+        return (self.frames % rundenFrames) / rundenFrames
+
+    def istNacht(self):
+        return self.tageszeit() >= 1 - NACHTANTEIL
+
+    def dunkelheit(self):
+        """0 bei Tag, 1 mitten in der Nacht; Daemmerung dazwischen (fuer die Anzeige)."""
+        t = self.tageszeit()
+        abend = 1 - NACHTANTEIL
+        if t < abend - 0.08:
+            return 0.0
+        if t < abend + 0.04:
+            return (t - abend + 0.08) / 0.12
+        if t > 0.96:
+            return (1 - t) / 0.04
+        return 1.0
+
+    # ---------------------------------------------------------------- Baue
+    def bauGraben(self, herde):
+        bau = {"pos": herde.getPos(), "art": herde.desc, "spieler": herde.player, "entstanden": self.frames}
+        self.baue.append(bau)
+        self.sendNotification("Bau", {"art": herde.desc, "spieler": herde.player, "pos": bau["pos"]})
+        return bau
+
+    def anzahlBaue(self, spieler, art):
+        return sum(1 for b in self.baue if b["spieler"] == spieler and b["art"] == art)
+
+    def maxBaue(self, herde):
+        """Wie viele Baue diese Art fuer diesen Spieler haben darf: einer je BAU_TIERE Tiere,
+        kluge Tiere kommen mit weniger Tieren pro Bau aus."""
+        tiere = sum(t.popGroesse for t in self.livingThings
+                    if t.alive and t.player == herde.player and t.desc == herde.desc)
+        return max(1, int(tiere * (1 + herde.getInt() / 4) / BAU_TIERE))
+
+    def naechsterBau(self, herde, radius):
+        """Naechster Bau derselben Art und desselben Spielers im Umkreis (Pixel)."""
+        beste, abstand = None, radius
+        for b in self.baue:
+            if b["art"] == herde.desc and b["spieler"] == herde.player:
+                d = math.dist(b["pos"], herde.getPos())
+                if d < abstand:
+                    beste, abstand = b, d
+        return beste
+
+    # ---------------------------------------------------------------- Artenvielfalt
+    def artenProSpieler(self):
+        arten = {}
+        for tier in self.livingThings:
+            if tier.alive and tier.player != -1:
+                arten.setdefault(tier.player, set()).add(tier.desc)
+        return arten
+
+    def vielfaltFaktor(self, anzahlArten):
+        return 1 + min(ARTENVIELFALT_MAX, ARTENVIELFALT_BONUS * max(0, anzahlArten - 1))
+
+    # ---------------------------------------------------------------- Wildtiere
+    def wildtiereAussetzen(self, anzahl=WILDHERDEN):
+        """Wilde Herden (Spieler -1) an zufaelligen passenden Orten: das Spiel beginnt in einem Oekosystem."""
+        arten = [Schnecke, Kaninchen, Kaefer, Maus, Ziege, Doktorfisch, Krabbe, Singvogel, Schnecke, Fuchs]
+        for i in range(anzahl):
+            klasse = arten[i % len(arten)]
+            for _ in range(300):
+                pos = (random.uniform(0, 16 * self.tilenbrx), random.uniform(0, 16 * self.tilenbry))
+                terrain = self.getTerrain(pos)
+                gueltig = klasse.basestats["ValidTerrains"]
+                if (gueltig == "all" or terrain in gueltig) and SWIMIN[terrain] <= klasse.basestats["Swim"]:
+                    self.addCreature(klasse, pos, -1)
+                    break
+
+    # ---------------------------------------------------------------- Gelaende formen (Umweltkarten)
+    def gelaendeAendern(self, ziel, groesse, neu, nurLand=True):
+        geaendert = []
+        for x in range(ziel[0], ziel[0] + groesse):
+            for y in range(ziel[1], ziel[1] + groesse):
+                if not (0 <= x < self.tilenbrx and 0 <= y < self.tilenbry):
+                    continue
+                feld = self.tileMatrix[x][y]
+                if nurLand and any(SWIMIN[t] > 0 for t in feld["Terrain"]):
+                    continue  # Wasser bleibt Wasser
+                feld["Terrain"] = [neu] * 4
+                self.terrainFoodRegen[x, y] = PLANTGROWTH[neu]
+                self.pflanzenMenge[0][x, y] = min(self.pflanzenMenge[0][x, y], PLANTGROWTH[neu] * MAXPFLANZEN)
+                geaendert.append((x, y))
+        self.sendNotification("Gelaende", {"felder": geaendert, "terrain": neu})
+        return geaendert
+
+    def aufforsten(self, targets):
+        self.gelaendeAendern(targets[0], 4, FOREST)
+
+    def duerre(self, targets):
+        self.gelaendeAendern(targets[0], 5, DESERT)
+
+    def flut(self, targets):
+        # Land wird Kuestenwasser: Landtiere dort ertrinken, Fische und Krabben bekommen neuen Lebensraum
+        self.gelaendeAendern(targets[0], 3, COASTWATER)
 
     # Frisst fleisch von den moeglichen Arten, gibt zurueck wieviel gegessen wurde
     def macheZuEssen(self, obj, menge):
@@ -170,7 +287,7 @@ class Game:
             else:
                 tode1 = np.random.binomial(menge, 0.5)
                 self.macheZuEssen(objekte2, tode1)
-                self.macheZuEssen(objekte2, menge - tode1)
+                self.macheZuEssen(objekte1, menge - tode1)  # bei Gleichstand verlieren beide
         else:
             print(objekte1.desc, "evades", objekte2.desc)
 
@@ -183,7 +300,7 @@ class Game:
         #         neuEssen = min(mean * MAXPFLANZEN, essen + mean * PFLANZENREGENERATION)
         #         self.tileMatrix[x][y]["PflanzenEssen"] = neuEssen
         added = self.pflanzenMenge[0] + \
-                self.terrainFoodRegen * PFLANZENREGENERATION * frames / FPSGAME
+                self.terrainFoodRegen * PFLANZENREGENERATION * self.jahreszeit()[2] * frames / FPSGAME
         self.pflanzenMenge[0] = np.minimum(self.terrainFoodRegen * MAXPFLANZEN, added)
 
     def getLivingThingsInTile(self, tile):
@@ -199,24 +316,42 @@ class Game:
         xx, yy = x1 % 2, y1 % 2
         return self.tileMatrix[x][y]["Terrain"][xx + 2 * yy]
 
-    def giveMutation(self, creatureId, mutation):
+    def mutationMelden(self, creature, text, geklappt, player):
+        # damit die Spieler sehen, welche Mutation passiert ist (client zeigt es ueber dem Tier an)
+        self.sendNotification("Mutation", {"id": creature.id, "pos": creature.getPos(), "text": text,
+                                           "geklappt": geklappt, "player": player})
+
+    def giveMutation(self, creatureId, mutation, player=None):
+        """Gibt die Mutation und liefert den Anzeigetext zurueck (None, falls die Herde nicht mehr lebt)."""
         target = self.getCreatureById(creatureId)
         if target == None:
-            return False
+            return None
         target.addMutation(mutation)
+        text = "%s: %s!" % (target.desc, mutation["Anzeige"])
+        self.mutationMelden(target, text, True, target.player if player is None else player)
+        return text
 
     def mutate(self, creatureId, player):
+        """Zufaellig eine der vom Spieler freigeschalteten Mutationen, die diese Herde noch bekommen kann
+        (Pfade duerfen gemischt werden, siehe skilltrees.naechsteKnoten). Liefert den Anzeigetext zurueck."""
         creature = self.getCreatureById(creatureId)
-        indizes = creature.skilltreepos
-        new = newMutationAndPos(skilltreeslug, indizes)
-        if new == None:
-            return
-        newMutation, newIndizes = new
-        if self.isUnlocked(newIndizes, player):
-            creature.addMutation(newMutation)
-            creature.skilltreepos = newIndizes
-        else:
-            self.sendNotification("IDK", f"Mutation nicht freigeschalten, {new}, {player}, {self.unlockedMutations[player]}")
+        if creature is None:  # Herde ist inzwischen gestorben
+            return None
+        if len(knotenDerHerde(creature.mutationen)) == len(ALLE_KNOTEN):
+            text = "%s: schon voll mutiert" % creature.desc
+            self.mutationMelden(creature, text, False, player)
+            return text
+        moeglich = naechsteKnoten(creature.mutationen, self.unlockedMutations[player])
+        if not moeglich:
+            text = "%s: nichts Neues freigeschaltet" % creature.desc
+            self.mutationMelden(creature, text, False, player)
+            return text
+        ebene, index = random.choice(moeglich)
+        mutation = skilltreeslug[ebene][index]["Mutation"]
+        creature.addMutation(mutation)
+        text = "%s: %s!" % (creature.desc, mutation["Anzeige"])
+        self.mutationMelden(creature, text, True, player)
+        return text
 
     def unlockMutation(self, skilltreepos, playerNbr):
         self.unlockedMutations[playerNbr].append(skilltreepos)
@@ -258,27 +393,48 @@ class Game:
         self.notifications.append((type, content))
 
     def getpoints(self, players, amount):
+        """Punkte dieser Wertung: Wert aller lebenden Tiere, mal Artenvielfalt-Faktor."""
         playerPts = players * [0]
         for tier in self.livingThings:
             if tier.player != -1:
                 playerPts[tier.player] += (amount[tier.desc] * tier.popGroesse)
-        return playerPts
+        arten = self.artenProSpieler()
+        return [p * self.vielfaltFaktor(len(arten.get(i, ()))) for i, p in enumerate(playerPts)]
 
     # Events die durch Karten ausgelöst werden können
     def meteorShower(self, targetDummy=None):
+        einschlaege = []
         for tier in self.livingThings:
             alter = self.frames - tier.geboren
             if random.randint(1, DEADDUDESMETEOR) == 1 and alter > 0:
                 tier.alive = False
+                einschlaege.append(tier.getPos())
+        for _ in range(6):  # ein paar Meteore schlagen auch daneben ein
+            einschlaege.append((random.uniform(0, 16 * self.tilenbrx), random.uniform(0, 16 * self.tilenbry)))
+        self.sendNotification("Meteor", {"orte": einschlaege})
+
+    # Hitze- und Kaeltewellen: hoechstens eine pro Runde (fuer alle Spieler zusammen), damit sie sich nicht stapeln
+    def runde(self):
+        return self.frames // (FPSGAME * SEKUNDENZUG)
+
+    def welleMoeglich(self):
+        return getattr(self, "letzteWelleRunde", -1) != self.runde()
 
     def heatWave(self, targetDummy=None):
-        self.addTempModifier(HEATWAVEAMOUNT, (0, 0, 200, 200), HEATWAVEDURATION)
+        if self.welleMoeglich():
+            self.letzteWelleRunde = self.runde()
+            self.addTempModifier(HEATWAVEAMOUNT, (0, 0, 200, 200), HEATWAVEDURATION)
+            self.sendNotification("Welle", {"betrag": HEATWAVEAMOUNT})
 
     def coolWave(self, targetDummy=None):
-        self.addTempModifier(COOLWAVEAMOUNT, (0, 0, 200, 200), COOLWAVEDURATION)
+        if self.welleMoeglich():
+            self.letzteWelleRunde = self.runde()
+            self.addTempModifier(-COOLWAVEAMOUNT, (0, 0, 200, 200), COOLWAVEDURATION)  # Kaeltewelle kuehlt
+            self.sendNotification("Welle", {"betrag": -COOLWAVEAMOUNT})
 
     def granade(self, targets):
         target = targets[0]
+        self.sendNotification("Explosion", {"pos": ((target[0] + 2) * 16, (target[1] + 2) * 16)})
         for tier in self.livingThings:
             alter = self.frames - tier.geboren
             if pInRect(tier.tile, (target[0], target[1], 4, 4)) and alter > 0:

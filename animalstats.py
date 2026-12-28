@@ -26,7 +26,7 @@ SCHNECKEBASESTATS = {"Speed": 2.5, "Eatspeed": 0.05,  # Essen pro Tier und Sekun
 KAEFERBASESTATS = {"Speed": 4, "Eatspeed": 0.05,  # Essen pro Tier und Sekunde
                    "Hungerres": 1., "Hungerpersec": 0.018, "Fitness": 1.023,
                    # ~ Chance eines Tiers sich zu teilen pro Sekunde
-                   "Decinterval": 3, "Startpop": 20, "Splitpop": 60, "Size": 0.6, "Targets": [],
+                   "Decinterval": 3, "Startpop": 20, "Splitpop": 35, "Size": 0.6, "Targets": [],
                    "OptimalTemp": 20, "Temprange": 30, "Int": 0, "Evasion": -3, "Precision": -2,
                    "Power": 0, "ValidTerrains": "all", "Swim": 0, "HerbiV": True, "CarniV": False, "Flying": False,
                       "Hunter": False}
@@ -80,10 +80,10 @@ SINGVOGELPREC = 2
 SINGVOGELESSENGRENZE = 0.5
 
 # statsmouse
-MAUSBASESTATS = {"Speed": 8, "Eatspeed": 0.5,  # Essen pro Tier und Sekunde
-                 "Hungerres": 1.2, "Hungerpersec": 0.09, "Fitness": 1.012,
+MAUSBASESTATS = {"Graben": True, "Speed": 12, "Eatspeed": 0.5,  # Essen pro Tier und Sekunde
+                 "Hungerres": 1.2, "Hungerpersec": 0.05, "Fitness": 1.012,
                  # ~ Chance eines Tiers sich zu teilen pro Sekunde
-                 "Decinterval": 3, "Startpop": 5, "Splitpop": 30, "Size": 3, "Targets": ["Schnecke", "Käfer"],
+                 "Decinterval": 3, "Startpop": 5, "Splitpop": 12, "Size": 3, "Targets": ["Schnecke", "Käfer"],
                  "OptimalTemp": 20, "Temprange": 20, "Evasion": 0, "Precision": 0, "Int": 2, "Power": 1,
                  "ValidTerrains": "all", "Swim": 0, "HerbiV": True, "CarniV": False, "Flying": False,
                  "Hunter": False}
@@ -104,12 +104,20 @@ MAUSBASESTATS = {"Speed": 8, "Eatspeed": 0.5,  # Essen pro Tier und Sekunde
 # statskrabbe
 
 KRABBEBASESTATS = {"Speed": 2, "Eatspeed": 0.15,  # Essen pro Tier und Sekunde
-                   "Hungerres": 3, "Hungerpersec": 0.0045, "Fitness": 1.016,
+                   "Hungerres": 3, "Hungerpersec": 0.015, "Fitness": 1.016,
                    # ~ Chance eines Tiers sich zu teilen pro Sekunde
                    "Decinterval": 10, "Startpop": 10, "Splitpop": 40, "Size": 1.5, "Targets": ["Schnecke"],
                    "OptimalTemp": 10, "Temprange": 20, "Evasion": -2, "Precision": -2, "Int": 1, "Power": 0.5,
                    "ValidTerrains": [RIVER, RIVERBANK, COASTWATER, COASTGRASS, BEACH], "Swim": 2,
                    "HerbiV": True, "CarniV": True, "Flying": False,  "Hunter": False}
+
+# Doktorfisch (hatte keine Stats -> Absturz beim Spawnen); lebt im Meer und frisst Pflanzen
+DOKTORFISCHBASESTATS = {"Speed": 6, "Eatspeed": 0.15,
+                        "Hungerres": 3, "Hungerpersec": 0.03, "Fitness": 1.016,
+                        "Decinterval": 4, "Startpop": 10, "Splitpop": 40, "Size": 1.5, "Targets": [],
+                        "OptimalTemp": 15, "Temprange": 20, "Evasion": 0, "Precision": -2, "Int": 1, "Power": 0,
+                        "ValidTerrains": [OCEAN, COASTWATER], "Swim": 3,
+                        "HerbiV": True, "CarniV": False, "Flying": False, "Hunter": False}
 
 # KRABBEV = 2
 # KRABBEESSEN = 0.15  # Essen pro Tier und Sekunde
@@ -126,10 +134,10 @@ KRABBEBASESTATS = {"Speed": 2, "Eatspeed": 0.15,  # Essen pro Tier und Sekunde
 # KRABBEPREC = -2
 # Falkestats
 FALKEBASESTATS = {"Speed": 5, "SpeedFLY": 30, "Eatspeed": 1,  # Essen pro Tier und Sekunde
-                  "Hungerres": 0.7, "Hungerpersec": 0.05, "HungerpersecFLY": 0.09, "Fitness": 1.01,
+                  "Hungerres": 0.7, "Hungerpersec": 0.03, "HungerpersecFLY": 0.05, "Fitness": 1.01,
                   # ~ Chance eines Tiers sich zu teilen pro Sekunde
                   "Decinterval": 3, "Startpop": 5, "Splitpop": 15, "Size": 10,
-                  "Targets": ["Maus", "Käfer", "Singvogel"],
+                  "Targets": ["Maus", "Käfer", "Singvogel", "Frosch"], "Sicht": 8,
                   "OptimalTemp": 15, "Temprange": 20, "Int": 2, "Evasion": 2, "Precision": 3,
                   "Power": 5, "ValidTerrains": "all", "Swim": 0, "HerbiV": False, "CarniV": True, "Flying":True,
                   "Hunter": False}
@@ -151,9 +159,9 @@ FALKEEVASION = 2
 FALKEPREC = 3
 # SINGVOGELstats
 SINGVOGELBASESTATS = {"Speed": 5, "SpeedFLY": 25, "Eatspeed": 0.5,  # Essen pro Tier und Sekunde
-                      "Hungerres": 1.2, "Hungerpersec": 0.04, "HungerpersecFLY": 0.06, "Fitness": 1.013,
+                      "Hungerres": 1.2, "Hungerpersec": 0.04, "HungerpersecFLY": 0.06, "Fitness": 1.010,
                       # ~ Chance eines Tiers sich zu teilen pro Sekunde
-                      "Decinterval": 4, "Startpop": 7, "Splitpop": 20, "Size": 5, "Targets": ["Schnecke", "Käfer"],
+                      "Decinterval": 4, "Startpop": 7, "Splitpop": 20, "Size": 5, "Targets": ["Schnecke", "Käfer"], "Sicht": 3,
                       "OptimalTemp": 25, "Temprange": 15, "Int": 2, "Evasion": 1, "Precision": 2,
                       "Power": 2, "ValidTerrains": "all", "Swim": 0, "HerbiV": True, "CarniV": True, "Flying": True,
                       "Hunter": False}
@@ -190,10 +198,10 @@ DOKTORFISCHEVASION = -1
 DOKTORFISCHPREC = -3
 
 # statsFUCHS
-FUCHSBASESTATS = {"Speed": 15, "SpeedHUNT": 40, "Eatspeed": 2,  # Essen pro Tier und Sekunde
-                  "Hungerres": 1.4, "Hungerpersec": 0.1, "Fitness": 1.007,
+FUCHSBASESTATS = {"Nachtaktiv": True, "Speed": 15, "SpeedHUNT": 40, "Eatspeed": 2,  # Essen pro Tier und Sekunde
+                  "Hungerres": 1.4, "Hungerpersec": 0.04, "Fitness": 1.007,
                   # ~ Chance eines Tiers sich zu teilen pro Sekunde
-                  "Decinterval": 3, "Startpop": 3, "Splitpop": 15, "Size": 10, "Targets": ["Maus", "Kaninchen"],
+                  "Decinterval": 3, "Startpop": 3, "Splitpop": 15, "Size": 10, "Targets": ["Maus", "Kaninchen", "Frosch"], "Sicht": 5,
                   "OptimalTemp": 15, "Temprange": 23, "Int": 2, "Evasion": 1, "Precision": 2,
                   "ValidTerrains": "all", "Power": 5, "Swim": 0, "HerbiV": False, "CarniV": True, "Flying": False,
                       "Hunter": True}
@@ -213,10 +221,10 @@ FUCHSEVASION = 1
 FUCHSPREC = 2
 
 # statskaninchen
-KANINCHENBASESTATS = {"Speed": 15, "Eatspeed": 0.3,  # Essen pro Tier und Sekunde
-                      "Hungerres": 1.0, "Hungerpersec": 0.08, "Fitness": 1.011,
+KANINCHENBASESTATS = {"Graben": True, "Speed": 15, "Eatspeed": 0.3,  # Essen pro Tier und Sekunde
+                      "Hungerres": 1.0, "Hungerpersec": 0.045, "Fitness": 1.011,
                       # ~ Chance eines Tiers sich zu teilen pro Sekunde
-                      "Decinterval": 3, "Startpop": 5, "Splitpop": 25, "Size": 5, "Targets": [],
+                      "Decinterval": 3, "Startpop": 5, "Splitpop": 12, "Size": 5, "Targets": [],
                       "OptimalTemp": 20, "Temprange": 20, "Int": 2, "Evasion": 1, "Precision": -2,
                       "Power": 0, "ValidTerrains": "all", "Swim": 0, "HerbiV": True, "CarniV": False, "Flying": False,
                       "Hunter": False}
@@ -236,10 +244,10 @@ KANINCHENPREC = -2
 
 # statsziege
 ZIEGEBASESTATS = {"Speed": 20, "Eatspeed": 0.3,  # Essen pro Tier und Sekunde
-                  "Hungerres": 2., "Hungerpersec": 0.15, "Fitness": 1.006,
+                  "Hungerres": 2., "Hungerpersec": 0.08, "Fitness": 1.006,
                   # ~ Chance eines Tiers sich zu teilen pro Sekunde
                   "Decinterval": 3, "Startpop": 4, "Splitpop": 10, "Size": 5, "Targets": [],
-                  "OptimalTemp": 0, "Temprange": 10, "Int": 3, "Evasion": 1, "Precision": -2,
+                  "OptimalTemp": 12, "Temprange": 15, "Int": 3, "Evasion": 1, "Precision": -2,
                   "Power": 0, "ValidTerrains": "all", "Swim": 0, "HerbiV": True, "CarniV": False, "Flying": False,
                       "Hunter": False}
 ZIEGEV = 20
@@ -254,3 +262,31 @@ ANGRIFFSLISTEZIEGE = []
 ZIEGETEMP, ZIEGETEMPRANGE = 0, 10
 ZIEGEINTELLIGENZ = 3
 ZIEGEEVASION = 1
+
+
+# Hai: Raeuber im Meer, jagt Fische, Krabben und Froesche (nur im tiefen und flachen Meer)
+HAIBASESTATS = {"Speed": 10, "SpeedHUNT": 24, "Eatspeed": 2,
+                "Hungerres": 1.4, "Hungerpersec": 0.03, "Fitness": 1.008,
+                "Decinterval": 3, "Startpop": 2, "Splitpop": 10, "Size": 12,
+                "Targets": ["Doktorfisch", "Krabbe", "Frosch"], "Sicht": 6,
+                "OptimalTemp": 12, "Temprange": 20, "Int": 2, "Evasion": 1, "Precision": 2, "Power": 6,
+                "ValidTerrains": [OCEAN, COASTWATER], "Swim": 3,
+                "HerbiV": False, "CarniV": True, "Flying": False, "Hunter": True}
+
+# Frosch: Amphibie an Ufern, Wiesen und Waeldern, schwimmt in Fluessen und Kuestenwasser, frisst Kaefer und Schnecken
+FROSCHBASESTATS = {"Nachtaktiv": True, "Speed": 6, "Eatspeed": 0.4,
+                   "Hungerres": 1.5, "Hungerpersec": 0.02, "Fitness": 1.014,
+                   "Decinterval": 3, "Startpop": 6, "Splitpop": 30, "Size": 1,
+                   "Targets": ["Käfer", "Schnecke"], "Sicht": 3,
+                   "OptimalTemp": 20, "Temprange": 15, "Int": 2, "Evasion": 1, "Precision": 1, "Power": 1,
+                   "ValidTerrains": [RIVER, RIVERBANK, COASTWATER, COASTGRASS, BEACH, GREENFIELD, FOREST, FOREST1, DIRT, HILLS],
+                   "Swim": 2, "HerbiV": False, "CarniV": True, "Flying": False, "Hunter": False}
+
+# Wolf: Rudeljaeger an Land, jagt Ziegen und Kaninchen (die einzigen Feinde der Ziege)
+WOLFBASESTATS = {"Nachtaktiv": True, "Speed": 14, "SpeedHUNT": 30, "Eatspeed": 2,
+                 "Hungerres": 2.0, "Hungerpersec": 0.022, "Fitness": 1.008,
+                 "Decinterval": 3, "Startpop": 3, "Splitpop": 10, "Size": 12,
+                 "Targets": ["Ziege", "Kaninchen"], "Sicht": 10,
+                 "OptimalTemp": 10, "Temprange": 20, "Int": 3, "Evasion": 1, "Precision": 3, "Power": 7,
+                 "ValidTerrains": "all", "Swim": 0,
+                 "HerbiV": False, "CarniV": True, "Flying": False, "Hunter": True}

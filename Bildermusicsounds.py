@@ -16,7 +16,12 @@ def bild(file, scale=None):
 
 os.chdir(RESOURCES)
 os.environ['SDL_VIDEO_WINDOW_POS'] = "%d,%d" % (0, 0)
-screen = pygame.display.set_mode(GROESSE, pygame.FULLSCREEN)
+# SCALED: das Spiel zeichnet in GROESSE, das System skaliert auf den wirklich sichtbaren Bereich.
+# (Auf Macs mit Notch liegt das Vollbild unter der Notch und ist niedriger als der Bildschirm -> sonst unten abgeschnitten.)
+try:
+    screen = pygame.display.set_mode(GROESSE, pygame.FULLSCREEN | pygame.SCALED)
+except pygame.error:
+    screen = pygame.display.set_mode(GROESSE, pygame.FULLSCREEN)
 pygame.display.set_caption("Thingymution")
 
 # mapfiles
@@ -49,7 +54,10 @@ def prepareAnimalImages():
               "Käfer": (bild("bug.png"), None, BILDGROESSEKAEFER),
               "Fuchs": (bild("fox.png"), None, BILDGROESSEFUCHS),
               "Kaninchen": (bild("rabbit.png"), None, BILDGROESSEKANINCHEN),
-              "Ziege": (bild("goat.png"), None, BILDGROESSEZIEGE)}
+              "Ziege": (bild("goat.png"), None, BILDGROESSEZIEGE),
+              "Hai": (bild("shark.png"), None, BILDGROESSEHAI),
+              "Frosch": (bild("frog.png"), None, BILDGROESSEFROSCH),
+              "Wolf": (bild("wolf.png"), None, BILDGROESSEWOLF)}
     return images
 
 
@@ -77,6 +85,9 @@ cardgoat = bild("cardgoat.png", GROESSECARD)
 carddoctorfish = bild("carddoctorfish.png", GROESSECARD)
 cardcrab = bild("cardcrab.png", GROESSECARD)
 cardeel = bild("cardeel.png", GROESSECARD)
+cardshark = bild("cardshark.png", GROESSECARD)
+cardfrog = bild("cardfrog.png", GROESSECARD)
+cardwolf = bild("cardwolf.png", GROESSECARD)
 
 # jetzt kommen die MUTATIONEN
 cardgetfast = bild("cardgetfast.png", GROESSECARD)
@@ -91,3 +102,6 @@ cardmeteorshower = bild("cardmeteor.png", GROESSECARD)
 cardheatwave = bild("cardheatwave.png", GROESSECARD)
 cardcoolwave = bild("cardcoolwave.png", GROESSECARD)
 cardgranade = bild("cardgranade.png", GROESSECARD)
+cardforest = bild("cardforest.png", GROESSECARD)
+carddrought = bild("carddrought.png", GROESSECARD)
+cardflood = bild("cardflood.png", GROESSECARD)

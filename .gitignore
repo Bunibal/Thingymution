@@ -2,3 +2,11 @@
 __pycache__/
 *.pyc
 resources/lastip.txt
+.idea/
+ki_training/
+einstellungen.json
+resources/zufall/
+ki_training_korrektur_alt/
+ki_training_rein_alt/
+ki_training_voll_alt/
+ki_training_voll2_alt/

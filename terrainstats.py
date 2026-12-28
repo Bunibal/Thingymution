@@ -37,4 +37,9 @@ SWIMIN = {HIGHMOUNTAIN: 0, SNOWYMOUNTAIN: 0, DESERT: 0, HILLS: 0,
 
 PLANTGROWTH = {HIGHMOUNTAIN: 0.3, SNOWYMOUNTAIN: 0.2, DESERT: 0.1, HILLS: 1,
                STEPPE: 0.8, RIVER: 1, FOREST: 2, RIVERBANK: 0.8, DIRT: 0.5, GREENFIELD: 1.3,
-               FOREST1: 1.5, LOWMOUNTAINS: 0.8, OCEAN: 1, COASTWATER: 1.3, BEACH: 0.7, COASTGRASS: 1.1}
+               FOREST1: 1.5, LOWMOUNTAINS: 0.8, OCEAN: 0.4, COASTWATER: 1.3, BEACH: 0.7, COASTGRASS: 1.1}
+
+TERRAINNAMEN = {HIGHMOUNTAIN: "Hochgebirge", SNOWYMOUNTAIN: "Schneeberge", DESERT: "Wüste", HILLS: "Hügel",
+                STEPPE: "Steppe", RIVER: "Fluss", FOREST: "Wald", RIVERBANK: "Flussufer", DIRT: "Erde",
+                GREENFIELD: "Wiese", FOREST1: "Wald", LOWMOUNTAINS: "Bergland", OCEAN: "Meer",
+                COASTWATER: "Küstenwasser", BEACH: "Strand", COASTGRASS: "Küstenwiese"}

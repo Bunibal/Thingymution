@@ -18,16 +18,24 @@ class ButtonNormal:
         screen.blit(self.text, self.text.get_rect(center=rect.center))
 
     def checkCollision(self, pos):
-        return self.rect.collidepoint(pos)
+        # inklusive der 3 Pixel, um die der Knopf beim Hover nach oben rutscht
+        return self.rect.union(self.rect.move(0, -3)).collidepoint(pos)
 
 
 class ButtonGame(ButtonNormal):
+    """Knopf in der Seitenleiste: so breit, wie die Leiste es erlaubt (sonst ragt er auf kleinen Bildschirmen hinaus)."""
+    BREITE = BREITE // 6 - 24  # ganze Leistenbreite minus Rand
+    HOEHE = 44
+
     def __init__(self, pos, label):
         ButtonNormal.__init__(self, pos, label)
-        self.font = FONT2
+        breite = ButtonGame.BREITE
+        # Platz rechts fuer das Punkte-Abzeichen lassen
+        self.font = next((f for f in (FONT2B, FONT2, FONT3) if f.size(label)[0] < breite - 80), FONT3)
         self.text = self.font.render(self.label, 1, TINTE)
-        self.rect = pygame.rect.Rect(self.pos, (GROESSEBUTTONSGAME, GROESSEBUTTONSGAME // 5))
-        self.image = buttons1
+        x = BARBREITE + (BREITE - BARBREITE - breite) // 2  # mittig in der Leiste
+        self.rect = pygame.rect.Rect((x, self.pos[1]), (breite, ButtonGame.HOEHE))
+        self.image = pygame.transform.smoothscale(buttons1, self.rect.size)
 
 
 class TextFeld:
