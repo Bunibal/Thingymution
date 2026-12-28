@@ -53,7 +53,7 @@ SINGVOGELBASESTATS = _art(
     OptimalTemp=22, Temprange=18, Evasion=1, Precision=2, Power=2, Int=2, CarniV=True, Flying=True, Rolle="Jäger")
 
 FROSCHBASESTATS = _art(
-    Revier=40, Nachtaktiv=True, Speed=6, SpeedHUNT=11, Eatspeed=0.4, Hungerres=1.6, Hungerpersec=0.016, Fitness=1.012, Decinterval=3,
+    Revier=40, Nachtaktiv=True, Speed=6, SpeedHUNT=11, Eatspeed=0.4, Hungerres=1.8, Hungerpersec=0.011, Fitness=1.016, Decinterval=3,
     Startpop=8, Splitpop=26, Size=1.5, Targets=["Käfer", "Schnecke", "Biene"], Sicht=4, OptimalTemp=20, Temprange=17,
     Evasion=0, Precision=1, Power=1, Int=2, Swim=2, HerbiV=False, CarniV=True, Hunter=True, Rolle="Jäger",
     ValidTerrains=[RIVER, RIVERBANK, COASTWATER, COASTGRASS, BEACH, GREENFIELD, FOREST, FOREST1, DIRT, HILLS, WETLAND])
@@ -64,8 +64,8 @@ FUCHSBASESTATS = _art(
     Evasion=1, Precision=2, Power=5, Int=2, HerbiV=False, CarniV=True, Hunter=True, Rolle="Jäger")
 
 AALBASESTATS = _art(
-    Revier=14, Nachtaktiv=True, Speed=8, SpeedHUNT=16, Eatspeed=0.8, Hungerres=2, Hungerpersec=0.018, Fitness=1.010, Decinterval=3,
-    Startpop=4, Splitpop=14, Size=4, Targets=["Krabbe", "Doktorfisch", "Frosch"], Sicht=5, OptimalTemp=13, Temprange=20,
+    Revier=14, Nachtaktiv=True, Speed=8, SpeedHUNT=16, Eatspeed=0.8, Hungerres=2.2, Hungerpersec=0.012, Fitness=1.013, Decinterval=3,
+    Startpop=5, Splitpop=14, Size=4, Targets=["Krabbe", "Doktorfisch", "Frosch"], Sicht=8, OptimalTemp=13, Temprange=20,
     Evasion=1, Precision=1, Power=3, Int=1, Swim=2, HerbiV=False, CarniV=True, Hunter=True, Rolle="Jäger",
     ValidTerrains=[RIVER, COASTWATER])
 

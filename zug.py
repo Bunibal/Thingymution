@@ -317,7 +317,7 @@ class ZugMixin:
                 if jetzt != vorher:
                     r = 1 if jetzt > vorher else -1
                     pygame.draw.polygon(self.screen, farbe, [(px, zy + 13 + 5 * r), (px + 12, zy + 13 + 5 * r), (px + 6, zy + 13 - 6 * r)])
-                self.screen.blit(FONT3B.render("%i" % jetzt if jetzt else "ausgestorben", 1, farbe), (px + 18, zy))
+                self.screen.blit(FONT3B.render("%i" % jetzt if jetzt else "weg", 1, farbe), (px + 18, zy))
             y += 28 * min(3, (len(self.bericht[:6]) + 1) // 2) + 4
         pygame.draw.circle(self.screen, (246, 196, 70), (x + 10, y + 13), 9)  # Gluehbirne
         pygame.draw.rect(self.screen, (120, 104, 90), (x + 6, y + 21, 8, 5), border_radius=2)

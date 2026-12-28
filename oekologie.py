@@ -52,7 +52,7 @@ BODEN_MAX, BODEN_MIN = 2.0, 0.45
 
 # Oekosystem-Index: 0 bis 100; die Punkte werden mit 1 + Index / 50 multipliziert
 INDEX_VIELFALT, INDEX_NETZ, INDEX_GLEICHGEWICHT, INDEX_GENE = 35, 35, 20, 10
-VIELFALT_ZIEL, UNTERARTEN_ZIEL, KETTEN_ZIEL = 9, 4, 5
+VIELFALT_ZIEL, UNTERARTEN_ZIEL, KETTEN_ZIEL = 11, 6, 8
 MINDESTBESTAND = 3        # ab so vielen Tieren zaehlt eine Art
 
 

@@ -85,7 +85,7 @@ class OekoMixin:
         for schluessel, name, hoechstens, f in INDEXTEILE:
             anteil = o[schluessel] / hoechstens
             self.screen.blit(FONT4.render(name, 1, TINTE), (box.left + 12, y))
-            balken = pygame.Rect(box.left + 92, y + 5, box.width - 104, 10)
+            balken = pygame.Rect(box.left + 98, y + 5, box.width - 110, 10)
             pygame.draw.rect(self.screen, (226, 214, 190), balken, border_radius=5)
             if anteil > 0.02:
                 pygame.draw.rect(self.screen, f, (balken.left, balken.top, max(8, int(balken.width * anteil)), 10), border_radius=5)

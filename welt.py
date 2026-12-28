@@ -225,7 +225,7 @@ class WeltMixin:
             return
         zeilen = umbrechen(herausforderungen.lehrerText(self), FONT3, 560)
         box = pygame.Rect(0, 0, 660, 22 + 23 * len(zeilen))
-        box.midtop = (BARBREITE // 2, 60)
+        box.midtop = (BARBREITE // 2 + 40, 60)
         panel(self.screen, box, fuellung=(255, 248, 214), rand=(214, 150, 60), radius=18)
         bild = self.tierbilder.holen("Kaninchen", False, None, 54, False)
         self.screen.blit(bild, bild.get_rect(center=(box.left + 40, box.centery + 3 * math.sin(pygame.time.get_ticks() / 300))))

@@ -502,8 +502,11 @@ class Game:
 
     def gelaendeAendern(self, ziel, groesse, neu, nurLand=True, quelle="Karte", spieler=-1):
         geaendert = []
+        rand = groesse - 1
         for x in range(ziel[0], ziel[0] + groesse):
             for y in range(ziel[1], ziel[1] + groesse):
+                if groesse >= 4 and (x - ziel[0]) in (0, rand) and (y - ziel[1]) in (0, rand):
+                    continue  # ohne Ecken sieht es natuerlicher aus
                 if not (0 <= x < self.tilenbrx and 0 <= y < self.tilenbry):
                     continue
                 feld = self.tileMatrix[x][y]

@@ -75,11 +75,16 @@ def saisonkarten(bild):
     return [_streifenweise(bild, f) for f in (fruehling, sommer, herbst, winter)]
 
 
-def randfarbe(bild):
-    """Mittlere Farbe am Kartenrand."""
+def weicherRand(bild, tiefe=70):
+    """Blendet den Kartenrand in die mittlere Randfarbe ueber und gibt diese zurueck."""
     b, h = bild.get_size()
     raender = [pygame.transform.average_color(bild, r)[:3] for r in ((0, 0, b, 6), (0, h - 6, b, 6), (0, 0, 6, h), (b - 6, 0, 6, h))]
-    return tuple(sum(f[k] for f in raender) // 4 for k in range(3))
+    farbe = tuple(sum(f[k] for f in raender) // 4 for k in range(3))
+    schleier = pygame.Surface((b, h), pygame.SRCALPHA)
+    for k in range(tiefe):
+        pygame.draw.rect(schleier, (*farbe, int(255 * (1 - k / tiefe) ** 1.6)), (k, k, b - 2 * k, h - 2 * k), 1)
+    bild.blit(schleier, (0, 0))
+    return farbe
 
 
 # ---------------------------------------------------------------- Tierbilder
@@ -162,7 +167,7 @@ class DarstellungMixin:
         self.saisonBilder = saisonkarten(self.mapPicture)
         self.originalBilder = [b.copy() for b in self.saisonBilder] if self.singleplayer else self.saisonBilder
         self.saisonNr = 0
-        self.meerfarben = [randfarbe(b) for b in self.saisonBilder]  # hinter der Karte geht das Meer nahtlos weiter
+        self.meerfarben = [weicherRand(b) for b in self.saisonBilder]  # hinter der Karte geht das Meer nahtlos weiter
         self.mapPicture = self.saisonBilder[0]
         self.tierbilder = Tierbilder(self.origImages)
         self.formationen = {}

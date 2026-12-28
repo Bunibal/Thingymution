@@ -86,8 +86,14 @@ class Execute(MenueMixin, WeltMixin, DarstellungMixin, OekoMixin, AnzeigeMixin, 
         self.tilenbrx, self.tilenbry = self.tilenbr
         self.singleplayer = self.sandbox = False
         self.bots, self.herausforderung = [], None
+        self.daemmeGemeldet = set()
         self.oekoStart()
-        self.runGame()
+        try:
+            self.runGame()
+        except OSError:
+            self.zugpause = False
+            self.zeigeText("Die Verbindung zum Server ist abgebrochen")
+            pygame.time.wait(2500)
 
     def startSinglePlayerGame(self, mapNr, botStaerken=(), herausforderung=None):
         """Eine Partie; "Nochmal spielen" startet sie danach neu. botStaerken: eine Staerke pro Gegner."""
@@ -175,10 +181,10 @@ class Execute(MenueMixin, WeltMixin, DarstellungMixin, OekoMixin, AnzeigeMixin, 
         self.zoomTasten = [False, False]
         self.tiere = []
         self.msg = [False]
-        if not self.singleplayer:
-            self.interpretServerMsg(self.theNetwork.send(self.msg))
-            self.darstellungStart()
         self.leisteAufbauen()
+        if not self.singleplayer:
+            self.darstellungStart()
+            self.interpretServerMsg(self.theNetwork.send(self.msg))
 
         schrittGuthaben = 0.0
         while self.inGame:
@@ -442,13 +448,13 @@ class Execute(MenueMixin, WeltMixin, DarstellungMixin, OekoMixin, AnzeigeMixin, 
         jetzt = pygame.time.get_ticks()
         for typ, inhalt in nots:
             if typ == "Mutation":
+                if inhalt["player"] != self.eigeneSpielerNr():
+                    continue  # nur die eigenen, sonst ist die Insel voller Schilder
                 # mehrere Texte am selben Tier uebereinander stapeln statt sie zu ueberdecken
                 stapel = sum(1 for e in self.effekte if "text" in e and math.dist(e["pos"], inhalt["pos"]) < 40)
                 self.effekte.append({"pos": inhalt["pos"], "text": inhalt["text"], "geklappt": inhalt["geklappt"],
                                      "player": inhalt["player"], "start": jetzt, "stapel": stapel})
-                eigene = inhalt["player"] == self.eigeneSpielerNr()
-                if eigene:
-                    toene.spielen("mutation" if inhalt["geklappt"] else "fehler")
+                toene.spielen("mutation" if inhalt["geklappt"] else "fehler")
             elif typ == "Unterart":
                 if self.singleplayer:
                     self.unterartMelden(inhalt)
@@ -584,7 +590,8 @@ class Execute(MenueMixin, WeltMixin, DarstellungMixin, OekoMixin, AnzeigeMixin, 
 
     def interpretServerMsg(self, incMsg):
         action, self.points, self.playerCount, self.gameInfo, \
-                self.plantFoodInTile,self.objectInfoInTile, self.notifications = incMsg
+                self.plantFoodInTile, self.objectInfoInTile, self.notifications, serverFrames = incMsg
+        self.serverSaison = serverFrames // (FPSGAME * SEKUNDENZUG * SAISONRUNDEN) % len(JAHRESZEITEN)
         self.benachrichtigungen(self.notifications)
         if action == TURN and not self.zugpause:
             self.neuerZug()

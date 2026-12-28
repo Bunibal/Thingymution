@@ -40,7 +40,7 @@ ANLEITUNG = [
       "2. Du ziehst 6 Karten und spielst bis zu 3 davon. Fahre mit der Maus über eine Karte, um alles über sie zu erfahren.",
       "3. Mit „Zug beenden“ läuft die Zeit weiter, und die Gegner machen ihren Zug."]),
     ("Der Ökosystem-Index", "Biber",
-     ["Vielfalt: Jede Art mit mindestens 3 Tieren zählt, bis zu 9 Arten.",
+     ["Vielfalt: Jede Art mit mindestens 3 Tieren zählt, bis zu 11 Arten.",
       "Nahrungsnetz: Es gibt fünf Rollen (Pflanzenfresser, Jäger, Spitzenräuber, Aufräumer, Ingenieure). Jede besetzte Rolle "
       "und jedes Paar aus eigenem Räuber und eigener Beute bringt Punkte.",
       "Balance: Keine Art sollte alle anderen verdrängen. Unterarten: Neue Unterarten in deinem Ökosystem zählen extra.",
@@ -261,8 +261,11 @@ class MenueMixin:
                     self.screen.blit(FONT2B.render(zeile, 1, TINTE), (r.left + 84, y))
                     y += 26
                 sterne = artenbuch.stand["sterne"].get(eintrag["id"], 0)
-                y = r.top + 86
-                for zeile in umbrechen(eintrag["text"], FONT4, w - 32):
+                y = r.top + 80
+                zeilen = umbrechen(eintrag["text"], FONT4, w - 32)
+                if h < 290 and len(zeilen) > 2:  # kleiner Bildschirm
+                    zeilen = zeilen[:1] + [zeilen[1] + " …"]
+                for zeile in zeilen:
                     self.screen.blit(FONT4.render(zeile, 1, (100, 84, 72)), (r.left + 16, y))
                     y += 18
                 y += 6
@@ -270,7 +273,7 @@ class MenueMixin:
                     zeilen = umbrechen(text, FONT4, w - 54)
                     if y + 18 * len(zeilen) > r.bottom - 34:
                         break
-                    self.stern((r.left + 24, y + 10), 8, k < sterne)
+                    pygame.draw.circle(self.screen, (222, 150, 50), (r.left + 24, y + 10), 4)
                     for zeile in zeilen:
                         self.screen.blit(FONT4.render(zeile, 1, TINTE), (r.left + 40, y))
                         y += 18
@@ -318,7 +321,12 @@ class MenueMixin:
                 pygame.draw.rect(self.screen, (222, 150, 50) if art == gewaehlt else TINTE, r, 4 if art == gewaehlt else 2, border_radius=14)
                 bild = self.tierbilder.holen(art, False, None, 46, False)
                 self.screen.blit(bild, bild.get_rect(center=(r.centerx, r.top + zelle // 2 - 10)))
-                t = FONT4.render("%s %i/10" % (art, len(artenbuch.entdeckt(art))), 1, TINTE)
+                n = len(artenbuch.entdeckt(art))
+                if n:  # so viele Unterarten sind schon entdeckt
+                    pygame.draw.circle(self.screen, (166, 104, 200), (r.right - 14, r.top + 14), 11)
+                    t = FONT4.render(str(n), 1, (255, 255, 255))
+                    self.screen.blit(t, t.get_rect(center=(r.right - 14, r.top + 14)))
+                t = FONT4.render(art, 1, TINTE)
                 self.screen.blit(t, t.get_rect(midbottom=(r.centerx, r.bottom - 4)))
             self.artenbuchSeite(pygame.Rect(links.right + 16, links.top, tafel.right - 26 - links.right - 16, links.height), gewaehlt)
             zurueck = ButtonNormal((tafel.centerx - GROESSEBUTTONS // 2, tafel.bottom - 72), "Zurück")
