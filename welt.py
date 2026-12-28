@@ -7,6 +7,7 @@ import pygame
 
 import artenbuch
 import auftraege
+import ereignisse
 import herausforderungen
 import toene
 from Bildermusicsounds import *
@@ -34,6 +35,7 @@ class WeltMixin:
             self.zielePruefen(zaehlen=False)
         elif neu:
             self.game.wildtiereAussetzen()
+            self.game.ereignisse = ereignisse.planen(self.spielRunden)
         self.auftraege = auftraege.verteilen(self.playerCount)
         self.auftragErfuellt = [False] * self.playerCount
         self.auftragsBonus = [0] * self.playerCount
@@ -147,6 +149,7 @@ class WeltMixin:
         pygame.draw.rect(self.screen, (252, 246, 232), box, border_radius=box.height // 2)
         pygame.draw.rect(self.screen, farbe, box, 3, border_radius=box.height // 2)
         self.screen.blit(text, (box.left + 52, box.top + 7))
+        self.vorhersageZeichnen(box)
         # Sonne bzw. Mond
         mitte = (box.left + 26, box.centery)
         if self.game.istNacht():
@@ -160,6 +163,19 @@ class WeltMixin:
                                  (mitte[0] + 16 * math.cos(a), mitte[1] + 16 * math.sin(a)), 2)
 
     # ---------------------------------------------------------------- Gelaende neu bemalen
+    def vorhersageZeichnen(self, ueber):
+        """Kleines Schild unter der Jahreszeit: welches Inselereignis steht bevor?"""
+        naechstes = ereignisse.vorhersage(self.game)
+        if naechstes is None or (self.herausforderung and self.herausforderung.get("anleitung")) or self.phase == "steine" and self.zugpause:
+            return  # beim Steinelegen steht die Vorhersage im Rundenbericht
+        name, in_runden = naechstes
+        text = FONT3B.render("%s: %s" % ("Gleich" if in_runden == 0 else "Nächste Runde", name), 1, TINTE)
+        schild = text.get_rect().inflate(28, 8)
+        schild.midtop = (ueber.centerx, ueber.bottom + 6)
+        pygame.draw.rect(self.screen, ereignisse.EREIGNISSE[name][2], schild, border_radius=schild.height // 2)
+        pygame.draw.rect(self.screen, TINTE, schild, 2, border_radius=schild.height // 2)
+        self.screen.blit(text, text.get_rect(center=schild.center))
+
     # ---------------------------------------------------------------- Geheimauftraege
     def auftraegeAbrechnen(self):
         if self.abgerechnet or not self.bots:

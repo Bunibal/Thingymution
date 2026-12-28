@@ -12,6 +12,7 @@ python -m venv .venv
 
 The main menu (the game itself is in German):
 
+- **Weiterspielen**: continues the last solo match. It is saved at the start of every turn (`spielstand.pickle`).
 - **Neues Spiel**: small, big or random island, 0 (sandbox) to 3 computer opponents, four strengths.
 - **Herausforderungen**: eight solo scenarios with three stars each. *Erste Schritte* is a guided tutorial.
 - **Artenbuch**: every subspecies you ever evolved, 180 to discover (saved in `artenbuch.json`).
@@ -36,12 +37,13 @@ All rules live in `oekologie.py` (genes, index, epidemics), `animals.py` (behavi
 
 - **18 species in five roles**: herbivores, hunters, apex predators, scavengers (vulture, crab) and engineers (bees pollinate, beavers dam rivers into wetlands).
 - **Plants grow logistically.** Overgrazed ground turns bare and recovers slowly, so herds migrate. Carcasses fertilise the soil, but rotting ones spread disease.
-- **Predators follow scent.** Small herds are hard to find and clever prey digs burrows, so predator and prey numbers swing in waves instead of dying out.
+- **Predators follow scent.** Small herds are hard to find and clever prey digs burrows, and a species down to its last animals is harder to find and breeds faster. Predator and prey numbers swing in waves; when a species does collapse, the round report says why.
 - **Genes**: every herd carries five (climate, size, speed, camouflage, immunity). They drift when herds split and shift by natural selection: cold favours cold-loving animals, famine small ones, attacks camouflaged ones. Each has a cost.
 - **Subspecies**: when a gene drifts far enough, a new subspecies appears (*Schneekaninchen*, *Riesenkrabbe*, *Schattenmaus* ...), with its own look.
-- **Mutation tree**: five paths with three tiers. The card *Mutiere* offers three of your unlocked mutations per herd; offspring inherit them. *Evolutionsschub* fast-forwards evolution, *Genfluss* spreads traits to neighbours.
+- **Mutation tree**: five paths, each ending in a choice of two special forms: many young or giants, wings or poison, lightning hunters or packs, amphibians or omnivores, symbiosis or glowing guards. A herd can carry only one, you can see it on the animals, and it changes how they behave. The card *Mutiere* offers three of your unlocked mutations per herd; offspring inherit them and mating slowly spreads them through nearby herds. *Evolutionsschub* fast-forwards evolution, *Genfluss* spreads traits to neighbours.
 - **Epidemics** break out in crowded populations; survivors become more resistant.
-- **Ecosystem index** (0 to 100): diversity 35, food web 35, balance 20, subspecies 10. All points are multiplied by 1 + index / 50.
+- **Ecosystem index** (0 to 100): diversity 32, food web 33, balance 19, subspecies and special forms 16. All points are multiplied by 1 + index / 50.
+- **Island events** (`ereignisse.py`): drought, frost, volcano, wolf pack, bird migration and rain hit everyone, announced one round ahead.
 - **Seasons, day and night**, secret missions, wild animals that keep immigrating, and cards that change weather and terrain.
 
 ## Playing against the AI

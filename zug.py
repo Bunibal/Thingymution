@@ -5,6 +5,7 @@ import math
 import random
 
 import einstellungen
+import ereignisse
 import oekologie
 import speicher
 import toene
@@ -31,7 +32,7 @@ def todesgrund(grund):
         return ""
     return {"verhungert": "sie sind verhungert", "ertrunken": "sie sind ertrunken", "zu eng": "ihr Revier war zu eng",
             "Seuche": "eine Seuche", "Hitze": "zu heiß", "Kälte": "zu kalt", "Gift": "vergiftete Beute", "Meteor": "ein Meteor",
-            "Granate": "eine Granate"}.get(grund, "gefressen (%s)" % grund)
+            "Granate": "eine Granate", "Vulkan": "der Vulkan"}.get(grund, "gefressen (%s)" % grund)
 
 
 class ZugMixin:
@@ -374,11 +375,19 @@ class ZugMixin:
                     if FONT4.size(kurz)[0] <= frei:
                         self.screen.blit(FONT4.render(kurz, 1, (150, 90, 70)), (px + 24 + wert.get_width(), zy + 3))
             y += 28 * min(3, (len(self.bericht[:6]) + 1) // 2) + 4
-        pygame.draw.circle(self.screen, (246, 196, 70), (x + 10, y + 13), 9)  # Gluehbirne
-        pygame.draw.rect(self.screen, (120, 104, 90), (x + 6, y + 21, 8, 5), border_radius=2)
-        for n, zeile in enumerate(umbrechen(self.oekoTipp(), FONT3, breite - 30)[:3]):
-            if y + 22 * (n + 1) < links.bottom:
-                self.screen.blit(FONT3.render(zeile, 1, (90, 74, 62)), (x + 28, y + 22 * n))
+        naechstes = ereignisse.vorhersage(self.game)
+        if naechstes is not None:  # wichtiger als der allgemeine Tipp
+            name, in_runden = naechstes
+            text, _, farbe, _ = ereignisse.EREIGNISSE[name]
+            kopf = FONT3B.render("Vorhersage für %s: %s" % ("diese Runde" if in_runden == 0 else "die nächste Runde", name), 1, TINTE)
+            schild = kopf.get_rect(topleft=(x + 10, y + 2)).inflate(20, 4)
+            pygame.draw.rect(self.screen, farbe, schild, border_radius=10)
+            self.screen.blit(kopf, kopf.get_rect(center=schild.center))
+            for n, zeile in enumerate(umbrechen(text, FONT3, breite)[:2]):
+                if y + 28 + 22 * (n + 1) < links.bottom:
+                    self.screen.blit(FONT3.render(zeile, 1, (90, 74, 62)), (x, y + 30 + 22 * n))
+        else:
+            self.tippZeichnen(x, y, breite, links.bottom)
         if not rechtsInhalt:
             return
         rechts = pygame.Rect(links.right + 16, rect.top, halb, rect.height)
@@ -387,6 +396,13 @@ class ZugMixin:
             self.gegnerBericht(rechts)
         else:
             self.zieleZeichnen(rechts.inflate(-32, -20))
+
+    def tippZeichnen(self, x, y, breite, unten):
+        pygame.draw.circle(self.screen, (246, 196, 70), (x + 10, y + 13), 9)  # Gluehbirne
+        pygame.draw.rect(self.screen, (120, 104, 90), (x + 6, y + 21, 8, 5), border_radius=2)
+        for n, zeile in enumerate(umbrechen(self.oekoTipp(), FONT3, breite - 30)[:3]):
+            if y + 22 * (n + 1) < unten:
+                self.screen.blit(FONT3.render(zeile, 1, (90, 74, 62)), (x + 28, y + 22 * n))
 
     def gegnerBericht(self, rect):
         erster = not self.botLog

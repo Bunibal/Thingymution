@@ -52,6 +52,7 @@ COOLWAVEAMOUNT = 20
 COOLWAVEDURATION = 60
 REGENDAUER = 60       # Regenzeit: Pflanzen wachsen REGENWUCHS-mal so schnell
 REGENWUCHS = 2.2
+DUERREWUCHS = 0.35     # Ereignis Duerre: so viel langsamer waechst alles
 SCHUTZDAUER = 180     # Schutzgebiet: so lange wird darin nicht gejagt
 
 # Konstanten für Kommunikation

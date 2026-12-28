@@ -72,6 +72,8 @@ ANLEITUNG = [
       "Jede Runde endet mit einer Nacht: Füchse, Wölfe, Frösche und Aale jagen jetzt besser.",
       "Bienen bestäuben, Biber bauen Dämme und schaffen Feuchtgebiete. Wilde Tiere leben schon hier, und immer wieder "
       "wandern neue ein.",
+      "Inselereignisse wie Dürre, Frost, Vogelzug oder ein Vulkan treffen alle. Die Vorhersage steht eine Runde vorher im "
+      "Rundenbericht: Bereite dich vor!",
       "Umweltkarten verändern das Wetter und das Gelände. Schutzgebiete bewahren Beutetiere vor der Jagd.",
       "Geheimauftrag: In der Seitenleiste steht dein Ziel. Erfüllst du es am Ende, gibt es 20 % Punkte dazu."]),
     ("Steuerung", "Singvogel",

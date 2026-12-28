@@ -5,6 +5,7 @@ import os
 import sys
 
 import einstellungen
+import ereignisse
 import herausforderungen
 import speicher
 import toene
@@ -496,6 +497,17 @@ class Execute(MenueMixin, WeltMixin, DarstellungMixin, OekoMixin, AnzeigeMixin, 
                     grund = todesgrund(inhalt["grund"])
                     self.melden("Deine letzten Tiere der Art %s sind verschwunden%s" % (
                         inhalt["art"], ": " + grund if grund else ""), (255, 170, 140))
+            elif typ == "Ereignis":
+                _, text, farbe, _ = ereignisse.EREIGNISSE[inhalt["name"]]
+                self.melden(text, farbe)
+                self.bannerZeigen(ereignisse.BANNERTIER[inhalt["name"]], None, "Inselereignis: %s" % inhalt["name"], text)
+            elif typ == "Vulkan":
+                x, y = inhalt["pos"]
+                self.effekte.append({"typ": "explosion", "pos": inhalt["pos"], "start": jetzt, "groesse": inhalt["radius"]})
+                for n in range(9):
+                    ort = (x + random.uniform(-1, 1) * inhalt["radius"], y + random.uniform(-1, 1) * inhalt["radius"])
+                    self.effekte.append({"typ": "meteor", "pos": ort, "start": jetzt + 150 * n})
+                toene.spielen("meteor")
             elif typ == "Einwanderung":
                 self.melden("Neu eingewandert: %s" % inhalt["art"], (200, 220, 250))
             elif typ == "Regen":

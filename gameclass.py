@@ -10,6 +10,7 @@ import random
 
 import numpy as np
 
+import ereignisse
 import oekologie
 from skilltrees import MAX_MUTATIONEN
 
@@ -97,6 +98,8 @@ class Game:
         self.lebtNoch = set()       # (Spieler, Art) mit lebenden Tieren
         self.indexCache = {}
         self.wildZiel = 0
+        self.ereignisse = {}        # {Runde: Name}, siehe ereignisse.py; leer = keine
+        self.ereignisJetzt = None   # (Name, Runde) des letzten Ereignisses
         self.dauerSaison = None     # Herausforderungen koennen eine Jahreszeit festhalten (Index)
 
     def _feldNeu(self, x, y):
@@ -147,11 +150,16 @@ class Game:
         self.bodenPflegen()
         self.seuchenAusbreiten()
         self.aussterbenPruefen()
+        if self.ereignisse:
+            ereignisse.pruefen(self)
         if self.frames % (FPSGAME * SEKUNDENZUG) == FPSGAME * SEKUNDENZUG // 2:
             self.einwandern()
 
     def runde(self):
         return self.frames // (FPSGAME * SEKUNDENZUG)
+
+    def sekundeDerRunde(self):
+        return self.frames / FPSGAME % SEKUNDENZUG
 
     def jahreszeitIndex(self):
         if self.dauerSaison is not None:
@@ -276,6 +284,8 @@ class Game:
         rate = np.where(self.bestaeubtBis > self.frames, rate * BESTAEUBEN, rate)
         if any(m.effectType == "REGEN" for m in self.modifiers):
             rate = rate * REGENWUCHS
+        if any(m.effectType == "DUERRE" for m in self.modifiers):
+            rate = rate * DUERREWUCHS
         p = self.pflanzen
         zuwachs = rate * p * (1 - p / maximum) + PFLANZENSAMEN * maximum
         self.pflanzen = np.clip(p + sekunden * zuwachs, 0, np.maximum(maximum, p * 0.98))

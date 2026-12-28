@@ -263,6 +263,8 @@ class AnzeigeMixin:
                 rest = mod.duration - (self.game.frames - mod.starttime) / FPSGAME
                 zeilen.append(FONT3.render("%s %+i °C (noch %i s)" % ("Hitzewelle" if mod.amount > 0 else "Kältewelle",
                                                                      mod.amount, rest), 1, (190, 70, 40) if mod.amount > 0 else (50, 100, 190)))
+            elif mod.effectType == "DUERRE":
+                zeilen.append(FONT3.render("Dürre: kaum neues Futter", 1, (180, 110, 40)))
             elif mod.effectType == "REGEN":
                 zeilen.append(FONT3.render("Regenzeit: Pflanzen wachsen schneller", 1, (60, 120, 190)))
         if platzierteArt is not None:
