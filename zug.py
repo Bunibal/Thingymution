@@ -118,6 +118,7 @@ class ZugMixin:
             self.hinweisLeiste("Lege %i Steine auf die Kategorien (Rechtsklick: alle auf eine)" % self.steineOnTable)
         elif self.phase == "entscheidung":
             self.entscheidungZeichnen()
+            self.hinweisLeiste("Entscheide dich, dann beginnt dein Zug")
         elif self.phase == "fertig":
             self.hinweisLeiste("Alle Karten gespielt: Beende den Zug mit der Eingabetaste oder dem Knopf rechts unten")
         elif self.phase == "wahl":
@@ -598,7 +599,9 @@ class ZugMixin:
     def zugBeenden(self):
         """Mit uebrigen Steinen oder Karten fragt der erste Klick nur nach, der zweite beendet den Zug."""
         jetzt = pygame.time.get_ticks()
-        if self.phase != "fertig" and jetzt >= self.beendenBis:
+        if self.phase == "entscheidung":
+            toene.spielen("fehler")  # erst waehlen
+        elif self.phase != "fertig" and jetzt >= self.beendenBis:
             self.beendenBis = jetzt + 4000
             toene.spielen("fehler")
         else:

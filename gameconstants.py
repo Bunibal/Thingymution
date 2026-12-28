@@ -107,7 +107,7 @@ WANDER_WEITE = 7          # Felder: so weit schaut sie sich um
 FAEHRTE_WEITE = 26        # Felder: so weit riechen hungrige Jaeger ihre Beute
 VERSTECKBONUS = 6.0        # je kleiner eine Herde, desto schwerer ist sie zu entdecken
 # Was eine Art auf der ganzen Insel vertraegt: dieser Anteil aller Reviere. Darueber wachsen Parasiten und Gedraenge mit
-INSEL_ANTEIL = 0.045
+INSEL_ANTEIL = 0.037
 KRAFT_MAX = 3             # so viele Eingriffe (eingriffe.py) lassen sich aufsparen
 REVIERKAMPF = 0.012       # so viel weniger Nachwuchs pro Sekunde, wenn das Revier doppelt so voll ist, wie es sein sollte
 # Unterstuetzung durch Mutationen

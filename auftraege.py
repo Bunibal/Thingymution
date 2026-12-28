@@ -25,7 +25,7 @@ def _tiere(game, spieler, arten=None):
 
 def _artenvielfalt(game, s):
     n = len(_arten(game, s))
-    return n >= 10, "%i/10 Arten" % n
+    return n >= 9, "%i/9 Arten" % n
 
 
 def _raubtierpark(game, s):
@@ -35,12 +35,12 @@ def _raubtierpark(game, s):
 
 def _meeresreich(game, s):
     n = _tiere(game, s, WASSERTIERE)
-    return n >= 70, "%i/70 Wassertiere" % n
+    return n >= 50, "%i/50 Wassertiere" % n
 
 
 def _herdentrieb(game, s):
     n = _tiere(game, s)
-    return n >= 220, "%i/220 Tiere" % n
+    return n >= 200, "%i/200 Tiere" % n
 
 
 def _grosswild(game, s):
@@ -55,7 +55,7 @@ def _evolution(game, s):
 
 def _luftherrschaft(game, s):
     n = _tiere(game, s, FLIEGER)
-    return n >= 80, "%i/80 Flieger" % n
+    return n >= 60, "%i/60 Flieger" % n
 
 
 def _nahrungskette(game, s):
@@ -70,7 +70,7 @@ def _artenschmiede(game, s):
 
 def _harmonie(game, s):
     n = int(game.oekosystem(s)["index"])
-    return n >= 65, "Index %i/65" % n
+    return n >= 60, "Index %i/60" % n
 
 
 def _neueArt(game, s, karte):
@@ -83,25 +83,25 @@ def _neuerRaeuber(game, s, karte):
 
 # hilft: Karten, die den Auftrag voranbringen (fuer die KIs), als Menge oder als Funktion(game, spieler, Kartenname)
 AUFTRAEGE = [
-    {"name": "Artenvielfalt", "text": "Habe 10 verschiedene Tierarten.", "pruefen": _artenvielfalt,
+    {"name": "Artenvielfalt", "text": "Habe 9 verschiedene Tierarten.", "pruefen": _artenvielfalt,
      "hilft": _neueArt},
     {"name": "Raubtierpark", "text": "Habe 4 verschiedene Räuberarten.", "pruefen": _raubtierpark,
      "hilft": _neuerRaeuber},
-    {"name": "Meeresreich", "text": "Habe 70 Tiere, die am oder im Wasser leben.", "pruefen": _meeresreich,
+    {"name": "Meeresreich", "text": "Habe 50 Tiere, die am oder im Wasser leben.", "pruefen": _meeresreich,
      "hilft": WASSERTIERE},
-    {"name": "Herdentrieb", "text": "Habe 220 Tiere.", "pruefen": _herdentrieb,
+    {"name": "Herdentrieb", "text": "Habe 200 Tiere.", "pruefen": _herdentrieb,
      "hilft": KLEINTIERE},
     {"name": "Großwild", "text": "Habe zusammen 40 Ziegen, Wölfe und Bären.", "pruefen": _grosswild,
      "hilft": {"Ziege", "Wolf", "Bär"}},
     {"name": "Evolution", "text": "Habe eine Herde mit 5 Mutationen.", "pruefen": _evolution,
      "hilft": {"Mutiere"}},
-    {"name": "Luftherrschaft", "text": "Habe 80 fliegende Tiere.", "pruefen": _luftherrschaft,
+    {"name": "Luftherrschaft", "text": "Habe 60 fliegende Tiere.", "pruefen": _luftherrschaft,
      "hilft": FLIEGER},
     {"name": "Nahrungskette", "text": "Habe 6 Paare aus eigenem Räuber und eigener Beute.", "pruefen": _nahrungskette,
      "hilft": _neueArt},
     {"name": "Artenschmiede", "text": "Habe 5 verschiedene Unterarten.", "pruefen": _artenschmiede,
      "hilft": {"Evolutionsschub"}},
-    {"name": "Harmonie", "text": "Habe einen Ökosystem-Index von 65.", "pruefen": _harmonie,
+    {"name": "Harmonie", "text": "Habe einen Ökosystem-Index von 60.", "pruefen": _harmonie,
      "hilft": _neueArt},
 ]
 

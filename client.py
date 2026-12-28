@@ -226,7 +226,7 @@ class Execute(MenueMixin, WeltMixin, DarstellungMixin, OekoMixin, AnzeigeMixin, 
                     return "menue"
             else:
                 # pro gezeichnetem Bild so viele Spielschritte, dass die Spielzeit SPIELTEMPO-mal so schnell laeuft
-                if not self.angehalten and not self.inskilltree:  # der Mutationsbaum verdeckt die Insel: so lange steht die Zeit
+                if not self.angehalten and not self.inskilltree and self.ansicht is None:  # die Insel ist verdeckt: so lange steht die Zeit
                     schrittGuthaben += FPSGAME * einstellungen.werte["tempo"] / BILDRATE
                 while schrittGuthaben >= 1 and not self.gameover:
                     schrittGuthaben -= 1
@@ -568,9 +568,8 @@ class Execute(MenueMixin, WeltMixin, DarstellungMixin, OekoMixin, AnzeigeMixin, 
                 schluessel = (inhalt["spieler"], inhalt["art"])
                 if inhalt["spieler"] != -1 and schluessel not in getattr(self, "baueGemeldet", {schluessel}):
                     self.baueGemeldet.add(schluessel)
-                    wer = "Deine" if inhalt["spieler"] == 0 else "Die"
-                    von = "" if inhalt["spieler"] == 0 else " von %s" % self.spielerName(inhalt["spieler"])
-                    self.melden("%s %s%s haben einen Bau gegraben" % (wer, inhalt["art"], von), FARBENSPIELER[inhalt["spieler"]])
+                    self.melden("Neuer Bau %s: %s" % ("bei dir" if inhalt["spieler"] == 0 else "bei " + self.spielerName(
+                        inhalt["spieler"]), inhalt["art"]), FARBENSPIELER[inhalt["spieler"]])
             elif typ == "Gelaende":
                 if inhalt["felder"]:
                     self.gelaendeMalen(inhalt["felder"], inhalt["terrain"])

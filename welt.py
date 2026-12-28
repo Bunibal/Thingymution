@@ -101,6 +101,10 @@ class WeltMixin:
 
     def weltPruefen(self):
         """Jedes Bild: Wechsel der Jahreszeit, erste Nacht."""
+        if self.herausforderung and self.game.frames % FPSGAME == 0:
+            for ziel in self.ziele:
+                if not ziel["erreicht"]:
+                    ziel["stand"] = ziel["pruefen"](self.game, self.points)[1]
         name = self.game.jahreszeit()[0]
         if name != self.saisonZuletzt:
             if self.saisonZuletzt is not None or self.game.runde() == 0:

@@ -228,6 +228,7 @@ def test_entscheidungen_haben_folgen(spieler):
             ort = ex.game.passenderOrt(TIERE["Kaninchen"])
             ex.hase = ex.game.addCreature(TIERE["Kaninchen"], ort, 0)
             ex.hase.popGroesse = 2
+            ex.game.lebtSeit[(0, "Kaninchen")] = -10 ** 6
             ex.entscheidung = entscheidungFuer(ex.game, 0)
             assert ex.entscheidung["titel"] == "Die Letzten ihrer Art"
             ex.phase = "entscheidung"
@@ -235,7 +236,8 @@ def test_entscheidungen_haben_folgen(spieler):
         else:
             assert ex.phase == "steine" and sum(t.desc == "Kaninchen" and t.player == 0 for t in ex.game.livingThings) == 2
             punkte = ex.skilltreePoints
-            ex.entscheidung = entscheidungFuer(ex.game, 0)  # noch immer selten oder Treibgut
+            ex.entscheidung = entscheidungFuer(ex.game, 0)  # nichts wiederholt sich: jetzt kommt Treibgut
+            assert ex.entscheidung["titel"] == "Treibgut"
             ex.entscheidung["wahl"][1][2](ex)
             assert ex.skilltreePoints == punkte + 1
             raise Fertig

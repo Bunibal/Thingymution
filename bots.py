@@ -72,6 +72,7 @@ if os.path.exists(_WISSEN_DATEI):
         WISSEN = json.load(_f)
 
 EINGRIFF_TAKT = 5  # so oft (Spielsekunden) schaut ein Bot, ob sich ein Eingriff lohnt
+ARTEN_BEUTE = [a for a, s in ARTSTATS.items() if s["HerbiV"]]  # davon leben am Ende auch die Aasfresser
 SPAWNTYPEN = ("Landtier", "Wassertier", "Flieger")
 KATEGORIEN = (MUTATIONEN, UMWELT, FLIEGER, LANDTIERE, WASSERTIERE)
 
@@ -428,6 +429,10 @@ class Bot:
                 wert = wert * self.monoFaktor(karte.art, POINTS[karte.art] * anzahl) * (faktor + gewinn) + basis * gewinn * self.horizont() * min(1, 0.4 + guete)
             elif karte.art not in {t.desc for t in herden if t.player == self.player}:
                 wert += basis * 0.08 * self.horizont()
+            stats = TIERE[karte.art].basestats
+            if self.cfg.get("oeko") and self.game.runde() < 4 and not stats["HerbiV"] and not any(
+                    t.player == self.player and t.desc in (stats["Targets"] or ARTEN_BEUTE) for t in herden):
+                wert *= 0.25  # Eroeffnung: erst die Beute, dann der Jaeger
             return wert * self.vorliebe(karte.art) * self.auftragsFaktor(karte.art)
         eigene = sorted((t for t in herden if t.player == self.player), key=herdenWert, reverse=True)
         faktor = self.game.oekosystem(self.player)["faktor"] if self.cfg.get("oeko") else 1

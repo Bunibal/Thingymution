@@ -173,7 +173,7 @@ HERAUSFORDERUNGEN = [
      "text": "Wilde Kaninchen fressen die Insel kahl. Bring das Gleichgewicht zurück, am besten mit ihren natürlichen Feinden.",
      "tipp": "Füchse, Wölfe und Falken jagen Kaninchen. Mutationen im Pfad Jagd machen sie noch besser.",
      "ziele": [("Höchstens 90 wilde Kaninchen", hoechstensWild("Kaninchen", 90), False),
-               ("Habe 4 Räuberarten zugleich", arten(4, RAEUBER), False),
+               ("Habe 5 Räuberarten zugleich", arten(5, RAEUBER), False),
                ("Am Ende: höchstens 30 wilde Kaninchen", hoechstensWild("Kaninchen", 30), True)]},
     {"id": "labor", "name": "Evolutionslabor", "tier": "Schnecke", "map": 1, "runden": 10, "gegner": (), "start": _labor,
      "text": "Du bekommst Kaninchen, Käfer, Ziegen und Fische. Wie viele neue Unterarten können bei dir entstehen?",

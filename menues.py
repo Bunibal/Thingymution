@@ -47,8 +47,8 @@ ANLEITUNG = [
      ["Vielfalt: Jede Art ab 3 Tieren zählt, bis zu 13 Arten. Voll zählt sie erst, wenn sie zwei Runden lebt und gut gewachsen ist.",
       "Nahrungsnetz: Es gibt fünf Rollen (Pflanzenfresser, Jäger, Spitzenräuber, Aufräumer, Ingenieure). Jede besetzte Rolle "
       "und jedes Paar aus eigenem Räuber und eigener Beute bringt Punkte, solange genug Beute für die Räuber da ist.",
-      "Balance: Keine Art sollte alle anderen verdrängen. Was eine einzige Art über ein Drittel deiner Punkte hinaus "
-      "bringt, zählt nur noch zu einem Viertel. Formen: Jede Unterart und jede Spezialform zählt extra.",
+      "Balance: Keine Art sollte alle anderen verdrängen. Was eine einzige Art über gut ein Fünftel deiner Punkte hinaus "
+      "bringt, zählt kaum noch. Formen: Jede Unterart und jede Spezialform zählt extra.",
       "Mit N öffnest du das Nahrungsnetz, mit P die Bestandskurven. Unter den Steinen steht immer ein Tipp, was gerade fehlt."]),
     ("Räuber und Beute", "Fuchs",
      ["Pflanzenfresser grasen die Insel ab. Kahle Stellen werden braun und erholen sich nur langsam, also ziehen Herden weiter.",

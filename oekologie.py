@@ -55,7 +55,7 @@ INDEX_VIELFALT, INDEX_NETZ, INDEX_GLEICHGEWICHT, INDEX_GENE = 32, 33, 19, 16
 VIELFALT_ZIEL, UNTERARTEN_ZIEL, KETTEN_ZIEL = 13, 10, 12
 REIFE_RUNDEN = 2          # so lange muss eine Art bei dir leben, bis sie voll zaehlt (am Anfang zur Haelfte)
 # Monokultur: was eine einzige Art ueber diesen Anteil deiner Punkte hinaus bringt, zaehlt nur noch zu einem Viertel
-MONO_AB, MONO_REST = 0.3, 0.25
+MONO_AB, MONO_REST = 0.22, 0.15
 MONO_FREI = 300           # so viele Punkte pro Wertung darf jede Art auf jeden Fall voll einbringen
 BESTAND_ZIEL = 2.5        # erst ab so vielen Startgruppen zaehlt eine Art voll
 BEUTE_ZIEL = 1.5          # so viel Mal schwerer als die Raeuber sollte ihre Beute zusammen sein
@@ -165,6 +165,11 @@ def versorgung(arten, artStats):
             for a in arten if _beuteVon(artStats, a)}
 
 
+def indexFaktor(index):
+    """Womit alle Punkte malgenommen werden: 1 bis 3. Steigt immer steiler, ein halbes Oekosystem ist kein halber Sieg."""
+    return 1 + 2 * (index / 100) ** 1.5
+
+
 def oekoIndex(bestand, artStats, reife=None):
     """Bewertet ein Oekosystem. bestand: {(Art, Form): Tiere}, artStats: {Art: Grundwerte}.
     reife: {Art: 0 bis 1}, wie fest eine Art schon Fuss gefasst hat (fehlt sie, zaehlt sie voll).
@@ -194,5 +199,5 @@ def oekoIndex(bestand, artStats, reife=None):
     teile = {"vielfalt": INDEX_VIELFALT * vielfalt, "netz": INDEX_NETZ * netz,
              "gleichgewicht": INDEX_GLEICHGEWICHT * gleich, "gene": INDEX_GENE * gene}
     index = sum(teile.values()) if arten else 0.0
-    return dict(teile, index=index, faktor=1 + index / 50, arten=len(arten), unterarten=unterarten, rollen=rollen,
+    return dict(teile, index=index, faktor=indexFaktor(index), arten=len(arten), unterarten=unterarten, rollen=rollen,
                 ketten=ketten, versorgung=satt)

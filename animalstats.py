@@ -30,11 +30,11 @@ KAEFERBASESTATS = _art(
     Size=0.6, OptimalTemp=22, Temprange=28, Evasion=-3, Precision=-2, Power=0, Int=0)
 
 MAUSBASESTATS = _art(
-    Revier=50, Graben=True, Speed=12, Eatspeed=0.5, Hungerres=1.2, Hungerpersec=0.04, Fitness=1.02, Decinterval=3, Startpop=6,
+    Revier=36, Graben=True, Speed=12, Eatspeed=0.5, Hungerres=1.2, Hungerpersec=0.04, Fitness=1.02, Decinterval=3, Startpop=6,
     Splitpop=16, Size=3, OptimalTemp=20, Temprange=20, Evasion=0, Precision=0, Power=1, Int=2)
 
 KANINCHENBASESTATS = _art(
-    Revier=45, Graben=True, Speed=15, Eatspeed=0.3, Hungerres=1.2, Hungerpersec=0.045, Fitness=1.018, Decinterval=3, Startpop=6,
+    Revier=34, Graben=True, Speed=15, Eatspeed=0.3, Hungerres=1.2, Hungerpersec=0.045, Fitness=1.018, Decinterval=3, Startpop=6,
     Splitpop=14, Size=5, OptimalTemp=20, Temprange=20, Evasion=1, Precision=-2, Power=0, Int=2)
 
 ZIEGEBASESTATS = _art(
@@ -108,7 +108,7 @@ GEIERBASESTATS = _art(
 # ---------------------------------------------------------------- Ingenieure: veraendern den Lebensraum
 # Bienen bestaeuben: rund um den Schwarm waechst alles schneller
 BIENEBASESTATS = _art(
-    Revier=60, Bestaeuber=True, Speed=6, SpeedFLY=12, Eatspeed=0.02, Hungerres=1.2, Hungerpersec=0.006, HungerpersecFLY=0.007,
+    Revier=42, Bestaeuber=True, Speed=6, SpeedFLY=12, Eatspeed=0.02, Hungerres=1.2, Hungerpersec=0.006, HungerpersecFLY=0.007,
     Fitness=1.013, Decinterval=2, Startpop=20, Splitpop=60, Size=0.3, OptimalTemp=23, Temprange=16, Evasion=1,
     Precision=0, Power=0, Int=1, Flying=True, Rolle="Ingenieur")
 

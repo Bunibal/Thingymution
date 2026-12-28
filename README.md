@@ -45,7 +45,7 @@ All rules live in `oekologie.py` (genes, index, epidemics), `animals.py` (behavi
 - **Subspecies**: when a gene drifts far enough, a new subspecies appears (*Schneekaninchen*, *Riesenkrabbe*, *Schattenmaus* ...), with its own look.
 - **Mutation tree**: five paths, each ending in a choice of two special forms: many young or giants, wings or poison, lightning hunters or packs, amphibians or omnivores, symbiosis or glowing guards. A herd can carry only one, you can see it on the animals, and it changes how they behave. The card *Mutiere* offers three of your unlocked mutations per herd; offspring inherit them and mating slowly spreads them through nearby herds. *Evolutionsschub* fast-forwards evolution, *Genfluss* spreads traits to neighbours.
 - **Epidemics** break out in crowded populations; survivors become more resistant.
-- **Ecosystem index** (0 to 100): diversity 32 (13 species), food web 33, balance 19, subspecies and special forms 16. A species counts fully only once it has lived for two rounds and grown beyond a few animals, and a predator-prey link only as far as your prey can feed your predators. All points are multiplied by 1 + index / 50, and whatever one species earns beyond 30 % of your total counts only a quarter, so mass never beats diversity.
+- **Ecosystem index** (0 to 100): diversity 32 (13 species), food web 33, balance 19, subspecies and special forms 16. A species counts fully only once it has lived for two rounds and grown beyond a few animals, and a predator-prey link only as far as your prey can feed your predators. All points are multiplied by up to 3 (steeper the higher the index), and whatever one species earns beyond 22 % of your total counts only 15 %, so mass never beats diversity.
 - **Evolved herds are worth more**: every mutation adds 8 % to the points of an animal, a special form another 25 % (giants 60 %).
 - **Interventions** (`eingriffe.py`): between turns you spend sparks of power (one per 30 game seconds) to lure herds, bring rain or scare off predators. The stronger opponents do the same.
 - **Decisions** (`entscheidungen.py`): every second round something happens that depends on the state of your ecosystem, such as the last animals of a species, an epidemic, overcrowding or castaways, and you choose between two answers.
@@ -69,11 +69,13 @@ A match has 15 rounds of 90 game seconds, about 6 real minutes plus your turns. 
 | | wins | average share of all points |
 |---|---|---|
 | Experte | 16 | 38 % |
-| Schwer | 8 | 31 % |
+| Schwer | 8 | 32 % |
 | Mittel | 0 | 20 % |
-| Leicht | 0 | 10 % |
+| Leicht | 0 | 11 % |
 
-Bots only compared with each other can all be bad, so there is a yardstick outside the game: `Faustregel` plays nothing but animals, always the species it has least of. One against one, Experte beat it in 34 of 50 matches (24 % more points). Single matches vary a lot (a drought or a wolf pack can turn them), so compare over at least 50.
+Bots only compared with each other can all be bad, so there is a yardstick outside the game: `Faustregel` plays nothing but animals, always the species it has least of. One against one, Experte beat it in 17 of 24 matches (22 % more points). Single matches vary a lot (a drought or a wolf pack can turn them), so compare over many.
+
+Diversity is meant to win, and it does: in 12 matches between three equal Experte bots, the one with the highest average ecosystem index won 11 times.
 
 Train the expert again after changing species or rules (about 20 minutes on four cores):
 

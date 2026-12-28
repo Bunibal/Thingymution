@@ -96,6 +96,7 @@ class Game:
         self.tode = {}              # (Spieler, Art) -> Counter {Todesursache: Tiere}
         self.todeAlt = {}           # Stand vor hoechstens 30 Sekunden
         self.runden = int(GAMELENGTH // SEKUNDENZUG)  # so lange dauert die Partie (Herausforderungen: andere Laenge)
+        self.letzteEntscheidung = {}  # Spieler -> Titel (entscheidungen.py), damit sich nichts gleich wiederholt
         self.ueberfuellt = collections.Counter()  # Art -> Bestand der ganzen Insel, 1 = gerade noch gut vertraeglich
         self.lebtSeit = {}          # (Spieler, Art) -> Schritt, seit dem die Art ohne Unterbrechung da ist
         self.vereinigt = set()      # Herden, die in einer anderen aufgegangen sind (der Client zeigt sie nicht als tot)
@@ -381,7 +382,7 @@ class Game:
             self.ueberfuellt[art] = sum(n for (_, a), n in bestand.items() if a == art) / self.vertraeglich(art)
         for t in self.livingThings:
             voll = dichte[(t.desc, t.tile[0] // 5, t.tile[1] // 5)] / t.basestats["Revier"]
-            t.enge = min(3.0, max(0.0, voll - 1) + max(0.0, self.ueberfuellt[t.desc] - 1))
+            t.enge = min(3.0, max(0.0, voll - 1) + 1.5 * max(0.0, self.ueberfuellt[t.desc] - 1))
             t.selten = max(0.0, 1 - bestand[(t.player, t.desc)] / (2 * t.basestats["Startpop"]))
         for art, herden in self.herdenNachArt.items():
             kranke = [t for t in herden if t.alive and t.istKrank()]

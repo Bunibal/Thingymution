@@ -18,7 +18,7 @@ FLIEGER = {"Falke", "Singvogel", "Biene", "Geier"}
 WASSERTIERE = {"Doktorfisch", "Hai", "Aal", "Krabbe"}
 # Licht im Tagesverlauf (Tageszeit 0..1 -> Farbe, mit der das Bild multipliziert wird)
 LICHT = [(0.0, (255, 226, 206)), (0.07, (255, 255, 255)), (0.48, (255, 255, 255)), (0.57, (255, 206, 168)),
-         (0.66, (132, 142, 206)), (0.93, (120, 132, 200)), (1.0, (255, 226, 206))]
+         (0.66, (170, 178, 224)), (0.93, (160, 170, 220)), (1.0, (255, 226, 206))]
 
 
 def mischfarbe(a, b, t):

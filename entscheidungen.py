@@ -2,6 +2,7 @@
 
 Was geschieht, haengt vom Zustand des eigenen Oekosystems ab. Die Regeln (entscheidungFuer) gelten fuer Menschen und KIs gleich;
 ein "akteur" ist Execute (client.py) oder ein Bot. EntscheidungMixin zeigt die beiden Moeglichkeiten an."""
+import math
 import random
 
 import pygame
@@ -40,11 +41,19 @@ def _abhaerten(herden):
         t.genePruefen()
 
 
-def _umsiedeln(herden):
+def _schrumpfen(herden):
     for t in herden:
-        weg = int(t.popGroesse * 0.4)
-        if weg:
+        t.gene[oekologie.GROESSE] = max(-oekologie.GEN_MAX, t.gene[oekologie.GROESSE] - 1.0)
+        t.genePruefen()
+
+
+def _umsiedeln(herden):
+    rest = max(1, round(0.4 * sum(t.popGroesse for t in herden)))
+    for t in sorted(herden, key=lambda t: -t.popGroesse):
+        weg = min(rest, math.ceil(t.popGroesse / 2) if t.popGroesse > 3 else t.popGroesse)
+        if weg > 0:
             t.verlieren(weg, "Umsiedlung")
+            rest -= weg
 
 
 def entscheidungFuer(game, spieler):
@@ -72,7 +81,7 @@ def entscheidungFuer(game, spieler):
             ("Pflegen", "Alle kranken Herden dieser Art werden sofort gesund.", lambda a: _heilen(kranke), 2),
             ("Durchseuchen lassen", "Die Krankheit läuft weiter, aber ihr Abwehr-Gen steigt kräftig.", lambda a: _abhaerten(kranke), 1)]})
     voll = max(zahl, key=lambda a: game.ueberfuellt[a])
-    if game.ueberfuellt[voll] > 1.2:
+    if game.ueberfuellt[voll] > 1.2 and zahl[voll] > 0.25 * game.vertraeglich(voll):
         jaeger = [a for a, s in ARTSTATS.items() if voll in s["Targets"]]
         wahl = [("Umsiedeln", "40 % dieser Art verlassen die Insel. Dafür bekommst du einen Mutationspunkt.",
                  lambda a: (_umsiedeln(bestand[voll]), punkt(a)), 1)]
@@ -84,24 +93,47 @@ def entscheidungFuer(game, spieler):
             wahl.append(("Laufen lassen", "Nichts geschieht. Deine Kraft für Eingriffe wird aufgefüllt.", kraft, 2))
         moeglich.append({"tier": voll, "titel": "Es wird eng", "text": "Zu viele Tiere dieser Art: %s. Sie wachsen kaum noch." % voll,
                          "wahl": wahl})
-    selten = [a for a, n in zahl.items() if n < ARTSTATS[a]["Startpop"]]
+    # nur Arten, die schon laenger als eine Runde hier leben und wirklich fast verschwunden sind
+    selten = [a for a, n in zahl.items() if n <= max(2, 0.4 * ARTSTATS[a]["Startpop"])
+              and game.frames - game.lebtSeit.get((spieler, a), game.frames) > SEKUNDENZUG * FPSGAME]
     if selten:
         art = random.choice(sorted(selten))
         moeglich.append({"tier": art, "titel": "Die Letzten ihrer Art", "text": "Du hast nur noch %i Tiere der Art %s." % (zahl[art], art),
                          "wahl": [("Retten", "Eine neue Gruppe stößt zu ihnen.",
                                    lambda a: _aussetzen(game, art, spieler, bestand[art][0]), 2),
                                   ("Der Natur überlassen", "Du steckst die Mühe in die Forschung: ein Mutationspunkt.", punkt, 1)]})
+    formen = [t for t in eigene if t.unterart and t.popGroesse >= 3]
+    if formen:
+        herde = max(formen, key=lambda t: t.popGroesse)
+        moeglich.append({"tier": herde.desc, "titel": "Etwas Neues entsteht", "text": "Deine Unterart %s gedeiht." % herde.artName(), "wahl": [
+            ("Schützen", "Rund um die Herde entsteht ein Schutzgebiet, in dem niemand jagt.",
+             lambda a: game.schutzgebiet([(herde.tile[0] - 3, herde.tile[1] - 3)]), 1),
+            ("Verbreiten", "Artgenossen in der Nähe übernehmen ihre Gene und Mutationen.",
+             lambda a: game.genfluss(herde.id, spieler), 2)]})
+    hungrig = [t for t in eigene if t.basestats["HerbiV"] and t.hunger > 0.6 * t.getHungerResistence()]
+    if sum(t.popGroesse for t in hungrig) > 0.25 * sum(zahl.values()):
+        herde = max(hungrig, key=lambda t: t.popGroesse)
+        moeglich.append({"tier": herde.desc, "titel": "Hungersnot", "text": "Viele deiner Pflanzenfresser finden nicht genug zu fressen.",
+                         "wahl": [("Füttern", "Im weiten Umkreis der größten hungrigen Herde sprießt sofort Futter.",
+                                   lambda a: game.eingreifen("Regenguss", herde.getPos(), spieler, radius=220), 2),
+                                  ("Durchhalten", "Sie hungern weiter, werden aber genügsamer: Das Größen-Gen sinkt.",
+                                   lambda a: _schrumpfen(hungrig), 1)]})
+    zuletzt = game.letzteEntscheidung.get(spieler)
+    moeglich = [m for m in moeglich if m["titel"] != zuletzt]
     if not moeglich:
         fehlt = sorted(a for a in ARTSTATS if a not in zahl)
         if not fehlt:
             return None
         passend = [a for a in fehlt if not set(ARTSTATS[a]["Targets"]) or set(ARTSTATS[a]["Targets"]) & set(zahl)] or fehlt
         art = random.choice(passend)
+        game.letzteEntscheidung[spieler] = "Treibgut"
         return {"tier": art, "titel": "Treibgut", "text": "Am Strand sitzt eine kleine Gruppe der Art %s auf einem Baumstamm." % art,
                 "wahl": [("Aufnehmen", "Sie leben fortan bei dir, an einem Ort, der zu ihnen passt.",
                           lambda a: _aussetzen(game, art, spieler), 2),
                          ("Untersuchen", "Du lernst von ihnen und lässt sie ziehen: ein Mutationspunkt.", punkt, 1)]}
-    return random.choice(moeglich)
+    wahl = random.choice(moeglich)
+    game.letzteEntscheidung[spieler] = wahl["titel"]
+    return wahl
 
 
 class EntscheidungMixin:
