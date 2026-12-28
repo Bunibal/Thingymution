@@ -1,5 +1,6 @@
 """Die Karten. Tierkarten legen Tiere zum Aussetzen bereit, alle anderen wirken auf eine Herde, ein Gebiet oder die ganze Insel."""
 from Bildermusicsounds import *
+from gameconstants import MUTATION_PUNKTE, SPEZIAL_PUNKTE
 
 
 class Karte:
@@ -50,7 +51,8 @@ Spawnshark = _tierkarte("Hai", cardshark, "Wassertier", 2)
 class Mutate(Karte):
     image = cardmutate
     type = desc = "Mutiere"
-    text = "Klicke bis zu 3 eigene Herden an. Du wählst für jede aus bis zu 3 Mutationen, die du im Mutationsbaum freigeschaltet hast. Jede macht die Tiere 8 % mehr Punkte wert, eine Spezialform noch 25 % mehr."
+    text = "Klicke bis zu 3 eigene Herden an. Du wählst für jede aus bis zu 3 Mutationen, die du im Mutationsbaum freigeschaltet hast. Jede macht die Tiere %i %% mehr Punkte wert, eine Spezialform noch %i %% mehr." % (
+        round(100 * MUTATION_PUNKTE), round(100 * SPEZIAL_PUNKTE))
     targetNbr = 3
 
 

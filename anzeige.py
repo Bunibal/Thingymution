@@ -6,6 +6,7 @@ import auftraege
 import einstellungen
 import oekologie
 import toene
+import wege
 from Bildermusicsounds import *
 from gameelements import *
 from oekoansicht import genBalken, panel, passend
@@ -48,7 +49,7 @@ class AnzeigeMixin:
             for n, art in enumerate(TIERE):
                 self.tierKnoepfe.append((pygame.Rect(x + (n % spalten) * (w + 6), 138 + (n // spalten) * (w + 4), w, w), art))
             y = self.tierKnoepfe[-1][0].bottom + 10
-            for n, name in enumerate(["Entfernen", "Seuche"] + list(ereignisse.EREIGNISSE)):
+            for n, name in enumerate(["Karten", "Entfernen", "Seuche"] + list(ereignisse.EREIGNISSE)):
                 self.werkzeuge.append((pygame.Rect(x + (n % 2) * (breite - halb), y + (n // 2) * 30, halb, 26), name))
             self.leisteOben = self.werkzeuge[-1][0].bottom + 10
 
@@ -61,13 +62,17 @@ class AnzeigeMixin:
             ziel = "netz" if self.netzKnopf.collidepoint(pos) else "bestand"
             self.ansicht = None if self.ansicht == ziel else ziel
             self.inskilltree = False
-        elif not self.zugpause and any(r.collidepoint(pos) for r, _ in self.tierKnoepfe):
+        elif self.zugpause and any(r.collidepoint(pos) for r, _ in self.tierKnoepfe + self.werkzeuge):
+            self.hinweis(self.getMapPos((BARBREITE // 2, HOEHE // 2)), "Beende zuerst deinen Zug, dann geht es frei weiter")
+        elif any(r.collidepoint(pos) for r, _ in self.tierKnoepfe):
             art = next(a for r, a in self.tierKnoepfe if r.collidepoint(pos))
             self.tiere = [] if self.tiere == [art] else [art]
             self.werkzeug = None
-        elif not self.zugpause and any(r.collidepoint(pos) for r, _ in self.werkzeuge):
+        elif any(r.collidepoint(pos) for r, _ in self.werkzeuge):
             name = next(a for r, a in self.werkzeuge if r.collidepoint(pos))
-            if name in ereignisse.EREIGNISSE:
+            if name == "Karten":
+                self.kartenGewuenscht = True
+            elif name in ereignisse.EREIGNISSE:
                 self.game.ereignisJetzt = (name, self.game.runde())
                 ereignisse.EREIGNISSE[name][3](self.game)
                 self.game.sendNotification("Ereignis", {"name": name})
@@ -120,6 +125,9 @@ class AnzeigeMixin:
             y = self.auftragPanel(y, grenze)
         if not imZug:
             self.hilfeZeichnen(y, grenze)
+        for zeile, p in self.spielerZeilen:
+            if zeile.collidepoint(self.mauspos) and not self.gameover:
+                self.punkteErklaeren(p, zeile)
 
     def tierKnoepfeZeichnen(self):
         text = "Tier wählen, dann auf die Insel klicken"
@@ -184,6 +192,31 @@ class AnzeigeMixin:
                              border_radius=6)
             pygame.draw.rect(self.screen, TINTE, balken, 2, border_radius=6)
         return box.bottom
+
+    def punkteErklaeren(self, spieler, rect):
+        """Beim Zeigen auf die Rangliste: woraus sich die Punkte einer Wertung zusammensetzen."""
+        arten = {}
+        for t in self.game.livingThings:
+            if t.alive and t.player == spieler:
+                n, w = arten.get(t.desc, (0, 0))
+                arten[t.desc] = n + t.popGroesse, w + POINTS[t.desc] * t.popGroesse * t.punktwert()
+        werte = {a: w for a, (_, w) in arten.items()}
+        summe, faktor = oekologie.wertung(werte), self.game.oekosystem(spieler)["faktor"]
+        komma = lambda x: ("%.1f" % x).replace(".", ",")
+        weg = self.game.wege.get(spieler)
+        zeilen = [(FONT2B, "%s: %s Punkte" % ("Du" if spieler == 0 else self.bots[spieler - 1].kurz, tausender(summe * faktor)), TINTE),
+                  (FONT4, "alle 15 Spielsekunden, beim jetzigen Stand" + (". Weg: %s" % weg if weg else ""), (120, 100, 84))]
+        reihe = sorted(arten, key=werte.get, reverse=True)
+        for art in reihe[:7]:
+            n, w = arten[art]
+            plus = w / max(1e-9, n * POINTS[art])
+            zeilen.append((FONT3, "%i %s × %i%s = %s" % (n, art, POINTS[art], " × %s" % komma(plus) if plus > 1.04 else "", tausender(w)), TINTE))
+        if len(reihe) > 7:
+            zeilen.append((FONT3, "%i weitere Arten = %s" % (len(reihe) - 7, tausender(sum(werte[a] for a in reihe[7:]))), TINTE))
+        if sum(werte.values()) - summe >= 1:
+            zeilen.append((FONT3, "Abzug, weil eine Art überwiegt: -%s" % tausender(sum(werte.values()) - summe), (190, 80, 50)))
+        zeilen.append((FONT3B, "Summe %s × %s (Ökosystem-Index)" % (tausender(summe), komma(faktor)), (60, 130, 60)))
+        self.textFenster(zeilen, pygame.Rect(BARBREITE + 4, rect.top, 10, rect.height), 420)
 
     def auftragPanel(self, y, grenze):
         """Eigener Geheimauftrag mit Fortschritt."""
@@ -449,8 +482,9 @@ class AnzeigeMixin:
         namen = list(self.getMutations(herde))
         zeile(FONT3B, "Mutationen (%i von %i)" % (len(knotenDerHerde(namen)), MAX_MUTATIONEN), abstand=8)
         if self.singleplayer and herde.punktwert() > 1:
-            zeile(FONT4, "Jedes Tier zählt dadurch %s Punkte statt %i" % (("%.1f" % (POINTS[art] * herde.punktwert())).replace(".", ","),
-                                                                       POINTS[art]), (150, 100, 30))
+            gruende = (["Mutationen"] if namen else []) + (["Weg"] if wege.faktor(self.game.wege.get(spieler), herde.basestats, herde.spezial) > 1 else [])
+            zeile(FONT4, "Jedes Tier zählt %s Punkte statt %i (%s)" % (("%.1f" % (POINTS[art] * herde.punktwert())).replace(".", ","),
+                                                                     POINTS[art], " und ".join(gruende)), (150, 100, 30))
         if namen:
             chips, x, y = [], 0, 0
             for name in namen:

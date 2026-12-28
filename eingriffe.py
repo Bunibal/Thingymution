@@ -26,6 +26,7 @@ EINGRIFFE = {
 class EingriffMixin:
     def eingriffStart(self):
         self.kraft = 1.0
+        self.notfallRect = None  # Sprechblase dazu: ein Klick springt zur Herde
         self.notfall = None     # {"herde", "eingriff", "text"}: hier wuerde ein Eingriff gerade am meisten helfen
         self.eingriff = None    # gewaehlter Eingriff, wartet auf einen Klick auf die Insel
 
@@ -63,14 +64,21 @@ class EingriffMixin:
 
     def notfallZeichnen(self, ganz):
         """Sprechblase ueber den Knoepfen und ein pulsierender Ring um die Herde, der geholfen werden kann."""
-        n = self.notfall
+        n, self.notfallRect = self.notfall, None
         if n is None or not n["herde"].alive or self.kraft < 1:
             return
         farbe = EINGRIFFE[n["eingriff"]][2]
         puls = 0.5 + 0.5 * math.sin(pygame.time.get_ticks() / 160)
         ort = self.getScreenPos(n["herde"].getPos())
-        if ort[0] < BARBREITE:
+        rand = pygame.Rect(40, 90, BARBREITE - 80, HOEHE - 270)
+        if rand.collidepoint(ort):
             pygame.draw.circle(self.screen, farbe, ort, int(30 + 8 * puls), 4)
+        else:  # ausserhalb des Bilds: ein Pfeil am Rand zeigt dorthin
+            x, y = max(rand.left, min(rand.right, ort[0])), max(rand.top, min(rand.bottom, ort[1]))
+            a = math.atan2(ort[1] - y, ort[0] - x)
+            spitze = [(x + (22 + 5 * puls) * math.cos(a + w), y + (22 + 5 * puls) * math.sin(a + w)) for w in (0, 2.4, -2.4)]
+            pygame.draw.polygon(self.screen, farbe, spitze)
+            pygame.draw.polygon(self.screen, TINTE, spitze, 3)
         pygame.draw.circle(self.screen, farbe, self.eingriffRects()[n["eingriff"]].center, int(27 + 5 * puls), 4)
         if self.eingriff is None and not any(r.collidepoint(self.mauspos) for r in self.eingriffRects().values()):
             text = FONT3B.render("%s (%s hilft)" % (n["text"], n["eingriff"]), 1, TINTE)
@@ -79,6 +87,7 @@ class EingriffMixin:
             pygame.draw.rect(self.screen, PERGAMENT, box, border_radius=12)
             pygame.draw.rect(self.screen, farbe, box, 3, border_radius=12)
             self.screen.blit(text, text.get_rect(center=box.center))
+            self.notfallRect = box
 
     def eingriffRects(self):
         n = len(EINGRIFFE)
@@ -98,7 +107,11 @@ class EingriffMixin:
                 self.eingriffWaehlen(name)
 
     def eingriffKlick(self, pos):
-        """True, wenn der Klick einem der drei Knoepfe galt."""
+        """True, wenn der Klick einem der drei Knoepfe oder der Warnung galt."""
+        if self.notfall and self.notfallRect and self.notfallRect.collidepoint(pos):
+            self.zeigeStelle(self.notfall["herde"].getPos())
+            self.eingriffWaehlen(self.notfall["eingriff"])
+            return True
         for name, rect in self.eingriffRects().items():
             if rect.collidepoint(pos):
                 self.eingriffWaehlen(name)

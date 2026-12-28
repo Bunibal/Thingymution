@@ -154,7 +154,8 @@ class WeltMixin:
         name = self.game.jahreszeit()[0]
         farbe = JAHRESZEITFARBEN[name]
         runde = "Runde %i" % (min(self.game.runde() + 1, self.spielRunden) if not self.sandbox else self.game.runde() + 1)
-        text = FONT2B.render("%s  ·  %s" % (name, runde if self.sandbox else "%s/%i" % (runde, self.spielRunden)), 1, TINTE)
+        text = FONT2B.render("%s  ·  %s" % (name, runde if self.sandbox else "%s/%i" % (runde, self.spielRunden)) +
+                             ("  ·  Pause" if self.angehalten and not self.zugpause else ""), 1, TINTE)
         box = text.get_rect().inflate(70, 14)
         box.midtop = (breite // 2, 12)
         pygame.draw.rect(self.screen, (252, 246, 232), box, border_radius=box.height // 2)
@@ -234,8 +235,9 @@ class WeltMixin:
                                                 FONT4, rect.width - 34)):
                 self.screen.blit(FONT4.render(zeile, 1, (60, 130, 60) if ziel["erreicht"] else TINTE), (rect.left + 32, y + 2 + 17 * n))
             y += 8 + 17 * (n + 1)
-        for n, zeile in enumerate(umbrechen(self.herausforderung["tipp"], FONT4, rect.width)):
-            if y + 18 < rect.bottom:
+        tipp = umbrechen(self.herausforderung["tipp"], FONT4, rect.width)
+        if y + 17 * len(tipp) < rect.bottom + 6:  # ganz oder gar nicht
+            for zeile in tipp:
                 self.screen.blit(FONT4.render(zeile, 1, (130, 100, 60)), (rect.left, y + 2))
                 y += 17
 
@@ -268,11 +270,12 @@ class WeltMixin:
         if not (self.herausforderung and self.herausforderung.get("anleitung")) or self.gameover:
             return
         schmal = self.ausgewaehlteHerde() is not None  # rechts steht dann das Infofenster der Herde
-        breite = min(560, BARBREITE - 500) if schmal else 560
+        oben = self.zugpause and HOEHE < 800 and self.phase != "spielen"  # wenig Platz: anstelle des Schilds mit der Jahreszeit
+        breite = min(780, BARBREITE - 160) if oben else min(560, BARBREITE - 500) if schmal else 560
         zeilen = umbrechen(herausforderungen.lehrerText(self), FONT3, breite)
         box = pygame.Rect(0, 0, breite + 100, 22 + 23 * len(zeilen))
         platz = self.zugpause and self.phase != "spielen" or BARBREITE >= 1400  # sonst steht links oben das Thermometer im Weg
-        box.midtop = (BARBREITE // 2 + 40, 60 if platz else 150)
+        box.midtop = (BARBREITE // 2, 3) if oben else (BARBREITE // 2 + 40, 60 if platz else 150)
         if schmal:
             box.right = BARBREITE - 390
         self.lehrerUnten = box.bottom

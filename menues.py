@@ -163,12 +163,13 @@ class MenueMixin:
         namen = {"insel": "Insel", "groesse": "Größe", "stil": "Landschaft", "gegner": "Gegner", "staerke": "Stärke"}
         wahl = einstellungen.werte["neuesSpiel"]
         moeglich = {"insel": ["Kleine Insel", "Große Insel", "Zufallsinsel"], "groesse": list(zufallskarte.GROESSEN), "stil": self.stile,
-                    "gegner": ["keine (Sandbox)", "1", "2", "3"], "staerke": ["Leicht", "Mittel", "Schwer", "Experte"]}
+                    "gegner": ["keine (Sandbox)", "1", "2", "3"], "staerke": ["Leicht", "Mittel", "Schwer", "Experte", "Gemischt"]}
         for name, werte in moeglich.items():
             if wahl.get(name) not in werte:
                 wahl[name] = {"gegner": "2", "staerke": "Mittel"}.get(name, werte[0])
         info = {"Leicht": "Spielt drauflos. Zum Kennenlernen.", "Mittel": "Denkt mit, macht aber noch Fehler.",
                 "Schwer": "Baut gezielt ein Ökosystem auf und nutzt deine Schwächen.",
+                "Gemischt": "Jeder Gegner ist verschieden stark: Schwer, Mittel und Experte.",
                 "Experte": "Hat aus tausenden Herden gelernt, wo welche Tiere gedeihen."}
         while True:
             zeilen = ["insel"] + (["groesse", "stil"] if wahl["insel"] == "Zufallsinsel" else []) + ["gegner"]
@@ -185,7 +186,7 @@ class MenueMixin:
             for n, name in enumerate(zeilen):
                 pfeile += self.auswahlZeile(pygame.Rect(tafel.left + 40, tafel.top + 72 + zh * n, tafel.width - 80, zh - 8), namen[name],
                                             wahl[name], name)
-            text = info[wahl["staerke"]] if "staerke" in zeilen else "Ohne Gegner und Zeitlimit: setze Tiere, so viele du willst."
+            text = info[wahl["staerke"]] if "staerke" in zeilen else "Ohne Gegner und Zeitlimit: setze Tiere, so viele du willst. Karten gibt es auf Knopfdruck."
             t = FONT3.render(text, 1, (104, 78, 56))
             self.screen.blit(t, t.get_rect(midbottom=(tafel.centerx, start.rect.top - 12)))
             start.blitButton(self.screen)
@@ -216,7 +217,7 @@ class MenueMixin:
                     if not self.darfUeberschreiben():
                         continue
                     anzahl = 0 if wahl["gegner"][0] == "k" else int(wahl["gegner"])
-                    self.startSinglePlayerGame(karte, [wahl["staerke"]] * anzahl)
+                    self.startSinglePlayerGame(karte, ["Schwer", "Mittel", "Experte"][:anzahl] if wahl["staerke"] == "Gemischt" else [wahl["staerke"]] * anzahl)
                     return
 
     def auswahlZeile(self, box, titel, wert, name):
@@ -271,8 +272,10 @@ class MenueMixin:
                 bild = self.tierbilder.holen(eintrag["tier"], False, None, 48, False)
                 self.screen.blit(bild, bild.get_rect(center=(r.left + 42, r.top + 42)))
                 y = r.top + 14
-                for zeile in umbrechen(eintrag["name"], FONT2B, w - 96):
-                    self.screen.blit(FONT2B.render(zeile, 1, TINTE), (r.left + 84, y))
+                laengstes = max(eintrag["name"].split(), key=len)
+                schrift = next((f for f in (FONT2B, FONT3B) if f.size(laengstes)[0] <= w - 96), FONT4)
+                for zeile in umbrechen(eintrag["name"], schrift, w - 96):
+                    self.screen.blit(schrift.render(zeile, 1, TINTE), (r.left + 84, y))
                     y += 26
                 sterne = artenbuch.stand["sterne"].get(eintrag["id"], 0)
                 gekuerzt = False
@@ -296,7 +299,7 @@ class MenueMixin:
                         y += 18
                 for k in range(3):
                     self.stern((r.right - 22 - 24 * (2 - k), r.bottom - 20), 11, k < sterne)
-                t = FONT4.render("%i Runden%s" % (eintrag["runden"], ", 3 Gegner" if eintrag["gegner"] else ""), 1, (140, 120, 100))
+                t = FONT4.render("%i Runden%s" % (eintrag["runden"], ", 3 Gegner" if eintrag["gegner"] and w > 250 else ""), 1, (140, 120, 100))
                 self.screen.blit(t, (r.left + 16, r.bottom - 30))
                 if hover and gekuerzt:
                     ganzerText = (eintrag, r)

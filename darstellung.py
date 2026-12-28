@@ -561,10 +561,14 @@ class DarstellungMixin:
         if rect is None or not rect.collidepoint(pos):
             return False
         f = self.mapPicture.get_width() / rect.width
-        x, y = (pos[0] - rect.left) * f, (pos[1] - rect.top) * f
+        self.zeigeStelle(((pos[0] - rect.left) * f, (pos[1] - rect.top) * f))
+        return True
+
+    def zeigeStelle(self, mapPos):
+        """Schiebt die Karte so, dass diese Stelle in der Mitte liegt."""
+        x, y = mapPos
         self.posmap = self.kartenGrenze((BARBREITE // 2 - x * self.zoomfaktor, HOEHE // 2 - y * self.zoomfaktor), BARBREITE)
         self.karteNeuBreite = BARBREITE
-        return True
 
     def kopfzahlZeichnen(self, x, y, anzahl, spieler):
         schluessel = (int(anzahl), spieler)

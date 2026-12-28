@@ -196,6 +196,7 @@ class Execute(MenueMixin, WeltMixin, DarstellungMixin, OekoMixin, AnzeigeMixin, 
         self.testsktr = Skilltree()
         self.auswahlId = None
         self.werkzeug = None
+        self.kartenGewuenscht = False  # Sandbox: Knopf "Karten"
         self.effekte = []
         self.phase, self.aktiveKarte, self.mutationWahl = "", None, None
         self.skilltreePoints = SKILLPUNKTESTART - SKILLPUNKTEPROZUG  # der erste Zug gibt gleich wieder Punkte
@@ -229,7 +230,12 @@ class Execute(MenueMixin, WeltMixin, DarstellungMixin, OekoMixin, AnzeigeMixin, 
                     schrittGuthaben += FPSGAME * einstellungen.werte["tempo"] / BILDRATE
                 while schrittGuthaben >= 1 and not self.gameover:
                     schrittGuthaben -= 1
-                    if self.game.frames % (FPSGAME * SEKUNDENZUG) == 0:
+                    rundenbeginn = self.game.frames % (FPSGAME * SEKUNDENZUG) == 0
+                    if self.sandbox and not self.kartenGewuenscht:  # dort laeuft die Zeit frei, Karten gibt es auf Wunsch
+                        if rundenbeginn:
+                            speicher.sichern(self)
+                    elif rundenbeginn or self.sandbox:
+                        self.kartenGewuenscht = False
                         self.neuerZug()
                         if self.zumMenue:  # im Zug ueber die Pause ins Hauptmenue
                             return "menue"
@@ -408,13 +414,11 @@ class Execute(MenueMixin, WeltMixin, DarstellungMixin, OekoMixin, AnzeigeMixin, 
             if self.zeigeStats:
                 self.statistikZeichnen()
             self.zoomKnoepfeZeichnen()
-            if self.angehalten:
-                self.hinweisLeiste("Pause – weiter mit der Leertaste")
             self.minikarteZeichnen()
             if self.ansicht is None:
                 self.lehrerZeichnen()
-            if self.singleplayer and not self.gameover:
-                self.bannerZeichnen()
+            if self.singleplayer and not self.gameover and self.ausgewaehlteHerde() is None and not self.zeigeStats:
+                self.bannerZeichnen()  # wartet, solange an dieser Stelle ein Fenster offen ist
         self.ansichtZeichnen()
         self.leisteZeichnen()
         if self.steckbriefSpaeter:

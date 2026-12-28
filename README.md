@@ -13,7 +13,7 @@ python -m venv .venv
 The main menu (the game itself is in German):
 
 - **Weiterspielen**: continues the last solo match. It is saved at the start of every turn (`spielstand.pickle`).
-- **Neues Spiel**: small, big or random island, 0 (sandbox, where you can also trigger disasters and remove herds) to 3 computer opponents, four strengths.
+- **Neues Spiel**: small, big or random island, 0 (sandbox: time runs freely, cards come at the press of a button, and you can trigger disasters and remove herds) to 3 computer opponents, four strengths or a mix.
 - **Herausforderungen**: eight solo scenarios with three stars each. *Erste Schritte* is a guided tutorial.
 - **Artenbuch**: every subspecies you ever evolved, 180 to discover (saved in `artenbuch.json`).
 - **Mehrspieler**: start `python server.py 1` on one machine (`0` = big island, `1` = small) and connect to its IP. Only for people you trust on your own network. It is the basic game: no interventions, index display or events.
@@ -61,18 +61,18 @@ A match has 15 rounds of 90 game seconds, about 6 real minutes plus your turns. 
 | Strength | What it does |
 |---|---|
 | Leicht | random stones and cards, drops animals almost anywhere |
-| Mittel | rates cards with noise, learns during the game which species grow |
+| Mittel | knows what a food web needs but misjudges cards a lot, tries few spots, and never intervenes |
 | Schwer | builds a broad food web and evolves it later, follows its path, finds every herd its own place, puts predators next to *your* prey, but often misjudges cards and misses many good moments to intervene |
 | Experte | Schwer without the misjudgements, times every intervention, plus a learned value network (`ki_netz.py`, numpy only) that predicts how well a herd will do at any spot |
 
-22 matches with one opponent of each strength on the small island:
+14 matches with one opponent of each strength on the small island:
 
 | | wins | average share of all points |
 |---|---|---|
-| Experte | 13 | 38 % |
-| Schwer | 9 | 34 % |
-| Mittel | 0 | 17 % |
-| Leicht | 0 | 11 % |
+| Experte | 12 | 38 % |
+| Schwer | 2 | 29 % |
+| Mittel | 0 | 24 % |
+| Leicht | 0 | 9 % |
 
 Bots only compared with each other can all be bad, so there is a yardstick outside the game: `Faustregel` plays nothing but animals, always the species it has least of. One against one, Experte beat it in 46 of 50 matches (48 % more points) and Schwer in 16 of 22 (15 % more). Single matches vary a lot (a drought or a wolf pack can turn them), so compare over many.
 

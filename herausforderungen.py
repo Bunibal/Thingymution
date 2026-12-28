@@ -66,7 +66,7 @@ def unterarten(ziel, vorsilben=None):
 def hoechstensWild(art, ziel):
     def pruefen(game, punkte):
         n = _bestand(game, -1)[art]
-        return n <= ziel, "noch %i (Ziel: %i)" % (n, ziel)
+        return n <= ziel, "noch %i, Ziel %i" % (n, ziel)
     return pruefen
 
 
@@ -78,11 +78,11 @@ def bewachsen(ziel):
     return pruefen
 
 
-def beide(a, b):
+def beide(a, b, name="Arten"):
     """Zwei Bedingungen zugleich."""
     def pruefen(game, punkte):
         (ok1, text1), (ok2, text2) = a(game, punkte), b(game, punkte)
-        return ok1 and ok2, "%s, Arten: %s" % (text1, text2)
+        return ok1 and ok2, "%s, %s: %s" % (text1, name, text2)
     return pruefen
 
 
@@ -170,24 +170,25 @@ HERAUSFORDERUNGEN = [
      "text": "Zeig, dass auf dieser kleinen Insel Platz für alle ist.",
      "tipp": "Jede Rolle im Nahrungsnetz zählt. Achte darauf, dass keine Art zu häufig wird.",
      "ziele": [("Habe 8 Arten zugleich", arten(8), False), ("Erreiche einen Index von 60", index(60), False),
-               ("Erreiche einen Index von 72", index(72), False)]},
+               ("Erreiche einen Index von 80", index(80), False)]},
     {"id": "kahl", "name": "Nach dem Feuer", "tier": "Biene", "map": 1, "runden": 10, "gegner": (), "start": _kahleInsel,
      "text": "Ein Brand hat die Insel verwüstet. Der Boden ist ausgelaugt, fast alles ist Wüste. Bring das Leben zurück!",
      "tipp": "Aufforsten, Regenzeit, Bienen, Biber und die Mutation Bodenpfleger lassen wieder etwas wachsen.",
-     "ziele": [("Bringe 300 Tiere durch", tiere(300), False),
-               ("Die Insel ist zu 40 % bewachsen, und du hast 5 Arten", beide(bewachsen(40), arten(5)), False),
-               ("Erreiche einen Index von 55", index(55), False)]},
+     "ziele": [("Bringe 220 Tiere durch", tiere(220), False),
+               ("Die Insel ist zu 30 % bewachsen, und du hast 5 Arten", beide(bewachsen(30), arten(5)), False),
+               ("Erreiche einen Index von 72", index(72), False)]},
     {"id": "winter", "name": "Ewiger Winter", "tier": "Wolf", "map": 1, "runden": 10, "gegner": (), "start": _winter,
      "text": "Auf dieser Insel wird es nie Frühling. Nur wer sich anpasst, überlebt.",
      "tipp": "Ziegen, Biber und Wölfe mögen es kühl. Im Lauf der Generationen entstehen Schnee-Unterarten.",
      "ziele": [("Bringe 200 Tiere durch", tiere(200), False), ("Lass 3 Schnee-Unterarten entstehen", unterarten(3, ("Schnee",)), False),
-               ("Erreiche einen Index von 50", index(50), False)]},
+               ("Erreiche einen Index von 75", index(75), False)]},
     {"id": "plage", "name": "Kaninchenplage", "tier": "Fuchs", "map": 1, "runden": 8, "gegner": (), "start": _plage, "raeuberZuerst": True,
      "text": "Wilde Kaninchen fressen die Insel kahl. Bring das Gleichgewicht zurück, am besten mit ihren natürlichen Feinden.",
      "tipp": "Füchse, Wölfe und Falken jagen Kaninchen. Mutationen im Pfad Jagd machen sie noch besser.",
      "ziele": [("Höchstens 90 wilde Kaninchen", hoechstensWild("Kaninchen", 90), False),
                ("Habe 5 Räuberarten zugleich", arten(5, RAEUBER), False),
-               ("Am Ende: höchstens 30 wilde Kaninchen", hoechstensWild("Kaninchen", 30), True)]},
+               ("Am Ende: höchstens 20 wilde Kaninchen und ein Index von 60",
+                beide(hoechstensWild("Kaninchen", 20), index(60), "Index"), True)]},
     {"id": "labor", "name": "Evolutionslabor", "tier": "Schnecke", "map": 1, "runden": 10, "gegner": (), "start": _labor,
      "text": "Du bekommst Kaninchen, Käfer, Ziegen und Fische. Wie viele neue Unterarten können bei dir entstehen?",
      "tipp": "Fremdes Klima, kleine Herden, die Karte Evolutionsschub und die Mutation Wandelbar beschleunigen die Evolution.",

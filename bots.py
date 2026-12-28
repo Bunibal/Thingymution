@@ -41,8 +41,9 @@ from skilltrees import skilltreeslug, zweigVon, ZWEIGE, kosten, freischaltbar, n
 STAERKEN = {
     "Leicht": {"steine": "zufall", "kartenwahl": "zufall", "positionen": 4, "rauschen": 0.0,
                "skilltree": "zufall", "zielen": "grob", "innen": False, "lernen": None},
-    "Mittel": {"steine": "mittelwert", "kartenwahl": "wert", "positionen": 15, "rauschen": 0.6,
-               "skilltree": "breit", "zielen": "mittel", "innen": True, "lernen": "beobachten"},
+    "Mittel": {"steine": "mittelwert", "kartenwahl": "wert", "positionen": 8, "rauschen": 1.0,
+               "skilltree": "breit", "zielen": "mittel", "innen": True, "lernen": "beobachten",
+               "oeko": True},
     "Schwer": {"steine": "plan", "kartenwahl": "wert", "positionen": 25, "rauschen": 0.5,
                "skilltree": "plan", "zielen": "genau", "innen": True, "lernen": "beobachten",
                "oeko": True, "eingreifen": 0.4},

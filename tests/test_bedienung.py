@@ -83,6 +83,7 @@ def ziele(ex):
             orte += [ex.getScreenPos(ort)] if ort else []
     else:
         orte += [r.center for r in ex.eingriffRects().values()] + [ex.netzKnopf.center]
+        orte += [r.center for r, name in ex.werkzeuge if name == "Karten"] * 3
     return orte
 
 
@@ -175,9 +176,8 @@ def test_sandbox_werkzeuge(spieler):
     merker = {}
 
     def aktion(ex):
-        if ex.zugpause:
-            ex.zugpause = False
-        elif offen:
+        assert not ex.zugpause  # die Sandbox laeuft ohne erzwungene Zuege
+        if offen:
             name = offen.pop(0)
             ex.klick(next(r for r, n in ex.werkzeuge if n == name).center)
         elif "herde" not in merker:
