@@ -14,8 +14,8 @@ from darstellung import TIERSTARTPOP, DarstellungMixin, Tierbilder
 from gameelements import *
 from eingriffe import EingriffMixin
 from entscheidungen import EntscheidungMixin
+from mehrspieler import MehrspielerMixin
 from menues import MenueMixin
-from network import *
 from oekoansicht import OekoMixin
 from skilltreeclass import *
 from einfuehrung import EinfuehrungMixin
@@ -27,11 +27,11 @@ TIERSTARTPOP.update({art: klasse.basestats["Startpop"] for art, klasse in TIERE.
 
 
 # Klasse die alles ausfuehrt###############################################################
-# Die Teile liegen in eigenen Dateien: menues.py (Menues), zug.py (dein Zug), anzeige.py (Leiste und Infofenster),
+# Die Teile liegen in eigenen Dateien: menues.py (Menues), zug.py (dein Zug), anzeige.py (Leiste und Infofenster), mehrspieler.py,
 # darstellung.py (Insel und Tiere zeichnen), oekoansicht.py (Nahrungsnetz, Bestaende, Index), welt.py (Ticker, Auftraege)
 
 class Execute(MenueMixin, WeltMixin, DarstellungMixin, OekoMixin, AnzeigeMixin, ZugMixin, EingriffMixin, EntscheidungMixin,
-              EinfuehrungMixin):
+              EinfuehrungMixin, MehrspielerMixin):
     def __init__(self, screen, images):
         self.origImages = images
         self.tierbilder = Tierbilder(images)
@@ -43,7 +43,7 @@ class Execute(MenueMixin, WeltMixin, DarstellungMixin, OekoMixin, AnzeigeMixin, 
         self.zugpause = False
         self.zeigeSpieler = True
         self.zeigeStats = False
-        self.specialInfoAnimals = []  # Tiere für die man spezielle Info anfragt
+        self.online = False  # Partie auf einem Server (mehrspieler.py)
         self.messages = []
         self.effekte = []  # aufsteigende Texte ueber den Tieren (z.B. welche Mutation passiert ist)
         self.bots = []  # KI-Gegner im Singleplayer (Spieler 1, 2, ...)
@@ -66,30 +66,6 @@ class Execute(MenueMixin, WeltMixin, DarstellungMixin, OekoMixin, AnzeigeMixin, 
         pygame.display.flip()
 
     # ---------------------------------------------------------------- Spielstart
-    def enterMultiPlayerGame(self, ip):
-        with open("lastip.txt", "w") as f:
-            f.write(ip)
-        try:
-            self.theNetwork = Network(ip)
-        except OSError:
-            self.zeigeText("Kein Server unter %s gefunden" % (ip or "dieser Adresse"))
-            pygame.time.wait(2000)
-            return
-        self.playerNumber, self.mapNr = self.theNetwork.getStartInfo()
-        self.mapPicture = MAPPICTURES[self.mapNr]
-        self.tilenbr = MAPFILES[self.mapNr][1]
-        self.tilenbrx, self.tilenbry = self.tilenbr
-        self.singleplayer = self.sandbox = False
-        self.bots, self.herausforderung = [], None
-        self.daemmeGemeldet = set()
-        self.oekoStart()
-        try:
-            self.runGame()
-        except OSError:
-            self.zugpause = False
-            self.zeigeText("Die Verbindung zum Server ist abgebrochen")
-            pygame.time.wait(2500)
-
     def startSinglePlayerGame(self, mapNr, botStaerken=(), herausforderung=None):
         """Eine Partie; "Nochmal spielen" startet sie danach neu. botStaerken: eine Staerke pro Gegner."""
         while self.partie(mapNr, botStaerken, herausforderung) == "nochmal":
@@ -115,7 +91,7 @@ class Execute(MenueMixin, WeltMixin, DarstellungMixin, OekoMixin, AnzeigeMixin, 
         self.mapPicture = MAPPICTURES[mapNr]
         self.mapFile, self.tilenbr = MAPFILES[mapNr]
         self.tilenbrx, self.tilenbry = self.tilenbr
-        self.singleplayer = True
+        self.online = False
         self.herausforderung = herausforderung
         self.sandbox = not botStaerken and herausforderung is None
         self.spielRunden = herausforderung["runden"] if herausforderung else int(GAMELENGTH // SEKUNDENZUG)
@@ -200,48 +176,42 @@ class Execute(MenueMixin, WeltMixin, DarstellungMixin, OekoMixin, AnzeigeMixin, 
         self.verschieben = False
         self.zoomTasten = [False, False]
         self.tiere = []
-        self.msg = [False]
         self.leisteAufbauen()
-        if not self.singleplayer:
-            self.darstellungStart()
-            self.interpretServerMsg(self.theNetwork.send(self.msg))
 
         schrittGuthaben = 0.0
         while self.inGame:
             self.uhr.tick(BILDRATE)
-            if not self.singleplayer:
-                self.msg.append((INFOANIMALS, self.specialInfoAnimals))
-                incMsg = self.theNetwork.send(self.msg)
-                self.msg = [False]
-                self.zumMenue = False
-                self.interpretServerMsg(incMsg)
-                if self.zumMenue:  # im Zug ueber die Pause ins Hauptmenue
-                    self.theNetwork.schliessen()
-                    return "menue"
-            else:
-                # pro gezeichnetem Bild so viele Spielschritte, dass die Spielzeit SPIELTEMPO-mal so schnell laeuft
-                if not self.angehalten and not self.inskilltree and self.ansicht is None:  # die Insel ist verdeckt: so lange steht die Zeit
-                    schrittGuthaben += FPSGAME * einstellungen.werte["tempo"] / BILDRATE
-                while schrittGuthaben >= 1 and not self.gameover:
-                    schrittGuthaben -= 1
-                    rundenbeginn = self.game.frames % (FPSGAME * SEKUNDENZUG) == 0
-                    if self.sandbox and not self.kartenGewuenscht:  # dort laeuft die Zeit frei, Karten gibt es auf Wunsch
-                        if rundenbeginn:
-                            speicher.sichern(self)
-                    elif rundenbeginn or self.sandbox:
-                        self.kartenGewuenscht = False
-                        self.neuerZug()
-                        if self.zumMenue:  # im Zug ueber die Pause ins Hauptmenue
-                            return "menue"
-                        self.botZuege()
-                        self.zugMerken()
-                    self.game.step()
-                    self.kraftLaden()
-                    eingriffeDerBots(self.game, self.bots)
-                    self.punkteZaehlen()
-                    if self.gameover:
-                        speicher.loeschen()
-                self.gameInfo = self.game.livingThings
+            if self.online:  # dort rechnet der Server
+                self.netzTakt()
+                if self.zurueckInLobby:
+                    return "lobby"
+                if self.zugWartet:
+                    self.netzZug()
+                    if self.zumMenue:
+                        return "menue"
+            # pro gezeichnetem Bild so viele Spielschritte, dass die Spielzeit SPIELTEMPO-mal so schnell laeuft
+            elif not self.angehalten and not self.inskilltree and self.ansicht is None:  # die Insel ist verdeckt: so lange steht die Zeit
+                schrittGuthaben += FPSGAME * einstellungen.werte["tempo"] / BILDRATE
+            while schrittGuthaben >= 1 and not self.gameover:
+                schrittGuthaben -= 1
+                rundenbeginn = self.game.frames % (FPSGAME * SEKUNDENZUG) == 0
+                if self.sandbox and not self.kartenGewuenscht:  # dort laeuft die Zeit frei, Karten gibt es auf Wunsch
+                    if rundenbeginn:
+                        speicher.sichern(self)
+                elif rundenbeginn or self.sandbox:
+                    self.kartenGewuenscht = False
+                    self.neuerZug()
+                    if self.zumMenue:  # im Zug ueber die Pause ins Hauptmenue
+                        return "menue"
+                    self.botZuege()
+                    self.zugMerken()
+                self.game.step()
+                self.kraftLaden()
+                eingriffeDerBots(self.game, self.bots)
+                self.punkteZaehlen()
+                if self.gameover:
+                    speicher.loeschen()
+            self.gameInfo = self.game.livingThings
             self.animieren()
             if not self.inskilltree:
                 self.pfeiltasten(BARBREITE)
@@ -269,7 +239,7 @@ class Execute(MenueMixin, WeltMixin, DarstellungMixin, OekoMixin, AnzeigeMixin, 
                     return "menue"
                 if self.ansicht is not None or self.inskilltree:
                     self.ansicht, self.inskilltree = None, False
-                elif self.singleplayer and self.eingriff:
+                elif self.eingriff:
                     self.eingriff = None
                 elif self.tiere or self.werkzeug:
                     self.tiere, self.werkzeug = [], None
@@ -279,11 +249,11 @@ class Execute(MenueMixin, WeltMixin, DarstellungMixin, OekoMixin, AnzeigeMixin, 
                     return "menue"
             elif event.key == pygame.K_m and self.gameover:
                 return "menue"
-            elif event.key == pygame.K_SPACE and self.singleplayer:
+            elif event.key == pygame.K_SPACE:
                 self.tempoSetzen(0)
-            elif event.key in (pygame.K_1, pygame.K_2, pygame.K_3) and self.singleplayer:
+            elif event.key in (pygame.K_1, pygame.K_2, pygame.K_3):
                 self.tempoSetzen(event.key - pygame.K_0)
-            elif self.singleplayer and not self.gameover and not self.inskilltree and self.sichtbar("eingriffe"):
+            elif not self.gameover and not self.inskilltree and self.sichtbar("eingriffe"):
                 self.eingriffTaste(event.key)
             self.gemeinsameTaste(event)
         elif event.type == pygame.KEYUP:
@@ -294,12 +264,11 @@ class Execute(MenueMixin, WeltMixin, DarstellungMixin, OekoMixin, AnzeigeMixin, 
             if not self.inskilltree and self.ansicht is None:
                 self.zoomRad(event, BARBREITE)
         elif event.type == pygame.MOUSEMOTION:
-            self.msg.append((MOUSETILE, getTile(self.getMapPos(self.mauspos))))
             self.verschiebenBewegung()
         elif event.type == pygame.MOUSEBUTTONUP and event.button == pygame.BUTTON_LEFT:
             # Klick (kein Verschieben) auf die Karte: Tier setzen, Herde auswaehlen bzw. Auswahl aufheben
             if self.verschieben and self.istKlick(event):
-                if self.singleplayer and self.eingriff:
+                if self.eingriff:
                     self.eingriffAnwenden(event.pos)
                 elif self.tiere and self.sandbox:
                     self.sandboxSetzen(event.pos)
@@ -319,9 +288,9 @@ class Execute(MenueMixin, WeltMixin, DarstellungMixin, OekoMixin, AnzeigeMixin, 
             self.skilltreeKlick(event.pos)
         elif links and self.ansichtKlick(event.pos):
             pass
-        elif links and self.singleplayer and any(r.collidepoint(event.pos) for r in self.tempoRects()):
+        elif links and any(r.collidepoint(event.pos) for r in self.tempoRects()):
             self.tempoSetzen(next(n for n, r in enumerate(self.tempoRects()) if r.collidepoint(event.pos)))
-        elif links and self.singleplayer and self.sichtbar("eingriffe") and self.eingriffKlick(event.pos):
+        elif links and self.sichtbar("eingriffe") and self.eingriffKlick(event.pos):
             pass
         elif links and self.minikarteKlick(event.pos):
             pass
@@ -352,9 +321,7 @@ class Execute(MenueMixin, WeltMixin, DarstellungMixin, OekoMixin, AnzeigeMixin, 
             self.zoomTasten[event.key == pygame.K_i] = event.type == pygame.KEYDOWN
         if event.type != pygame.KEYDOWN:
             return
-        if event.key == pygame.K_k and not self.singleplayer:
-            self.killserver()
-        elif event.key == pygame.K_m:
+        if event.key == pygame.K_m:
             musik.naechstes()
         elif event.key == pygame.K_c:
             self.zeigeSpieler = not self.zeigeSpieler
@@ -390,9 +357,8 @@ class Execute(MenueMixin, WeltMixin, DarstellungMixin, OekoMixin, AnzeigeMixin, 
                 self.eignungZeichnen(self.tiere[0])
             self.gesTiere = 0
             self.herdenZeichnen(BARBREITE)
-            if self.singleplayer:
-                self.weltPruefen()
-                self.himmelZeichnen(BARBREITE)
+            self.weltPruefen()
+            self.himmelZeichnen(BARBREITE)
             self.effekteZeichnen()
             if self.tiere:  # Sandbox: ausgewaehltes Tier haengt an der Maus
                 ok = self.kannLeben(self.tiere[0], self.getMapPos(self.mauspos))
@@ -401,28 +367,26 @@ class Execute(MenueMixin, WeltMixin, DarstellungMixin, OekoMixin, AnzeigeMixin, 
                 pygame.draw.circle(self.screen, (110, 210, 110) if ok else (220, 80, 60), self.mauspos, 24, 3)
             self.herdenInfoZeichnen()
             self.umgebungsAnzeige(self.tiere[0] if self.tiere else None)
-            if self.singleplayer:
-                if not self.gameover:
-                    self.saisonAnzeige(BARBREITE)
-                    if self.sichtbar("eingriffe"):
-                        self.eingriffeZeichnen()
-                self.tickerZeichnen(BARBREITE)
-                self.tempoZeichnen()
+            if not self.gameover:
+                self.saisonAnzeige(BARBREITE)
+                if self.sichtbar("eingriffe"):
+                    self.eingriffeZeichnen()
+            self.tickerZeichnen(BARBREITE)
+            self.tempoZeichnen()
             if self.zeigeStats:
                 self.statistikZeichnen()
             self.zoomKnoepfeZeichnen()
             self.minikarteZeichnen()
             if self.ansicht is None:
-                if self.singleplayer:
-                    self.lehrerZeichnen()
-            if self.singleplayer and not self.gameover and self.ausgewaehlteHerde() is None and not self.zeigeStats:
+                self.lehrerZeichnen()
+            if not self.gameover and self.ausgewaehlteHerde() is None and not self.zeigeStats:
                 self.bannerZeichnen()  # wartet, solange an dieser Stelle ein Fenster offen ist
         self.ansichtZeichnen()
         self.leisteZeichnen()
+        self.wartenZeichnen()
         if self.steckbriefSpaeter:
             self.tierSteckbrief(*self.steckbriefSpaeter)
-        if self.singleplayer:
-            self.pfeilZeichnen()
+        self.pfeilZeichnen()
         if self.gameover:
             self.endgamescreen()
         pygame.display.flip()
@@ -440,11 +404,10 @@ class Execute(MenueMixin, WeltMixin, DarstellungMixin, OekoMixin, AnzeigeMixin, 
     def herdenMitMutation(self):
         # wie viele eigene Herden welche Mutation haben (nur im Singleplayer bekannt)
         anzahl = {}
-        if self.singleplayer:
-            for tier in self.game.livingThings:
-                if tier.player == 0:
-                    for name in tier.mutationen:
-                        anzahl[name] = anzahl.get(name, 0) + 1
+        for tier in self.game.livingThings:
+            if tier.player == 0:
+                for name in tier.mutationen:
+                    anzahl[name] = anzahl.get(name, 0) + 1
         return anzahl
 
     def standardHandling(self, event):
@@ -530,8 +493,7 @@ class Execute(MenueMixin, WeltMixin, DarstellungMixin, OekoMixin, AnzeigeMixin, 
                                      "player": inhalt["player"], "start": jetzt, "stapel": stapel})
                 toene.spielen("mutation" if inhalt["geklappt"] else "fehler")
             elif typ == "Unterart":
-                if self.singleplayer:
-                    self.unterartMelden(inhalt)
+                self.unterartMelden(inhalt)
             elif typ == "Seuche":
                 self.effekte.append({"typ": "wolke", "pos": inhalt["pos"], "start": jetzt, "farbe": (140, 190, 70)})
                 if inhalt["art"] is None:
@@ -605,7 +567,7 @@ class Execute(MenueMixin, WeltMixin, DarstellungMixin, OekoMixin, AnzeigeMixin, 
         return addieren(mult(posOnMap, self.zoomfaktor, True), self.posmap)
 
     def zoomKnopfRects(self):
-        x, unten = BARBREITE - 64, HOEHE - (114 if self.singleplayer else 72)  # ueber dem Ticker
+        x, unten = BARBREITE - 64, HOEHE - (114)  # ueber dem Ticker
         return (pygame.Rect(x, unten - 54, 46, 46), pygame.Rect(x, unten, 46, 46))
 
     def aufZoomKnopf(self, pos):
@@ -627,8 +589,6 @@ class Execute(MenueMixin, WeltMixin, DarstellungMixin, OekoMixin, AnzeigeMixin, 
         x, y = mapPos
         if not (0 <= x < self.tilenbrx * 16 and 0 <= y < self.tilenbry * 16):
             return False
-        if not self.singleplayer:
-            return True  # im Multiplayer prueft der Server
         klasse = TIERE[art]
         terrain = self.game.getTerrain(mapPos)
         gueltig = klasse.basestats["ValidTerrains"]
@@ -662,122 +622,67 @@ class Execute(MenueMixin, WeltMixin, DarstellungMixin, OekoMixin, AnzeigeMixin, 
 
     def auswaehlen(self, obj):
         self.auswahlId = None if obj is None else self.getId(obj)
-        if not self.singleplayer:  # der Server schickt fuer diese Herde die ausfuehrlichen Infos
-            self.specialInfoAnimals = [] if obj is None else [self.auswahlId]
 
     def ausgewaehlteHerde(self):
         if self.auswahlId is None:
             return None
-        if self.singleplayer:
-            herde = self.game.getCreatureById(self.auswahlId)
-        else:
-            herde = next((t for t in getattr(self, "objectInfoInTile", None) or []
-                          if isinstance(t, tuple) and len(t) > 8 and t[3] == self.auswahlId), None)
-        if herde is None and (self.singleplayer or self.auswahlId not in [self.getId(t) for t in self.gameInfo]):
+        herde = self.game.getCreatureById(self.auswahlId)
+        if herde is None:
             self.auswahlId = None  # gestorben
         return herde
 
     def eigeneSpielerNr(self):
-        return 0 if self.singleplayer else self.playerNumber
+        return 0
 
     def getMouseTile(self):
         return getTile(self.getMapPos(self.mauspos))
 
-    def interpretServerMsg(self, incMsg):
-        action, self.points, self.playerCount, self.gameInfo, \
-                self.plantFoodInTile, self.objectInfoInTile, self.notifications, serverFrames = incMsg
-        self.serverSaison = serverFrames // (FPSGAME * SEKUNDENZUG * SAISONRUNDEN) % len(JAHRESZEITEN)
-        self.benachrichtigungen(self.notifications)
-        if action == TURN and not self.zugpause:
-            self.neuerZug()
-        elif action == GAMEOVER:
-            self.gameover = True
-
     def getDesc(self, tier):
-        if self.singleplayer:
-            return tier.desc
-        return tier[0]
+        return tier.desc
 
     def getPos(self, tier):
-        if self.singleplayer:
-            return tier.getPos()
-        return tier[1]
+        return tier.getPos()
 
     def getHunger(self, tier):
-        if self.singleplayer:
-            return tier.hunger
-        return tier[6]
+        return tier.hunger
 
     def getAnzahl(self, tier):
-        if self.singleplayer:
-            return tier.popGroesse
-        return tier[2]
+        return tier.popGroesse
 
     def getId(self, tier):
-        if self.singleplayer:
-            return tier.id
-        return tier[3]
+        return tier.id
 
     def getPlayer(self, tier):
-        if self.singleplayer:
-            return tier.player
-        return tier[4]
+        return tier.player
 
     def isFlying(self, tier):
-        if self.singleplayer:
-            return tier.imFlug
-        return tier[5]
+        return tier.imFlug
 
     def getFitness(self, tier):
-        if self.singleplayer:
-            return tier.getRealFitness()
-        return tier[7]
+        return tier.getRealFitness()
 
     def getMutations(self, tier):
-        if self.singleplayer:
-           return tier.mutationen
-        return tier[8]
+        return tier.mutationen
 
     def spawn(self, tierDesc, pos, anzahl=1):
         toene.spielen("setzen")
-        if self.singleplayer:
-            for i in range(anzahl):
-                self.letzteHerde = self.game.addCreature(TIERE[tierDesc], pos, 0)
-        else:
-            self.msg.append((SPAWNTIER, tierDesc, pos, anzahl))
+        for i in range(anzahl):
+            self.letzteHerde = self.game.addCreature(TIERE[tierDesc], pos, 0)
 
     def doevent(self, event, targets=None):
-        if self.singleplayer:
-            EVENTS[event](self.game, targets)
+        if self.online:
+            self.game.ereignisKarte(event, targets)
         else:
-            self.msg.append((DOEVENT, event, targets))
+            EVENTS[event](self.game, targets)
 
     def evolution(self, animalId):
-        if self.singleplayer:
-            self.game.evolutionsschub(animalId, 0)
-        else:
-            self.msg.append((EVOLUTION, animalId))
+        self.game.evolutionsschub(animalId, 0)
 
     def genfluss(self, animalId):
-        if self.singleplayer:
-            self.game.genfluss(animalId, 0)
-        else:
-            self.msg.append((GENFLUSS, animalId))
-
-    def mutate(self, animalId):
-        if self.singleplayer:
-            self.game.mutate(animalId, 0)
-        else:
-            self.msg.append((ADVANCE, animalId))
+        self.game.genfluss(animalId, 0)
 
     def unlockMutation(self, posInTree):
-        if self.singleplayer:
-            self.game.unlockMutation(posInTree, 0)
-        else:
-            self.msg.append((UNLOCK, posInTree))
-
-    def killserver(self):
-        self.msg.append((KILLSERVER,))
+        self.game.unlockMutation(posInTree, 0)
 
 
 if __name__ == "__main__":

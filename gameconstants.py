@@ -59,22 +59,6 @@ REGENWUCHS = 2.2
 DUERREWUCHS = 0.35     # Ereignis Duerre: so viel langsamer waechst alles
 SCHUTZDAUER = 180     # Schutzgebiet: so lange wird darin nicht gejagt
 
-# Konstanten für Kommunikation
-# Client to server
-SPAWNTIER = 0
-EVOLUTION = 1
-DOEVENT = 2
-MOUSETILE = 3
-ADVANCE = 4
-INFOANIMALS = 5
-UNLOCK = 6
-GENFLUSS = 7
-KILLSERVER = 322
-#Server to client
-NOTURN = 100
-TURN = 101
-GAMEOVER = 102
-
 # Jahreszeiten: je SAISONRUNDEN Runden; (Name, Temperatur-Versatz in Grad, Pflanzenwachstum)
 JAHRESZEITEN = [("Frühling", 0, 1.3), ("Sommer", 8, 1.0), ("Herbst", -3, 0.8), ("Winter", -12, 0.35)]
 SAISONRUNDEN = 2

@@ -16,7 +16,7 @@ The main menu (the game itself is in German):
 - **Neues Spiel**: small, big or random island, 0 (sandbox: time runs freely, cards come at the press of a button, and you can trigger disasters and remove herds) to 3 computer opponents, four strengths or a mix.
 - **Herausforderungen**: eight solo scenarios with three stars each. *Erste Schritte* is a guided tutorial (also in the main menu until you have played it): one new thing per round, and an arrow shows where to click. Normal matches explain each thing once, the first time it comes up; Optionen can show those hints again (`einfuehrung.py`).
 - **Artenbuch**: every subspecies you ever evolved, 180 to discover (saved in `artenbuch.json`).
-- **Mehrspieler**: start `python server.py 1` on one machine (`0` = big island, `1` = small) and connect to its IP. Only for people you trust on your own network. It is the basic game: no interventions, index display or events.
+- **Mehrspieler**: two to four players on the same Wi-Fi or cable network, with the full rules. One person picks *Spiel eröffnen*, the others see the game in the list and type in the four digits shown on the host's screen. See [Multiplayer](#multiplayer).
 - **Anleitung** (rules, 8 pages) and **Optionen** (volume, speed, scroll wheel; saved in `einstellungen.json`).
 
 | Key / mouse | Action |
@@ -33,6 +33,17 @@ The main menu (the game itself is in German):
 | click a name in the ranking | show only that player's herds |
 | `Enter` | end your turn |
 | `Esc` | close a window, pause menu |
+
+## Multiplayer
+
+Everyone needs the same version of the game and must be on the same network. *Mehrspieler* → *Spiel eröffnen* starts a small server in the background and closes it again with the game. Computer opponents can fill free seats.
+
+- **Not listed?** Pick *Adresse eingeben* and type the address shown under the code. macOS and Windows ask once whether Python may accept connections or reach the local network: allow it (private networks only). Guest Wi-Fis often keep devices apart; use the normal one.
+- **Turns** are played by everyone at the same time. Once the first player is done, the others have 150 seconds left. Anyone can pause, the host sets the speed.
+- **Lost connection:** the game reconnects by itself. The others wait 20 seconds for you, then play on, and you can still come back.
+- **Without a player as host:** `python server.py --karte 1 --gegner Mittel Schwer` (`0` = big island, `1` = small) prints address and code.
+
+It stays inside your network: the server only talks to private addresses, its packets expire at the first router, joining needs the code (five wrong tries lock an address for a minute), and messages are plain data that is checked, never code. The traffic is not encrypted, so others in the same network could in theory read along; it contains only names, the code and the game. Details: `network.py`, `server.py` (the only real island), `mehrspieler.py` (menus and mirror of the island in each player's game).
 
 ## How the ecosystem works
 

@@ -56,11 +56,11 @@ class AnzeigeMixin:
     def leisteKlick(self, pos):
         """True, wenn der Klick einem Knopf der Leiste galt."""
         if self.baumKnopf.collidepoint(pos):
-            if self.singleplayer and not self.sichtbar("baum"):
+            if not self.sichtbar("baum"):
                 return True
             self.inskilltree = not self.inskilltree
             self.ansicht = None
-        elif self.singleplayer and any(knopf.collidepoint(pos) and self.sichtbar(teil) for knopf, teil in ((self.netzKnopf, "netz"), (self.bestandKnopf, "bestand"))):
+        elif any(knopf.collidepoint(pos) and self.sichtbar(teil) for knopf, teil in ((self.netzKnopf, "netz"), (self.bestandKnopf, "bestand"))):
             ziel = "netz" if self.netzKnopf.collidepoint(pos) else "bestand"
             self.ansicht = None if self.ansicht == ziel else ziel
             self.inskilltree = False
@@ -101,7 +101,7 @@ class AnzeigeMixin:
     def leisteZeichnen(self, imZug=False):
         self.screen.blit(bar, (BARBREITE, 0))
         punkte = self.skilltreePoints
-        baum = not self.singleplayer or self.sichtbar("baum")
+        baum = self.sichtbar("baum")
         if baum:
             knopf = self.leistenKnopf(self.baumKnopf, "Zurück" if self.inskilltree else "Mutationsbaum", self.inskilltree,
                                       rand=56 if punkte else 20)
@@ -111,9 +111,6 @@ class AnzeigeMixin:
             pygame.draw.circle(self.screen, TINTE, mitte, 14, 2)
             zahl = FONT3B.render(str(punkte), 1, TINTE)
             self.screen.blit(zahl, zahl.get_rect(center=mitte))
-        if not self.singleplayer:
-            self.punktePanel(self.leisteOben - 40, ["Spieler %i" % (p + 1) for p in range(self.playerCount)])
-            return
         if self.sichtbar("netz"):
             self.leistenKnopf(self.netzKnopf, "Netz", self.ansicht == "netz", (FONT3B, FONT4))
         if self.sichtbar("bestand"):
@@ -170,12 +167,11 @@ class AnzeigeMixin:
         """Rangliste (bester zuerst) und Restzeit; gibt die untere Kante zurueck."""
         rangliste = sorted(range(self.playerCount), key=lambda p: -self.points[p])
         zeilenH = 27
-        mitZeit = self.singleplayer
         self.spielerZeilen = []
-        box = self.leistenPanel(y, 16 + zeilenH * self.playerCount + (34 if mitZeit else 0))
+        box = self.leistenPanel(y, 16 + zeilenH * self.playerCount + 34)
         zy = box.top + 8
         for p in rangliste:
-            if self.singleplayer and p > 0:
+            if p > 0:
                 self.portraet(self.bots[p - 1], (box.left + 21, zy + 13), 12)
             else:
                 pygame.draw.circle(self.screen, FARBENSPIELER[p], (box.left + 21, zy + 13), 9)
@@ -184,20 +180,22 @@ class AnzeigeMixin:
             self.spielerZeilen.append((zeile, p))
             if self.nurSpieler == p:
                 pygame.draw.rect(self.screen, FARBENSPIELER[p], zeile, 3, border_radius=8)
-            self.screen.blit((FONT3B if p == self.eigeneSpielerNr() else FONT3).render(namen[p], 1, TINTE), (box.left + 40, zy + 1))
             wert = FONT3B.render(tausender(self.points[p]), 1, TINTE)
+            font, name = FONT3B if p == self.eigeneSpielerNr() else FONT3, namen[p]
+            while len(name) > 1 and font.size(name)[0] > box.width - 58 - wert.get_width():  # Namen von Mitspielern koennen lang sein
+                name = name.rstrip("…")[:-1] + "…"
+            self.screen.blit(font.render(name, 1, TINTE), (box.left + 40, zy + 1))
             self.screen.blit(wert, wert.get_rect(topright=(box.right - 12, zy + 1)))
             zy += zeilenH
-        if mitZeit:
-            gesamt = FPSGAME * SEKUNDENZUG * self.spielRunden
-            restSek = max(0, (gesamt - self.game.frames) // (FPSGAME * einstellungen.werte["tempo"]))
-            t = FONT4.render("%i:%02i" % divmod(restSek, 60), 1, (110, 92, 78))
-            self.screen.blit(t, t.get_rect(midright=(box.right - 12, box.bottom - 18)))
-            balken = pygame.Rect(box.left + 12, box.bottom - 24, box.width - 34 - t.get_width(), 12)
-            pygame.draw.rect(self.screen, (225, 215, 195), balken, border_radius=6)
-            pygame.draw.rect(self.screen, (120, 170, 90), (balken.left, balken.top, int(balken.width * min(1, self.game.frames / gesamt)), 12),
-                             border_radius=6)
-            pygame.draw.rect(self.screen, TINTE, balken, 2, border_radius=6)
+        gesamt = FPSGAME * SEKUNDENZUG * self.spielRunden
+        restSek = max(0, (gesamt - self.game.frames) // (FPSGAME * self.tempoJetzt()))
+        t = FONT4.render("%i:%02i" % divmod(restSek, 60), 1, (110, 92, 78))
+        self.screen.blit(t, t.get_rect(midright=(box.right - 12, box.bottom - 18)))
+        balken = pygame.Rect(box.left + 12, box.bottom - 24, box.width - 34 - t.get_width(), 12)
+        pygame.draw.rect(self.screen, (225, 215, 195), balken, border_radius=6)
+        pygame.draw.rect(self.screen, (120, 170, 90), (balken.left, balken.top, int(balken.width * min(1, self.game.frames / gesamt)), 12),
+                         border_radius=6)
+        pygame.draw.rect(self.screen, TINTE, balken, 2, border_radius=6)
         return box.bottom
 
     def punkteErklaeren(self, spieler, rect):
@@ -277,7 +275,7 @@ class AnzeigeMixin:
     def tempoZeichnen(self):
         """Pause und drei Geschwindigkeiten oben rechts auf der Karte."""
         for n, (rect, (_, tempo)) in enumerate(zip(self.tempoRects(), self.TEMPOSTUFEN)):
-            aktiv = self.angehalten if n == 0 else not self.angehalten and einstellungen.werte["tempo"] == tempo
+            aktiv = self.angehalten if n == 0 else not self.angehalten and self.tempoJetzt() == tempo
             pygame.draw.rect(self.screen, (255, 214, 120) if aktiv else (252, 246, 232), rect, border_radius=10)
             pygame.draw.rect(self.screen, TINTE, rect, 3 if rect.collidepoint(self.mauspos) else 2, border_radius=10)
             if n == 0:
@@ -289,7 +287,14 @@ class AnzeigeMixin:
                     pygame.draw.polygon(self.screen, TINTE, [(x, rect.centery - 7), (x + 9, rect.centery), (x, rect.centery + 7)])
 
     def tempoSetzen(self, n):
-        if n == 0:
+        if self.online:
+            if n == 0:
+                self.netzSchicken("pause")
+            elif self.binGastgeber:
+                self.netzSchicken("tempo", wert=self.TEMPOSTUFEN[n][1])
+            else:
+                self.melden("Das Tempo bestimmt, wer das Spiel eröffnet hat", (255, 220, 120))
+        elif n == 0:
             self.angehalten = not self.angehalten
         else:
             self.angehalten = False
@@ -325,15 +330,13 @@ class AnzeigeMixin:
     def spielerKurz(self, spieler):
         if spieler == self.eigeneSpielerNr():
             return "Du"
-        if self.singleplayer and 0 < spieler <= len(self.bots):
+        if 0 < spieler <= len(self.bots):
             return self.bots[spieler - 1].kurz
         return "Spieler %i" % (spieler + 1)
 
     def umgebungsAnzeige(self, platzierteArt=None):
         """Thermometer oben links: Temperatur und Gelaende unter der Maus, Futter, aktive Hitze-/Kaeltewellen.
         Beim Setzen eines Tiers zusaetzlich, ob es ihm dort gefaellt."""
-        if not self.singleplayer:
-            return
         mapPos = self.getMapPos(self.mauspos)
         if not (0 <= mapPos[0] < self.tilenbrx * 16 and 0 <= mapPos[1] < self.tilenbry * 16) or self.mauspos[0] >= BARBREITE:
             return
@@ -471,24 +474,23 @@ class AnzeigeMixin:
         balken.blit(FONT4.render(("wächst %+.1f %%/s" if wachstum >= 0 else "schrumpft %.1f %%/s") % wachstum, 1,
                                  (70, 140, 70) if wachstum >= 0 else (196, 80, 56)), (154, 1))
         teile.append((balken, 6))
-        if self.singleplayer:
-            temp = self.game.getTemp(herde.terrain, herde.tile)
-            text, farbe2 = wohlfuehlen(herde.stats, temp)
-            zeile(FONT4, "%i °C hier: %s (mag %i bis %i °C)" % (temp, text, herde.stats["OptimalTemp"] - herde.stats["Temprange"],
-                                                             herde.stats["OptimalTemp"] + herde.stats["Temprange"]), farbe2)
-            zustand = ["Generation %i" % herde.generation]
-            zustand += ["schläft"] if herde.schlaeft() else []
-            zustand += ["versteckt im Bau"] if versteckt else []
-            zustand += ["krank"] if krank else []
-            if herde.kannGraben():
-                zustand.append("%i von %i Bauen" % (self.game.anzahlBaue(spieler, art), self.game.maxBaue(herde)))
-            zeile(FONT4, ", ".join(zustand), (120, 100, 84))
+        temp = self.game.getTemp(herde.terrain, herde.tile)
+        text, farbe2 = wohlfuehlen(herde.stats, temp)
+        zeile(FONT4, "%i °C hier: %s (mag %i bis %i °C)" % (temp, text, herde.stats["OptimalTemp"] - herde.stats["Temprange"],
+                                                         herde.stats["OptimalTemp"] + herde.stats["Temprange"]), farbe2)
+        zustand = ["Generation %i" % herde.generation]
+        zustand += ["schläft"] if herde.schlaeft() else []
+        zustand += ["versteckt im Bau"] if versteckt else []
+        zustand += ["krank"] if krank else []
+        if herde.kannGraben():
+            zustand.append("%i von %i Bauen" % (self.game.anzahlBaue(spieler, art), self.game.maxBaue(herde)))
+        zeile(FONT4, ", ".join(zustand), (120, 100, 84))
         zeile(FONT3B, "Gene", abstand=8)
         teile.append((genBalken(gene, unterart, breite), 0))
 
         namen = list(self.getMutations(herde))
         zeile(FONT3B, "Mutationen (%i von %i)" % (len(knotenDerHerde(namen)), MAX_MUTATIONEN), abstand=8)
-        if self.singleplayer and herde.punktwert() > 1:
+        if herde.punktwert() > 1:
             gruende = (["Mutationen"] if namen else []) + (["Weg"] if wege.faktor(self.game.wege.get(spieler), herde.basestats, herde.spezial) > 1 else [])
             zeile(FONT4, "Jedes Tier zählt %s Punkte statt %i (%s)" % (("%.1f" % (POINTS[art] * herde.punktwert())).replace(".", ","),
                                                                      POINTS[art], " und ".join(gruende)), (150, 100, 30))
@@ -527,7 +529,7 @@ class AnzeigeMixin:
     def hinweisLeiste(self, text):
         bild = passend(text, BARBREITE - 60, FONT2B, FONT3).render(text, 1, TINTE)
         box = bild.get_rect().inflate(32, 14)
-        box.midbottom = (BARBREITE // 2, HOEHE - (16 if not self.singleplayer else 48 if self.zugpause else 140))  # ueber Ticker und Eingriffen
+        box.midbottom = (BARBREITE // 2, HOEHE - (48 if self.zugpause else 140))  # ueber Ticker und Eingriffen
         pygame.draw.rect(self.screen, HOLZHELL, box, border_radius=14)
         pygame.draw.rect(self.screen, TINTE, box, 2, border_radius=14)
         self.screen.blit(bild, bild.get_rect(center=box.center))
@@ -539,7 +541,7 @@ class AnzeigeMixin:
 
     def zoomKnoepfeZeichnen(self):
         self.zoomKnopfX = BARBREITE - 64
-        self.zoomKnopfUnten = HOEHE - 72 - (42 if self.singleplayer else 0)  # ueber dem Ticker
+        self.zoomKnopfUnten = HOEHE - 114  # ueber dem Ticker
         for rect, plus in zip(self.zoomKnopfRects(), (True, False)):
             gehoben = rect.move(0, -2) if rect.collidepoint(self.mauspos) else rect
             x, y = gehoben.center
@@ -568,7 +570,7 @@ class AnzeigeMixin:
             toene.spielen("sieg" if gewonnen else "niederlage")
         self.abdunkeln(120)
         titelBild = FONT2BIG.render(titel, 1, TINTE)
-        mitDiagramm = self.singleplayer and len(self.punkteVerlauf) > 1
+        mitDiagramm = len(self.punkteVerlauf) > 1
         zeilenzahl = len(self.ziele) if self.herausforderung else self.playerCount
         kopf = 30 + titelBild.get_height() + 40 * zeilenzahl + (54 if self.herausforderung else 14)
         diagrammH = min(400, HOEHE - 60 - kopf - 84) if mitDiagramm else 0
@@ -596,7 +598,7 @@ class AnzeigeMixin:
                 r = pygame.Rect(links - 10, y - 2, rechts - links + 20, 36)
                 if platz % 2 == 0:
                     pygame.draw.rect(self.screen, (240, 214, 170), r, border_radius=8)
-                if self.singleplayer and player > 0:
+                if player > 0:
                     self.portraet(self.bots[player - 1], (links + 46, r.centery), 16)
                 else:
                     pygame.draw.circle(self.screen, FARBENSPIELER[player], (links + 46, r.centery), 11)
@@ -616,7 +618,7 @@ class AnzeigeMixin:
             self.auswertungZeichnen(pygame.Rect(box.left + 30, y + 6, box.width - 60, diagrammH), namen)
         self.endeKnoepfe = []
         w = 260
-        texte = [("Hauptmenü", "menue")] + ([("Nochmal spielen", "nochmal")] if self.singleplayer else [])
+        texte = [("Hauptmenü", "menue")] + ([] if self.online and not self.binGastgeber else [("Nochmal spielen", "nochmal")])
         for n, (text, aktion) in enumerate(texte):
             r = pygame.Rect(box.centerx - (len(texte) * (w + 20) - 20) // 2 + n * (w + 20), box.bottom - 66, w, 50)
             self.knopf(r, text)
@@ -644,8 +646,7 @@ class AnzeigeMixin:
     DAUER = {"text": 3500, "explosion": 1000, "meteor": 1100, "welle": 1800, "wolke": 1600, "ring": 900}
 
     def effekteZeichnen(self):
-        if self.singleplayer:
-            self.benachrichtigungen(self.game.retrieveNotifications())
+        self.benachrichtigungen(self.game.retrieveNotifications())
         jetzt = pygame.time.get_ticks()
         self.effekte = [e for e in self.effekte if jetzt - e["start"] < self.DAUER[e.get("typ", "text")]]
         for e in self.effekte:

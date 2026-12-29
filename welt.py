@@ -31,7 +31,7 @@ class WeltMixin:
             self.ziele = [{"text": text, "pruefen": pruefen, "ende": ende, "erreicht": False, "stand": ""}
                           for text, pruefen, ende in self.herausforderung["ziele"]]
             self.zielePruefen(zaehlen=False)
-        elif neu:
+        elif neu and not self.online:  # sonst hat der Server das schon getan
             self.game.wildtiereAussetzen()
             self.game.ereignisse = ereignisse.planen(self.spielRunden)
         self.auftragErfuellt = [False] * self.playerCount
@@ -52,7 +52,7 @@ class WeltMixin:
 
     # ---------------------------------------------------------------- Nachrichtenticker
     def melden(self, text, farbe=(250, 240, 215)):
-        if self.singleplayer and not any(t == text for t, _ in self.ticker):
+        if not any(t == text for t, _ in self.ticker):
             self.ticker.append([text, farbe])
             self.ticker = self.ticker[:1] + self.ticker[1:][-6:]  # die laufende Meldung nicht wegwerfen
 

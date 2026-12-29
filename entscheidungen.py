@@ -153,10 +153,12 @@ class EntscheidungMixin:
         """Zu Beginn des Zuges; setzt die Phase "entscheidung", wenn es etwas zu entscheiden gibt."""
         self.entscheidung = None
         gefuehrt = self.herausforderung and self.herausforderung.get("anleitung")
-        if self.singleplayer and not self.sandbox and not gefuehrt and faellig(self.game.runde()):
+        if self.online:
+            self.entscheidung = self.netzEntscheidung()
+        elif not self.sandbox and not gefuehrt and faellig(self.game.runde()):
             self.entscheidung = self.ausgelost("entscheidung", entscheidungFuer, self.game, 0)
-            if self.entscheidung:
-                self.phase = "entscheidung"
+        if self.entscheidung:
+            self.phase = "entscheidung"
 
     def entscheidungRects(self):
         breite = min(BARBREITE - 60, 760)

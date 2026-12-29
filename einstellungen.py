@@ -11,6 +11,8 @@ STANDARD = {
     "tempo": 4,           # Spielzeit pro echter Zeit (siehe SPIELTEMPO)
     "mausrad_zoomt": False,
     "neuesSpiel": {},     # zuletzt gewaehlte Insel und Gegner
+    "name": "Spieler",    # so heisst man im Mehrspieler
+    "adresse": "",        # zuletzt eingetippte Adresse eines Gastgebers
     "gesehen": [],        # Hinweise fuer den Anfang, die schon gelesen sind (einfuehrung.py)
 }
 # Auswahlmoeglichkeiten fuer das Optionsmenue
