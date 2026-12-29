@@ -1,79 +1,51 @@
+"""Verbindung zwischen client.py und server.py: Python-Objekte (pickle) mit vorangestellter Laenge.
+Nur im eigenen Netz und mit Leuten benutzen, denen man vertraut: pickle ist nicht gegen boesartige Daten geschuetzt."""
 import pickle
 import socket
+import struct
+
+PORT = 5555
+
+
+def senden(verbindung, objekt):
+    daten = pickle.dumps(objekt)
+    verbindung.sendall(struct.pack("!I", len(daten)) + daten)
+
+
+def _genau(verbindung, anzahl):
+    teile = []
+    while anzahl > 0:
+        teil = verbindung.recv(min(anzahl, 65536))
+        if not teil:
+            raise ConnectionError("Verbindung beendet")
+        teile.append(teil)
+        anzahl -= len(teil)
+    return b"".join(teile)
+
+
+def empfangen(verbindung):
+    """Wartet auf eine ganze Nachricht (sie kann in vielen Stuecken ankommen)."""
+    laenge, = struct.unpack("!I", _genau(verbindung, 4))
+    return pickle.loads(_genau(verbindung, laenge))
 
 
 class Network:
     def __init__(self, serverIp):
         self.client = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
-        self.server = serverIp
-        self.port = 5555
-        self.addr = (self.server, self.port)
-        self.startInfo = self.connect()
-        self.msgId = 0
+        self.client.settimeout(10)
+        self.client.connect((serverIp, PORT))
+        self.client.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
+        self.startInfo = empfangen(self.client)
 
     def getStartInfo(self):
+        """(eigene Spielernummer, Kartennummer)"""
         return self.startInfo
 
-    def connect(self):
-        self.client.connect(self.addr)
-        try:
-            msg = pickle.loads(self.client.recv(4096 * 128))
-        except:
-            print("Fehler: Zu viele Daten")
-            msg = None
-        return msg
-
-    def recvData(self):
-        print("receiving data")
-        data = []
-        i = 0
-        while True:
-            packet = self.client.recv(4096)
-            i += 1
-            if not packet: break
-        print("Anzahl Pckges:", i)
-        data.append(packet)
-        data_arr = pickle.loads(b"".join(data))
-        return data_arr
+    def schliessen(self):
+        self.client.close()
 
     def send(self, data):
-        try:
-            self.client.send(pickle.dumps(data))
-        except socket.error as e:
-            print(e)
-        success = False
-        while not success:
-            try:
-                data = self.client.recv(4096 * 128)
-            except socket.error as e:
-                print(e)
-                self.client.send(pickle.dumps("Error"))
-                continue
-            try:
-                msg = pickle.loads(data)
-            except:
-                self.client.send(pickle.dumps("Error"))
-                continue
-            msg = self.interpretMsg(msg)
-            if msg:
-                success = True
-        return msg
-
-    def interpretMsg(self, incMsg):
-        if incMsg is not None:
-            try:
-                action = incMsg[0]
-                points = incMsg[1][0]
-                playerCount = incMsg[1][1]
-                gameInfo = incMsg[2]
-                plantFoodInTile = incMsg[3][0]
-                objectInfoInTile = incMsg[3][1:]
-                notifications = incMsg[4]
-            except:
-                print(incMsg, "does not have the right format.")
-                return False
-
-        else:
-            print("Empfangene Information fehlerhaft")
-            return False
-        return action, points, playerCount, gameInfo, plantFoodInTile, objectInfoInTile, notifications
+        """Schickt die eigenen Aktionen und gibt den neuen Spielstand zurueck."""
+        senden(self.client, data)
+        action, (points, playerCount), gameInfo, feld, notifications, frames = empfangen(self.client)
+        return action, points, playerCount, gameInfo, feld[0], feld[1:], notifications, frames

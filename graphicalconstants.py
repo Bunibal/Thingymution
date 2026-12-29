@@ -1,3 +1,5 @@
+import os
+
 import pygame
 pygame.init()
 
@@ -18,17 +20,24 @@ BARBREITE = int(BREITE - BREITE / 6)
 # Farben
 WEISS = (255, 255, 255)
 SCHWARZ = (0, 0, 0)
-FARBENSPIELER = [(0, 0, 255), (255, 0, 0),
-                 (0, 255, 0), (0, 255, 255), (255, 255, 0), (255, 0, 255), (150, 255, 150),
-                 (200,200,0), (0, 150, 255), (255, 100, 50)]
+FARBENSPIELER = [(48, 104, 226), (222, 58, 52), (240, 150, 30), (178, 66, 196), (20, 150, 140), (150, 100, 60),
+                 (120, 120, 130), (200, 180, 40), (90, 60, 160), (230, 100, 150)]
 
-# Schriftarten (rund und gemuetlich, mit Fallbacks fuer andere Systeme)
-COZYFONTS = "arialroundedmtbold,chalkboardse,comicsansms,verdana,dejavusans"
-FONT1 = pygame.font.SysFont(COZYFONTS, 40, bold=True)
-FONT2 = pygame.font.SysFont(COZYFONTS, 24)
-FONT2BIG = pygame.font.SysFont(COZYFONTS, 64, bold=True)
-FONT3 = pygame.font.SysFont(COZYFONTS, 18)
-FONT2B = pygame.font.SysFont(COZYFONTS, 24, bold=True)
+# Schriftarten liegen bei (OFL-Lizenz, siehe resources/fonts), damit das Spiel ueberall gleich aussieht
+_FONTS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "resources", "fonts")
+
+
+def schrift(name, groesse):
+    return pygame.font.Font(os.path.join(_FONTS, name + ".ttf"), groesse)
+
+
+FONT1 = schrift("Fredoka-SemiBold", 38)
+FONT2BIG = schrift("Fredoka-SemiBold", 60)
+FONT2B = schrift("Fredoka-SemiBold", 24)
+FONT2 = schrift("Nunito-SemiBold", 23)
+FONT3 = schrift("Nunito-SemiBold", 18)
+FONT3B = schrift("Nunito-ExtraBold", 18)
+FONT4 = schrift("Nunito-SemiBold", 15)
 # Farben fuer die Oberflaeche
 TINTE = (62, 44, 40)
 HOLZ = (226, 176, 112)
@@ -48,3 +57,8 @@ BILDGROESSESINGVOGEL = (22, 22)
 BILDGROESSEHAI = (34, 17)
 BILDGROESSEFROSCH = (18, 18)
 BILDGROESSEWOLF = (26, 26)
+BILDGROESSEBIENE = (18, 14)
+BILDGROESSEGEIER = (26, 26)
+BILDGROESSEBIBER = (22, 22)
+BILDGROESSEBAER = (32, 32)
+BILDGROESSEAAL = (26, 13)

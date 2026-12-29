@@ -1,18 +1,19 @@
-"""Was die Insel lebendig macht (Client-Seite): Wildtiere und Geheimauftraege beim Start, Nachrichtenticker,
-Jahreszeiten-/Tageszeit-Anzeige, Nacht-Toenung, neu bemaltes Gelaende und kleine Tier-Animationen.
+"""Was rund um die Partie passiert (Client-Seite): Wildtiere, Geheimauftraege und Herausforderungen, Nachrichtenticker,
+Jahreszeiten-/Tageszeit-Anzeige.
 Execute (client.py) erbt von WeltMixin."""
 import math
-import random
 
 import pygame
 
+import artenbuch
 import auftraege
+import ereignisse
+import toene
 from Bildermusicsounds import *
 from gameconstants import *
+from skilltreeclass import umbrechen
 from terrainstats import *
 
-# Farben fuer neu bemaltes Gelaende (wie im Kartengenerator tools/maps.py)
-GELAENDEFARBEN = {FOREST: (78, 154, 84), DESERT: (240, 206, 136), COASTWATER: (112, 192, 218)}
 JAHRESZEITFARBEN = {"Frühling": (120, 190, 90), "Sommer": (240, 170, 50), "Herbst": (200, 110, 50), "Winter": (110, 160, 220)}
 JAHRESZEITTEXT = {"Frühling": "Der Frühling ist da: Pflanzen wachsen besonders gut",
                   "Sommer": "Sommer: es wird heiß (+8 °C)",
@@ -22,27 +23,38 @@ JAHRESZEITTEXT = {"Frühling": "Der Frühling ist da: Pflanzen wachsen besonders
 
 class WeltMixin:
     # ---------------------------------------------------------------- Start
-    def weltStart(self):
-        self.game.wildtiereAussetzen()
-        self.auftraege = auftraege.verteilen(self.playerCount)
+    def weltStart(self, neu=True):
+        """neu=False: ein Spielstand wird fortgesetzt, die Tiere sind also schon da."""
+        if self.herausforderung:
+            if neu:
+                self.herausforderung["start"](self.game)
+            self.ziele = [{"text": text, "pruefen": pruefen, "ende": ende, "erreicht": False, "stand": ""}
+                          for text, pruefen, ende in self.herausforderung["ziele"]]
+            self.zielePruefen(zaehlen=False)
+        elif neu:
+            self.game.wildtiereAussetzen()
+            self.game.ereignisse = ereignisse.planen(self.spielRunden)
         self.auftragErfuellt = [False] * self.playerCount
+        self.auftragGehalten = [0] * self.playerCount  # in so vielen gezaehlten Runden war er erfuellt
         self.auftragsBonus = [0] * self.playerCount
         self.abgerechnet = False
         self.ticker = []        # [Text, Farbe, x-Position]
         self.tickerX = None
+        if not neu:
+            self.melden("Willkommen zurück! Es geht weiter in Runde %i." % (self.game.runde() + 1), (255, 220, 120))
         self.chronikStand = None
         self.saisonZuletzt = None
         self.ersteNacht = True
         self.partikel = []
+        self.daemmeGemeldet = set()
         self.herdenZuletzt = {}  # Herden-ID -> (Groesse, Position, Zeit des letzten Partikels)
         self.baueGemeldet = set()  # (Spieler, Art), deren erster Bau schon im Ticker stand
 
     # ---------------------------------------------------------------- Nachrichtenticker
     def melden(self, text, farbe=(250, 240, 215)):
-        if not hasattr(self, "ticker"):
-            return
-        self.ticker.append([text, farbe])
-        self.ticker = self.ticker[-8:]
+        if self.singleplayer and not any(t == text for t, _ in self.ticker):
+            self.ticker.append([text, farbe])
+            self.ticker = self.ticker[:1] + self.ticker[1:][-6:]  # die laufende Meldung nicht wegwerfen
 
     def spielerName(self, spieler):
         if spieler == 0:
@@ -62,7 +74,8 @@ class WeltMixin:
                 jetzt = bestand.get((spieler, art), 0)
                 farbe = FARBENSPIELER[spieler]
                 if jetzt == 0 and vorher >= 5:
-                    self.melden("%s %s ausgestorben" % (art, "bei dir" if spieler == 0 else "von " + self.spielerName(spieler)), farbe)
+                    if spieler != 0:  # eigene Arten meldet benachrichtigungen() sofort und mit dem Grund
+                        self.melden("%s von %s ausgestorben" % (art, self.spielerName(spieler)), farbe)
                 elif vorher >= 20 and jetzt < vorher * 0.4:
                     self.melden("Einbruch: %s von %s -%i %%" % (art, self.spielerName(spieler), 100 * (1 - jetzt / vorher)), farbe)
                 elif vorher >= 10 and jetzt >= 2 * vorher and jetzt - vorher >= 30:
@@ -75,14 +88,25 @@ class WeltMixin:
             if self.chronikStand is not None:
                 self.melden("Neu auf der Insel: %s" % art)
         self.chronikStand = (bestand, fuehrung)
+        if not self.bots:
+            return
         # eigener Geheimauftrag gerade erfuellt?
-        erfuellt, _ = self.auftraege[0]["pruefen"](self.game, 0)
+        erfuellt, _ = auftraege.pruefen(self.game, 0)
         if erfuellt and not self.auftragErfuellt[0]:
-            self.melden("Geheimauftrag „%s“ gerade erfüllt - halte es bis zum Ende!" % self.auftraege[0]["name"], (255, 220, 120))
+            self.melden("Geheimauftrag „%s“ erfüllt! Halte es, das zahlt sich jede Runde aus." % self.game.auftraege[0], (255, 220, 120))
         self.auftragErfuellt[0] = erfuellt
+        for spieler in range(1, self.playerCount):  # von den Gegnern erfaehrt man nur, dass sie auf einem guten Weg sind
+            if auftraege.pruefen(self.game, spieler)[0] != self.auftragErfuellt[spieler]:
+                self.auftragErfuellt[spieler] = not self.auftragErfuellt[spieler]
+                self.melden("%s %s" % (self.spielerName(spieler), "erfüllt gerade einen Geheimauftrag" if self.auftragErfuellt[spieler]
+                                       else "verfehlt den Geheimauftrag wieder"), FARBENSPIELER[spieler])
 
     def weltPruefen(self):
         """Jedes Bild: Wechsel der Jahreszeit, erste Nacht."""
+        if self.herausforderung and self.game.frames % FPSGAME == 0:
+            for ziel in self.ziele:
+                if not ziel["erreicht"]:
+                    ziel["stand"] = ziel["pruefen"](self.game, self.points)[1]
         name = self.game.jahreszeit()[0]
         if name != self.saisonZuletzt:
             if self.saisonZuletzt is not None or self.game.runde() == 0:
@@ -124,23 +148,18 @@ class WeltMixin:
                 self.tickerX = None
 
     # ---------------------------------------------------------------- Jahreszeit, Tag und Nacht
-    def himmelZeichnen(self, breite):
-        dunkel = self.game.dunkelheit()
-        if dunkel > 0:
-            schicht = pygame.Surface((breite, HOEHE), pygame.SRCALPHA)
-            schicht.fill((15, 25, 70, int(105 * dunkel)))
-            self.screen.blit(schicht, (0, 0))
-
     def saisonAnzeige(self, breite):
         name = self.game.jahreszeit()[0]
         farbe = JAHRESZEITFARBEN[name]
-        runden = max(1, int(GAMELENGTH // SEKUNDENZUG))
-        text = FONT2B.render("%s  ·  Runde %i/%i" % (name, self.game.runde() + 1, runden), 1, TINTE)
+        runde = "Runde %i" % (min(self.game.runde() + 1, self.spielRunden) if not self.sandbox else self.game.runde() + 1)
+        text = FONT2B.render("%s  ·  %s" % (name, runde if self.sandbox else "%s/%i" % (runde, self.spielRunden)) +
+                             ("  ·  Pause" if self.angehalten and not self.zugpause else ""), 1, TINTE)
         box = text.get_rect().inflate(70, 14)
         box.midtop = (breite // 2, 12)
         pygame.draw.rect(self.screen, (252, 246, 232), box, border_radius=box.height // 2)
         pygame.draw.rect(self.screen, farbe, box, 3, border_radius=box.height // 2)
         self.screen.blit(text, (box.left + 52, box.top + 7))
+        self.vorhersageZeichnen(box)
         # Sonne bzw. Mond
         mitte = (box.left + 26, box.centery)
         if self.game.istNacht():
@@ -154,135 +173,93 @@ class WeltMixin:
                                  (mitte[0] + 16 * math.cos(a), mitte[1] + 16 * math.sin(a)), 2)
 
     # ---------------------------------------------------------------- Gelaende neu bemalen
-    def gelaendeMalen(self, felder, terrain):
-        farbe = GELAENDEFARBEN.get(terrain, (150, 150, 150))
-        rng = random.Random(len(felder))
-        for x, y in felder:
-            rect = pygame.Rect(x * 16, y * 16, 16, 16)
-            pygame.draw.rect(self.mapPicture, farbe, rect)
-            for _ in range(3):  # etwas Struktur: Baeume, Risse, Wellen
-                px, py = rect.left + rng.randint(2, 13), rect.top + rng.randint(2, 13)
-                if terrain == FOREST:
-                    pygame.draw.circle(self.mapPicture, (50, 120, 60), (px, py), 3)
-                elif terrain == DESERT:
-                    pygame.draw.line(self.mapPicture, (200, 160, 100), (px - 3, py), (px + 3, py + 1), 1)
-                else:
-                    pygame.draw.line(self.mapPicture, (170, 220, 240), (px - 3, py), (px + 3, py), 1)
-        self.karteNeuBreite = BREITE if getattr(self, "zugpause", False) else BARBREITE
+    def vorhersageZeichnen(self, ueber):
+        """Kleines Schild unter der Jahreszeit: welches Inselereignis steht bevor?"""
+        naechstes = ereignisse.vorhersage(self.game)
+        if naechstes is None or self.gefuehrt() or self.phase in ("steine", "wahl", "entscheidung") and self.zugpause:
+            return  # beim Steinelegen steht die Vorhersage im Rundenbericht
+        name, in_runden = naechstes
+        text = FONT3B.render("%s: %s" % ("Gleich" if in_runden == 0 else "Nächste Runde", name), 1, TINTE)
+        schild = text.get_rect().inflate(28, 8)
+        schild.midtop = (ueber.centerx, ueber.bottom + 6)
+        pygame.draw.rect(self.screen, ereignisse.EREIGNISSE[name][2], schild, border_radius=schild.height // 2)
+        pygame.draw.rect(self.screen, TINTE, schild, 2, border_radius=schild.height // 2)
+        self.screen.blit(text, text.get_rect(center=schild.center))
 
     # ---------------------------------------------------------------- Geheimauftraege
+    def auftraegeZaehlen(self):
+        """Nach jedem Spielschritt: am Rundenende festhalten, wer seinen Auftrag gerade erfuellt."""
+        if not self.bots or not auftraege.wirdGezaehlt(self.game.frames, self.spielRunden):
+            return
+        for spieler in range(self.playerCount):
+            self.auftragGehalten[spieler] += auftraege.pruefen(self.game, spieler)[0]
+        if self.game.frames == (self.spielRunden - 1) * SEKUNDENZUG * FPSGAME:
+            self.melden("Die letzte Runde beginnt!", (255, 220, 120))
+
     def auftraegeAbrechnen(self):
-        if self.abgerechnet or not self.singleplayer:
+        if self.abgerechnet or not self.bots:
             return
         self.abgerechnet = True
         for spieler in range(self.playerCount):
-            erfuellt, _ = self.auftraege[spieler]["pruefen"](self.game, spieler)
-            self.auftragErfuellt[spieler] = erfuellt
-            if erfuellt:
-                self.auftragsBonus[spieler] = auftraege.bonus(self.points[spieler])
+            if self.auftragGehalten[spieler]:
+                self.auftragsBonus[spieler] = auftraege.bonus(self.points[spieler], self.auftragGehalten[spieler])
                 self.points[spieler] += self.auftragsBonus[spieler]
+        self.punkteVerlauf.append(list(self.points))  # die Kurve soll beim Endstand aufhoeren
 
     # ---------------------------------------------------------------- Tiere zeichnen (mit Animation)
-    def baueZeichnen(self, sichtbreite):
-        """Erdhuegel mit Loch; sitzt eine Herde drin, schauen zwei Augenpaare heraus."""
-        if not self.singleplayer:
-            return
-        z = self.zoomfaktor
-        versteckt = {}
-        for obj in self.gameInfo:
-            if obj.istVersteckt():
-                versteckt[tuple(map(int, obj.getPos()))] = obj
-        for bau in self.game.baue:
-            x, y = self.getScreenPos(bau["pos"])
-            if not (-20 < x < sichtbreite + 20 and -20 < y < HOEHE + 20):
+
+    # ---------------------------------------------------------------- Herausforderungen
+    def zielePruefen(self, zaehlen=True):
+        """Prueft die Ziele der Herausforderung. True, wenn alle geschafft sind (oder die letzte Runde vorbei ist)."""
+        letzte = self.game.frames >= FPSGAME * SEKUNDENZUG * self.spielRunden
+        for ziel in self.ziele:
+            if ziel["erreicht"]:
                 continue
-            w, h = max(8, int(16 * z)), max(5, int(9 * z))
-            pygame.draw.ellipse(self.screen, (150, 110, 70), (x - w, y - h // 2, 2 * w, h + 2))
-            pygame.draw.ellipse(self.screen, (40, 28, 20), (x - w // 2, y - h // 4, w, h // 2 + 2))
-            if bau["spieler"] != -1 and self.zeigeSpieler:
-                pygame.draw.circle(self.screen, FARBENSPIELER[bau["spieler"]], (x + w, y - h // 2), max(2, int(2 * z)))
-            if tuple(map(int, bau["pos"])) in versteckt:
-                for dx in (-0.35, 0.35):  # Augen im Loch
-                    ex = int(x + dx * w)
-                    pygame.draw.circle(self.screen, (255, 255, 230), (ex, y), max(2, int(2.2 * z)))
-                    pygame.draw.circle(self.screen, (20, 20, 20), (ex, y), max(1, int(1.1 * z)))
+            geschafft, ziel["stand"] = ziel["pruefen"](self.game, self.points)
+            if zaehlen and geschafft and (letzte or not ziel["ende"]):
+                ziel["erreicht"] = True
+                self.melden("Ziel erreicht: %s" % ziel["text"], (255, 220, 120))
+                toene.spielen("freischalten")
+        artenbuch.sterneSetzen(self.herausforderung["id"], sum(z["erreicht"] for z in self.ziele))
+        return letzte or all(z["erreicht"] for z in self.ziele) and not self.herausforderung.get("bisZumSchluss")
 
-    def herdenZeichnen(self, sichtbreite):
-        jetzt = pygame.time.get_ticks()
-        t = jetzt / 1000
-        z = self.zoomfaktor
-        gesehen = set()
-        self.baueZeichnen(sichtbreite)
-        for obj in self.gameInfo:
-            desc = self.getDesc(obj)
-            fliegt = self.isFlying(obj)
-            img = self.workingImages[desc + ("FLG" if fliegt else "")]
-            x, y = self.getScreenPos(self.getPos(obj))
-            herdenId = self.getId(obj)
-            phase = t * 9 + herdenId * 1.7
-            if self.singleplayer:
-                bewegt = obj.getRealSpeed() > 0.5
-                schwimmt = obj.basestats["Swim"] >= 2 and desc != "Frosch"
-            else:
-                bewegt, schwimmt = True, desc in ("Doktorfisch", "Hai", "Krabbe")
-            if fliegt:
-                dy = math.sin(phase * 1.4) * 2.5 * z        # Fluegelschlag
-            elif schwimmt:
-                dy = math.sin(phase * 0.5) * 1.5 * z        # sanftes Schaukeln
-            else:
-                dy = -abs(math.sin(phase)) * 2.5 * z if bewegt else 0  # Huepfen beim Laufen
-            rect = img.get_rect(center=(x, y + dy))
-            if self.singleplayer and obj.istVersteckt():
-                rect = rect.move(-100000, 0)  # im Bau: nur die Augen sind zu sehen (baueZeichnen)
-            if rect.colliderect((0, 0, sichtbreite, HOEHE)):
-                self.screen.blit(img, rect)
-                self.gesTiere += self.getAnzahl(obj)
-                if self.getPlayer(obj) != -1 and self.zeigeSpieler:
-                    pygame.draw.circle(self.screen, FARBENSPIELER[self.getPlayer(obj)], (x, int(y + dy)), int(3 * z))
-            # Geburten, Tode, Fressen -> kleine Partikel (nur Singleplayer kennt die Herden genau)
-            if self.singleplayer and hasattr(self, "herdenZuletzt"):
-                gesehen.add(herdenId)
-                pos = self.getPos(obj)
-                groesse = self.getAnzahl(obj)
-                vorher = self.herdenZuletzt.get(herdenId)
-                if vorher is not None and jetzt - vorher[2] > 900:
-                    if groesse > vorher[0]:
-                        self.partikel.append({"typ": "herz", "pos": pos, "start": jetzt})
-                        vorher = (groesse, pos, jetzt)
-                    elif groesse < vorher[0]:
-                        self.partikel.append({"typ": "rauch", "pos": pos, "start": jetzt})
-                        vorher = (groesse, pos, jetzt)
-                if obj.basestats["HerbiV"] and obj.speedMultEssen < 1 and random.random() < 0.015:
-                    self.partikel.append({"typ": "kruemel", "pos": pos, "start": jetzt})
-                self.herdenZuletzt[herdenId] = (groesse, pos, vorher[2] if vorher else jetzt)
-        if self.singleplayer and hasattr(self, "herdenZuletzt"):
-            for herdenId in list(self.herdenZuletzt):
-                if herdenId not in gesehen:  # Herde verschwunden: Rauchwolke
-                    self.partikel.append({"typ": "rauch", "pos": self.herdenZuletzt[herdenId][1], "start": jetzt, "gross": True})
-                    del self.herdenZuletzt[herdenId]
-        self.partikelZeichnen(jetzt)
+    def zieleZeichnen(self, rect):
+        """Name und Ziele der Herausforderung (im Rundenbericht)."""
+        self.screen.blit(FONT3B.render(self.herausforderung["name"], 1, TINTE), rect.topleft)
+        y = rect.top + 27
+        for ziel in self.ziele:
+            self.stern((rect.left + 11, y + 11), 11, ziel["erreicht"])
+            for n, zeile in enumerate(umbrechen("%s (%s)" % (ziel["text"], "geschafft" if ziel["erreicht"] else ziel["stand"]),
+                                                FONT4, rect.width - 34)):
+                self.screen.blit(FONT4.render(zeile, 1, (60, 130, 60) if ziel["erreicht"] else TINTE), (rect.left + 32, y + 2 + 17 * n))
+            y += 8 + 17 * (n + 1)
+        tipp = umbrechen(self.herausforderung["tipp"], FONT4, rect.width)
+        if y + 17 * len(tipp) < rect.bottom + 6:  # ganz oder gar nicht
+            for zeile in tipp:
+                self.screen.blit(FONT4.render(zeile, 1, (130, 100, 60)), (rect.left, y + 2))
+                y += 17
 
-    def partikelZeichnen(self, jetzt):
-        dauer = {"herz": 1200, "rauch": 900, "kruemel": 600}
-        self.partikel = [p for p in self.partikel[-300:] if jetzt - p["start"] < dauer[p["typ"]]]
-        z = self.zoomfaktor
-        for p in self.partikel:
-            f = (jetzt - p["start"]) / dauer[p["typ"]]
-            x, y = self.getScreenPos(p["pos"])
-            alpha = int(255 * (1 - f))
-            if p["typ"] == "herz":
-                r = max(2, int(3 * z))
-                hy = int(y - 10 * z - 22 * z * f)
-                schicht = pygame.Surface((4 * r + 2, 4 * r + 2), pygame.SRCALPHA)
-                pygame.draw.circle(schicht, (240, 90, 120, alpha), (r, r), r)
-                pygame.draw.circle(schicht, (240, 90, 120, alpha), (3 * r, r), r)
-                pygame.draw.polygon(schicht, (240, 90, 120, alpha), [(0, r + 1), (4 * r, r + 1), (2 * r, 4 * r)])
-                self.screen.blit(schicht, (x - 2 * r, hy - r))
-            elif p["typ"] == "rauch":
-                r = int((4 + (10 if p.get("gross") else 6) * f) * z) + 1
-                schicht = pygame.Surface((2 * r + 2, 2 * r + 2), pygame.SRCALPHA)
-                pygame.draw.circle(schicht, (180, 175, 170, alpha // 2), (r + 1, r + 1), r)
-                self.screen.blit(schicht, (x - r, int(y - 6 * z * f) - r))
-            else:
-                for k in range(3):
-                    pygame.draw.circle(self.screen, (120, 170, 70), (int(x + (k - 1) * 4 * z), int(y + 4 * z + 8 * z * f)), max(1, int(z)))
+    def zielPanel(self, y, grenze):
+        """Ziele in der Seitenleiste, bei "Erste Schritte" darunter der naechste Hinweis."""
+        breite = BREITE - BARBREITE - 48
+        texte = []
+        offen = next((n for n, z in enumerate(self.ziele) if not z["erreicht"]), len(self.ziele))
+        for ziel in self.ziele[:offen + 1] if self.gefuehrt() else self.ziele:  # beim Lernen ein Ziel nach dem anderen
+            texte.append((ziel, umbrechen(ziel["text"], FONT4, breite - 26)))
+        hoehe = 14 + sum(17 * (len(t) + 1) + 6 for _, t in texte)
+        if y + hoehe > grenze:  # wenig Platz: nur Sterne und Zwischenstand
+            texte = [(ziel, []) for ziel, _ in texte]
+            hoehe = 14 + 23 * len(texte)
+        if y + hoehe > grenze:
+            return y
+        box = self.leistenPanel(y, hoehe)
+        zy = box.top + 8
+        for ziel, zeilen in texte:
+            self.stern((box.left + 21, zy + 10), 10, ziel["erreicht"])
+            for zeile in zeilen:
+                self.screen.blit(FONT4.render(zeile, 1, TINTE), (box.left + 38, zy))
+                zy += 17
+            self.screen.blit(FONT4.render("geschafft" if ziel["erreicht"] else ziel["stand"], 1,
+                                          (60, 140, 60) if ziel["erreicht"] else (150, 110, 80)), (box.left + 38, zy))
+            zy += 23
+        return box.bottom + 10

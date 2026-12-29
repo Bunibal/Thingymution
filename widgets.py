@@ -4,7 +4,7 @@ from Bildermusicsounds import *
 # Widget-Klassen
 class ButtonNormal:
     def __init__(self, pos, label):
-        self.font = FONT1
+        self.font = FONT1 if FONT1.size(label)[0] < GROESSEBUTTONS - 30 else FONT2B
         self.pos, self.label = pos, label
         self.rect = pygame.rect.Rect(self.pos, (GROESSEBUTTONS, GROESSEBUTTONS // 5))
         self.text = self.font.render(self.label, 1, TINTE)

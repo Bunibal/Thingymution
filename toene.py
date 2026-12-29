@@ -29,7 +29,3 @@ def spielen(name, lautstaerke=1.0):
         ton.set_volume(staerke)
         ton.play()
 
-
-def musikLautstaerke():
-    if pygame.mixer.get_init():
-        pygame.mixer.music.set_volume(einstellungen.werte["musik"] / 100)

@@ -76,6 +76,7 @@ def main():
     speichern("kaelte", mischen((0, wind), *[(0.2 * i, 0.4 * ton(f, 0.6, "glocke", kurve=5)) for i, f in enumerate((1568, 1319, 1175, 988))]), 0.6)
     speichern("zug", mischen((0, ton(784, 0.7, "glocke", kurve=4)), (0.12, 0.7 * ton(1175, 0.6, "glocke", kurve=4))), 0.6)
     speichern("freischalten", mischen((0, ton(523, 0.25, kurve=6)), (0.1, ton(784, 0.35, kurve=5))), 0.6)
+    speichern("unterart", mischen(*[(0.09 * i, ton(f, 0.7, "glocke", kurve=4)) for i, f in enumerate((523, 784, 988, 1175, 1568))]), 0.6)
     speichern("fehler", ton(140, 0.25, "rechteck", kurve=6), 0.4)
     speichern("sieg", mischen(*[(0.14 * i, ton(f, 0.5 if i < 3 else 0.9, "glocke", kurve=3)) for i, f in enumerate((523, 659, 784, 1047))]), 0.7)
     speichern("niederlage", mischen(*[(0.22 * i, ton(f, 0.6 if i < 2 else 1.0, "sinus", kurve=3)) for i, f in enumerate((392, 349, 294))]), 0.6)

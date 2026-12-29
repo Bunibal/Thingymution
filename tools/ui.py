@@ -33,6 +33,15 @@ CARDS = {  # file name: (title, category, art key)
     "cardeel": ("Aal", "water", "eel"),
     "cardshark": ("Hai", "water", "shark"),
     "cardfrog": ("Frosch", "water", "frog"),
+    "cardbee": ("Biene", "air", "bee"),
+    "cardvulture": ("Geier", "air", "vultureflying"),
+    "cardbear": ("Bär", "land", "bear"),
+    "cardbeaver": ("Biber", "water", "beaver"),
+    "cardevolution": ("Evolutionsschub", "mutation", "icon:evolution"),
+    "cardgeneflow": ("Genfluss", "mutation", "icon:geneflow"),
+    "cardrain": ("Regenzeit", "event", "icon:rain"),
+    "cardreserve": ("Schutzgebiet", "event", "icon:reserve"),
+    "cardplague": ("Seuche", "event", "icon:plague"),
     "cardgetfast": ("Tempo", "mutation", "icon:getfast"),
     "cardfitnessboost": ("Fitness", "mutation", "icon:fitnessboost"),
     "cardpowerboost": ("Kraft", "mutation", "icon:powerboost"),
@@ -174,11 +183,7 @@ def menu_background(sprites):
             c.circle(x + ox, y + oy, 5, col)
         c.circle(x, y, 3.5, (250, 196, 70))
 
-    for name, x, y, w in (("fox", 1480, 950, 150), ("rabbit", 1680, 975, 120), ("goat", 1820, 940, 150),
-                          ("mouse", 240, 990, 100), ("slug", 400, 1010, 150), ("bug", 1290, 1020, 90),
-                          ("singvogelflying", 1260, 340, 90), ("falconflying", 560, 330, 120)):
-        c.paste(sprites[name], x, y, w)
-
+    # (die Tiere laufen im Spiel lebendig durchs Bild, siehe menues.py)
     title = "Thingymution"
     c.text(W / 2 + 6, 132 + 8, title, 130, (0, 0, 0, 60))
     c.text(W / 2, 132, title, 130, (255, 190, 92), stroke=8, stroke_fill=INK)
