@@ -6,6 +6,7 @@ import sys
 import einstellungen
 import ereignisse
 import speicher
+import musik
 import toene
 from anzeige import AnzeigeMixin
 from bots import CHARAKTERE, eingriffeDerBots, erstelleBot
@@ -17,26 +18,20 @@ from menues import MenueMixin
 from network import *
 from oekoansicht import OekoMixin
 from skilltreeclass import *
+from einfuehrung import EinfuehrungMixin
 from welt import WeltMixin
 from widgets import *
 from zug import ZugMixin, todesgrund
 
-SONG_END = pygame.USEREVENT + 1
 TIERSTARTPOP.update({art: klasse.basestats["Startpop"] for art, klasse in TIERE.items()})
-
-
-def naechsterSong():
-    if music:
-        pygame.mixer.music.load(random.choice(music))
-        toene.musikLautstaerke()
-        pygame.mixer.music.play()
 
 
 # Klasse die alles ausfuehrt###############################################################
 # Die Teile liegen in eigenen Dateien: menues.py (Menues), zug.py (dein Zug), anzeige.py (Leiste und Infofenster),
 # darstellung.py (Insel und Tiere zeichnen), oekoansicht.py (Nahrungsnetz, Bestaende, Index), welt.py (Ticker, Auftraege)
 
-class Execute(MenueMixin, WeltMixin, DarstellungMixin, OekoMixin, AnzeigeMixin, ZugMixin, EingriffMixin, EntscheidungMixin):
+class Execute(MenueMixin, WeltMixin, DarstellungMixin, OekoMixin, AnzeigeMixin, ZugMixin, EingriffMixin, EntscheidungMixin,
+              EinfuehrungMixin):
     def __init__(self, screen, images):
         self.origImages = images
         self.tierbilder = Tierbilder(images)
@@ -58,9 +53,7 @@ class Execute(MenueMixin, WeltMixin, DarstellungMixin, OekoMixin, AnzeigeMixin, 
         self.steckbriefSpaeter = None
 
         # Muss als letztes stehen
-        naechsterSong()
-        if music:
-            pygame.mixer.music.set_endevent(SONG_END)
+        musik.starten()
         self.menu()
 
     def zeigeText(self, text):
@@ -152,6 +145,7 @@ class Execute(MenueMixin, WeltMixin, DarstellungMixin, OekoMixin, AnzeigeMixin, 
         self.weltStart(neu=stand is None)  # Wildtiere, Geheimauftraege, Ticker, Partikel
         self.darstellungStart()
         self.eingriffStart()
+        self.einfuehrungStart()
         self.bestandMerken()
         if stand is not None:
             speicher.einsetzen(self, stand)
@@ -289,7 +283,7 @@ class Execute(MenueMixin, WeltMixin, DarstellungMixin, OekoMixin, AnzeigeMixin, 
                 self.tempoSetzen(0)
             elif event.key in (pygame.K_1, pygame.K_2, pygame.K_3) and self.singleplayer:
                 self.tempoSetzen(event.key - pygame.K_0)
-            elif self.singleplayer and not self.gameover and not self.inskilltree:
+            elif self.singleplayer and not self.gameover and not self.inskilltree and self.sichtbar("eingriffe"):
                 self.eingriffTaste(event.key)
             self.gemeinsameTaste(event)
         elif event.type == pygame.KEYUP:
@@ -327,7 +321,7 @@ class Execute(MenueMixin, WeltMixin, DarstellungMixin, OekoMixin, AnzeigeMixin, 
             pass
         elif links and self.singleplayer and any(r.collidepoint(event.pos) for r in self.tempoRects()):
             self.tempoSetzen(next(n for n, r in enumerate(self.tempoRects()) if r.collidepoint(event.pos)))
-        elif links and self.singleplayer and self.eingriffKlick(event.pos):
+        elif links and self.singleplayer and self.sichtbar("eingriffe") and self.eingriffKlick(event.pos):
             pass
         elif links and self.minikarteKlick(event.pos):
             pass
@@ -360,6 +354,8 @@ class Execute(MenueMixin, WeltMixin, DarstellungMixin, OekoMixin, AnzeigeMixin, 
             return
         if event.key == pygame.K_k and not self.singleplayer:
             self.killserver()
+        elif event.key == pygame.K_m:
+            musik.naechstes()
         elif event.key == pygame.K_c:
             self.zeigeSpieler = not self.zeigeSpieler
         elif event.key == pygame.K_s:
@@ -408,7 +404,8 @@ class Execute(MenueMixin, WeltMixin, DarstellungMixin, OekoMixin, AnzeigeMixin, 
             if self.singleplayer:
                 if not self.gameover:
                     self.saisonAnzeige(BARBREITE)
-                    self.eingriffeZeichnen()
+                    if self.sichtbar("eingriffe"):
+                        self.eingriffeZeichnen()
                 self.tickerZeichnen(BARBREITE)
                 self.tempoZeichnen()
             if self.zeigeStats:
@@ -416,13 +413,16 @@ class Execute(MenueMixin, WeltMixin, DarstellungMixin, OekoMixin, AnzeigeMixin, 
             self.zoomKnoepfeZeichnen()
             self.minikarteZeichnen()
             if self.ansicht is None:
-                self.lehrerZeichnen()
+                if self.singleplayer:
+                    self.lehrerZeichnen()
             if self.singleplayer and not self.gameover and self.ausgewaehlteHerde() is None and not self.zeigeStats:
                 self.bannerZeichnen()  # wartet, solange an dieser Stelle ein Fenster offen ist
         self.ansichtZeichnen()
         self.leisteZeichnen()
         if self.steckbriefSpaeter:
             self.tierSteckbrief(*self.steckbriefSpaeter)
+        if self.singleplayer:
+            self.pfeilZeichnen()
         if self.gameover:
             self.endgamescreen()
         pygame.display.flip()
@@ -456,8 +456,8 @@ class Execute(MenueMixin, WeltMixin, DarstellungMixin, OekoMixin, AnzeigeMixin, 
         if event.type == pygame.QUIT:
             pygame.quit()
             sys.exit()
-        elif event.type == SONG_END:
-            naechsterSong()
+        else:
+            musik.ereignis(event)
 
     def zoomGrenzen(self, breite):
         # ganz heraus: die Insel passt zweimal ins Bild (halb so gross wie "passt genau"); ganz hinein: 4-fach

@@ -4,7 +4,9 @@ Execute (client.py) erbt von ZugMixin. Der Zug hat drei Phasen (self.phase):
 import math
 import random
 
+import einstellungen
 import ereignisse
+import musik
 import speicher
 import toene
 import wege
@@ -72,6 +74,13 @@ class ZugMixin:
         self.verschieben = False
         self.auswahlErlaubt = False
         self.entscheidungStart()
+        if self.singleplayer:
+            musik.stimmung(self.game.jahreszeitIndex())
+            if not self.sichtbar("steine"):  # gefuehrte Partie: am Anfang gibt es einfach drei passende Karten
+                self.karten = self.fuehrungsHand()
+                self.kartenAnordnen(self.karten)
+                self.kartenStart = pygame.time.get_ticks()
+                self.phase = "wahl"
         while self.zugpause:
             self.uhr.tick(BILDRATE)
             if not self.singleplayer:
@@ -131,18 +140,20 @@ class ZugMixin:
             self.kartenHinweis(karte)
         if self.mutationWahl is not None:
             self.mutationWahlZeichnen()
-        if not self.inskilltree and self.ansicht is None:
-            self.lehrerZeichnen()
         self.ansichtZeichnen()
         if self.inskilltree:
             self.testsktr.zeichnen(self.screen, self.freigeschaltet, self.skilltreePoints, self.mauspos, self.herdenMitMutation())
         self.leisteZeichnen(imZug=True)
+        if self.singleplayer and self.ansicht is None and (not self.inskilltree or self.gefuehrt()):
+            self.lehrerZeichnen()
         endTurnButton, nextCardButton = self.zugKnoepfe()
         if self.phase == "spielen":
             self.knopf(nextCardButton, "Karte zurück" if self.kartenGenutzt == 0 else "Karte fertig")
         self.knopf(endTurnButton, "Wirklich beenden?" if pygame.time.get_ticks() < self.beendenBis else "Zug beenden")
         if self.rueckgaengigMoeglich():
             self.knopf(self.zurueckKnopf(), "Rückgängig" if HOEHE < 800 else "Rückgängig (Z)")
+        if self.singleplayer:
+            self.pfeilZeichnen()
 
     def zugEreignis(self, event):
         self.standardHandling(event)
@@ -258,6 +269,8 @@ class ZugMixin:
                 moeglich = [k for kat in KARTEN_VORHANDEN.values() for k in kat if getattr(k, "art", None) in arten]
                 stelle = next(i for i, k in enumerate(karten) if not any(getattr(k, "art", None) in w for w in wuensche))
                 karten[stelle] = random.choice(moeglich)()
+        if self.gefuehrt() and self.freigeschaltet and not any(k.type == "Mutiere" for k in karten):
+            karten[-1] = Mutate()  # gerade erst freigeschaltet: die Karte dazu soll nicht auf sich warten lassen
         if not any(t.player == 0 for t in self.game.livingThings):
             tierkarten = [k for k in karten if k.type in TIERKARTEN]
             for n in range(2 - len(tierkarten)):
@@ -267,7 +280,7 @@ class ZugMixin:
 
     def wunschkarten(self):
         """In der gefuehrten Partie kommt sicher, worum die Anleitung bittet: erst Pflanzenfresser, dann Jaeger dazu."""
-        if not (self.herausforderung and self.herausforderung.get("anleitung")):
+        if not self.gefuehrt():
             return []
         eigene = {t.desc for t in self.game.livingThings if t.player == 0}
         grasfresser = [a for a in eigene if ARTSTATS[a]["HerbiV"]]
@@ -497,7 +510,7 @@ class ZugMixin:
     # ---------------------------------------------------------------- Phase 2: Karte waehlen
     def kartenAnordnen(self, karten):
         """Karten in 2 Reihen mittig, so gross wie der Bildschirm erlaubt."""
-        oben = 190 if self.herausforderung and self.herausforderung.get("anleitung") else 120  # Platz fuer die Hinweise
+        oben = 190 if self.gefuehrt() or "wahl" not in einstellungen.werte["gesehen"] else 120  # Platz fuer die Hinweise
         bereich = pygame.Rect(30, oben, BARBREITE - 60, HOEHE - 110 - oben)
         spalten = 3
         reihen = (len(karten) + spalten - 1) // spalten

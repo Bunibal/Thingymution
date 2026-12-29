@@ -56,9 +56,11 @@ class AnzeigeMixin:
     def leisteKlick(self, pos):
         """True, wenn der Klick einem Knopf der Leiste galt."""
         if self.baumKnopf.collidepoint(pos):
+            if self.singleplayer and not self.sichtbar("baum"):
+                return True
             self.inskilltree = not self.inskilltree
             self.ansicht = None
-        elif self.singleplayer and (self.netzKnopf.collidepoint(pos) or self.bestandKnopf.collidepoint(pos)):
+        elif self.singleplayer and any(knopf.collidepoint(pos) and self.sichtbar(teil) for knopf, teil in ((self.netzKnopf, "netz"), (self.bestandKnopf, "bestand"))):
             ziel = "netz" if self.netzKnopf.collidepoint(pos) else "bestand"
             self.ansicht = None if self.ansicht == ziel else ziel
             self.inskilltree = False
@@ -99,9 +101,11 @@ class AnzeigeMixin:
     def leisteZeichnen(self, imZug=False):
         self.screen.blit(bar, (BARBREITE, 0))
         punkte = self.skilltreePoints
-        knopf = self.leistenKnopf(self.baumKnopf, "Zurück" if self.inskilltree else "Mutationsbaum", self.inskilltree,
-                                  rand=56 if punkte else 20)
-        if punkte:  # Zahl der unverbrauchten Mutationspunkte
+        baum = not self.singleplayer or self.sichtbar("baum")
+        if baum:
+            knopf = self.leistenKnopf(self.baumKnopf, "Zurück" if self.inskilltree else "Mutationsbaum", self.inskilltree,
+                                      rand=56 if punkte else 20)
+        if punkte and baum:  # Zahl der unverbrauchten Mutationspunkte
             mitte = (knopf.right - 24, knopf.centery)
             pygame.draw.circle(self.screen, (240, 190, 60), mitte, 14)
             pygame.draw.circle(self.screen, TINTE, mitte, 14, 2)
@@ -110,20 +114,23 @@ class AnzeigeMixin:
         if not self.singleplayer:
             self.punktePanel(self.leisteOben - 40, ["Spieler %i" % (p + 1) for p in range(self.playerCount)])
             return
-        self.leistenKnopf(self.netzKnopf, "Netz", self.ansicht == "netz", (FONT3B, FONT4))
-        self.leistenKnopf(self.bestandKnopf, "Bestände", self.ansicht == "bestand", (FONT3B, FONT4))
+        if self.sichtbar("netz"):
+            self.leistenKnopf(self.netzKnopf, "Netz", self.ansicht == "netz", (FONT3B, FONT4))
+        if self.sichtbar("bestand"):
+            self.leistenKnopf(self.bestandKnopf, "Bestände", self.ansicht == "bestand", (FONT3B, FONT4))
         if self.tierKnoepfe:
             self.tierKnoepfeZeichnen()
         y = self.leisteOben
         grenze = HOEHE - ((184 if HOEHE >= 800 and self.rueckgaengigMoeglich() and self.phase == "spielen" else 130) if imZug else 14)
         if self.bots:
             y = self.punktePanel(y, ["Du"] + [bot.kurz for bot in self.bots]) + 10
-        y = self.indexZeichnen(y) + 10
+        if self.sichtbar("index"):
+            y = self.indexZeichnen(y) + 10
         if self.herausforderung:
             y = self.zielPanel(y, grenze)
         elif self.bots:
             y = self.auftragPanel(y, grenze)
-        if not imZug:
+        if not imZug and self.sichtbar("bestand"):
             self.hilfeZeichnen(y, grenze)
         for zeile, p in self.spielerZeilen:
             if zeile.collidepoint(self.mauspos) and not self.gameover:
@@ -254,7 +261,7 @@ class AnzeigeMixin:
 
     def hilfeZeichnen(self, y, grenze):
         zeilen = ["Leertaste: Pause", "1 bis 3: Tempo, S: Zahlen", "Q W E: Eingriffe", "Name anklicken: nur diese",
-                  "Zoom: Mausrad, + -" if einstellungen.werte["mausrad_zoomt"] else "Zoom: Strg/Cmd+Rad", "Esc: Menü"]
+                  "Zoom: Mausrad, + -" if einstellungen.werte["mausrad_zoomt"] else "Zoom: Strg/Cmd+Rad", "M: Lied, Esc: Menü"]
         if y + 20 * len(zeilen) > grenze:
             return
         for n, zeile in enumerate(zeilen):

@@ -70,7 +70,7 @@ class OekoMixin:
     def indexZeichnen(self, oben):
         """Oekosystem-Index: Bogen mit Zahl, darunter die vier Teile. Gibt die untere Kante zurueck."""
         o = self.game.oekosystem(0)
-        box = self.leistenPanel(oben, 210)
+        box = self.indexKasten = self.leistenPanel(oben, 210)
         weg = self.game.wege.get(0)
         titel = weg or "Dein Ökosystem"
         t = passend(titel, box.width - 20, FONT3B, FONT4).render(titel, 1, TINTE)
@@ -375,8 +375,8 @@ class OekoMixin:
             return
         ein = min(1, t * 9, (1 - t) * 9)
         oben = 64 if BARBREITE >= 1400 else 150  # sonst unter dem Thermometer
-        if self.herausforderung and self.herausforderung.get("anleitung"):
-            oben = getattr(self, "lehrerUnten", oben) + 8
+        if getattr(self, "lehrerUnten", None):
+            oben = self.lehrerUnten + 8
         titel = FONT2B.render(b["titel"], 1, TINTE)
         text = FONT3.render(b["text"], 1, (110, 90, 74))
         box = pygame.Rect(0, 0, max(titel.get_width(), text.get_width()) + 130, 88)

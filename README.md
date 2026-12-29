@@ -14,7 +14,7 @@ The main menu (the game itself is in German):
 
 - **Weiterspielen**: continues the last solo match. It is saved at the start of every turn (`spielstand.pickle`).
 - **Neues Spiel**: small, big or random island, 0 (sandbox: time runs freely, cards come at the press of a button, and you can trigger disasters and remove herds) to 3 computer opponents, four strengths or a mix.
-- **Herausforderungen**: eight solo scenarios with three stars each. *Erste Schritte* is a guided tutorial.
+- **Herausforderungen**: eight solo scenarios with three stars each. *Erste Schritte* is a guided tutorial (also in the main menu until you have played it): one new thing per round, and an arrow shows where to click. Normal matches explain each thing once, the first time it comes up; Optionen can show those hints again (`einfuehrung.py`).
 - **Artenbuch**: every subspecies you ever evolved, 180 to discover (saved in `artenbuch.json`).
 - **Mehrspieler**: start `python server.py 1` on one machine (`0` = big island, `1` = small) and connect to its IP. Only for people you trust on your own network. It is the basic game: no interventions, index display or events.
 - **Anleitung** (rules, 8 pages) and **Optionen** (volume, speed, scroll wheel; saved in `einstellungen.json`).
@@ -107,3 +107,5 @@ Everything in `resources/` (island maps + Tiled `.tmx` terrain, animal sprites, 
 ```
 
 Sound effects (`resources/sfx/`) are synthesized too: `.venv/bin/python tools/sfx.py`. Change the `seed` in `tools/generate_assets.py` for different islands. Any extra `.mp3`/`.ogg`/`.wav` you drop into `resources/` is added to the music playlist.
+
+The music follows the seasons (`musik.py`): two pieces per season (`resources/musik/`, composed in `tools/lieder.py`) plus the general ones. No piece comes back before all others that fit have played, and between two pieces you only hear the island (`resources/natur/`). **M** skips to another piece; music and nature sounds have their own volume in Optionen.

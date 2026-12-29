@@ -5,3 +5,7 @@ hush_hamlet.mp3       "Hush Hamlet"      by Zane Little Music   CC0   https://op
 hot_springs_town.ogg  "Hot Springs Town" by Kistol              CC0   https://opengameart.org/content/hot-springs-town
 homely_arcade.ogg     "Homely Arcade"    by Spring Spring       OGA-BY 3.0 (credit required)
                                                                        https://opengameart.org/content/homely-arcade
+
+musik/*.ogg           Eight season pieces composed for this game with tools/lieder.py. Rendered with the FluidR3 GM
+                      SoundFont by Frank Wen (MIT licence).
+natur/*.ogg           Surf, wind, birds and crickets, synthesized with tools/natur.py.

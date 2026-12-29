@@ -8,11 +8,9 @@ import pygame
 import artenbuch
 import auftraege
 import ereignisse
-import herausforderungen
 import toene
 from Bildermusicsounds import *
 from gameconstants import *
-from oekoansicht import panel
 from skilltreeclass import umbrechen
 from terrainstats import *
 
@@ -178,7 +176,7 @@ class WeltMixin:
     def vorhersageZeichnen(self, ueber):
         """Kleines Schild unter der Jahreszeit: welches Inselereignis steht bevor?"""
         naechstes = ereignisse.vorhersage(self.game)
-        if naechstes is None or (self.herausforderung and self.herausforderung.get("anleitung")) or self.phase in ("steine", "wahl", "entscheidung") and self.zugpause:
+        if naechstes is None or self.gefuehrt() or self.phase in ("steine", "wahl", "entscheidung") and self.zugpause:
             return  # beim Steinelegen steht die Vorhersage im Rundenbericht
         name, in_runden = naechstes
         text = FONT3B.render("%s: %s" % ("Gleich" if in_runden == 0 else "Nächste Runde", name), 1, TINTE)
@@ -245,7 +243,8 @@ class WeltMixin:
         """Ziele in der Seitenleiste, bei "Erste Schritte" darunter der naechste Hinweis."""
         breite = BREITE - BARBREITE - 48
         texte = []
-        for ziel in self.ziele:
+        offen = next((n for n, z in enumerate(self.ziele) if not z["erreicht"]), len(self.ziele))
+        for ziel in self.ziele[:offen + 1] if self.gefuehrt() else self.ziele:  # beim Lernen ein Ziel nach dem anderen
             texte.append((ziel, umbrechen(ziel["text"], FONT4, breite - 26)))
         hoehe = 14 + sum(17 * (len(t) + 1) + 6 for _, t in texte)
         if y + hoehe > grenze:  # wenig Platz: nur Sterne und Zwischenstand
@@ -264,23 +263,3 @@ class WeltMixin:
                                           (60, 140, 60) if ziel["erreicht"] else (150, 110, 80)), (box.left + 38, zy))
             zy += 23
         return box.bottom + 10
-
-    def lehrerZeichnen(self):
-        """Sprechblase mit dem naechsten Schritt (nur in der gefuehrten Herausforderung)."""
-        if not (self.herausforderung and self.herausforderung.get("anleitung")) or self.gameover:
-            return
-        schmal = self.ausgewaehlteHerde() is not None  # rechts steht dann das Infofenster der Herde
-        oben = self.zugpause and HOEHE < 800 and self.phase != "spielen"  # wenig Platz: anstelle des Schilds mit der Jahreszeit
-        breite = min(780, BARBREITE - 160) if oben else min(560, BARBREITE - 500) if schmal else 560
-        zeilen = umbrechen(herausforderungen.lehrerText(self), FONT3, breite)
-        box = pygame.Rect(0, 0, breite + 100, 22 + 23 * len(zeilen))
-        platz = self.zugpause and self.phase != "spielen" or BARBREITE >= 1400  # sonst steht links oben das Thermometer im Weg
-        box.midtop = (BARBREITE // 2, 3) if oben else (BARBREITE // 2 + 40, 60 if platz else 150)
-        if schmal:
-            box.right = BARBREITE - 390
-        self.lehrerUnten = box.bottom
-        panel(self.screen, box, fuellung=(255, 248, 214), rand=(214, 150, 60), radius=18)
-        bild = self.tierbilder.holen("Kaninchen", False, None, 54, False)
-        self.screen.blit(bild, bild.get_rect(center=(box.left + 40, box.centery + 3 * math.sin(pygame.time.get_ticks() / 300))))
-        for n, zeile in enumerate(zeilen):
-            self.screen.blit(FONT3.render(zeile, 1, TINTE), (box.left + 82, box.top + 10 + 23 * n))

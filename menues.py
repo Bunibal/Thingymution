@@ -11,6 +11,7 @@ import einstellungen
 import herausforderungen
 import oekologie
 import speicher
+import musik
 import toene
 from Bildermusicsounds import *
 from gameconstants import FPSMENU
@@ -129,12 +130,18 @@ class MenueMixin:
             self.screen.blit(t, t.get_rect(midtop=(rect.centerx, rect.top + 16)))
 
     # ---------------------------------------------------------------- Hauptmenue
+    def ersteSchritte(self):
+        if self.darfUeberschreiben():
+            self.startSinglePlayerGame(1, (), herausforderungen.nachId("start"))
+
     def menu(self):
-        alle = [("Weiterspielen", self.weiterspielen), ("Neues Spiel", self.neuesSpielMenu), ("Herausforderungen", self.herausforderungsMenu),
+        alle = [("Weiterspielen", self.weiterspielen), ("Erste Schritte", self.ersteSchritte), ("Neues Spiel", self.neuesSpielMenu), ("Herausforderungen", self.herausforderungsMenu),
                      ("Artenbuch", self.artenbuchMenu), ("Mehrspieler", self.ipmenu), ("Anleitung", self.anleitung),
                      ("Optionen", self.optionenMenu), ("Beenden", None)]
         while True:
-            eintraege = alle if speicher.vorhanden() else alle[1:]
+            musik.stimmung(None)
+            neu = not artenbuch.stand["sterne"].get("start")  # wer die gefuehrte Partie kennt, findet sie unter Herausforderungen
+            eintraege = [e for e in alle if (e[0] != "Weiterspielen" or speicher.vorhanden()) and (e[0] != "Erste Schritte" or neu)]
             abstand = min(82, (HOEHE - 130) // len(eintraege))
             oben = max(20, HOEHE // 2 - abstand * len(eintraege) // 2 + 30)
             knoepfe = [ButtonNormal((max(30, BREITE // 20), oben + abstand * i), name) for i, (name, _) in enumerate(eintraege)]
@@ -142,8 +149,15 @@ class MenueMixin:
             while wahl is None:
                 self.uhr.tick(FPSMENU)
                 self.menueHintergrund()
-                for knopf in knoepfe:
+                for knopf, (name, _) in zip(knoepfe, eintraege):
                     knopf.blitButton(self.screen)
+                    if name == "Erste Schritte":  # Schild fuer alle, die zum ersten Mal hier sind
+                        t = FONT3B.render("Neu hier? Dann fang damit an!", 1, TINTE)
+                        schild = t.get_rect(midleft=(knopf.rect.right + 34 + 5 * math.sin(pygame.time.get_ticks() / 250), knopf.rect.centery)).inflate(28, 14)
+                        pygame.draw.polygon(self.screen, TINTE, [(schild.left - 15, schild.centery), (schild.left + 4, schild.top + 5), (schild.left + 4, schild.bottom - 5)])
+                        pygame.draw.rect(self.screen, (255, 214, 110), schild, border_radius=14)
+                        pygame.draw.rect(self.screen, TINTE, schild, 3, border_radius=14)
+                        self.screen.blit(t, t.get_rect(center=schild.center))
                 pygame.display.flip()
                 for event in pygame.event.get():
                     self.standardHandling(event)
@@ -166,7 +180,7 @@ class MenueMixin:
                     "gegner": ["keine (Sandbox)", "1", "2", "3"], "staerke": ["Leicht", "Mittel", "Schwer", "Experte", "Gemischt"]}
         for name, werte in moeglich.items():
             if wahl.get(name) not in werte:
-                wahl[name] = {"gegner": "2", "staerke": "Mittel"}.get(name, werte[0])
+                wahl[name] = {"gegner": "1", "staerke": "Leicht"}.get(name, werte[0])
         info = {"Leicht": "Spielt drauflos. Zum Kennenlernen.", "Mittel": "Denkt mit, macht aber noch Fehler.",
                 "Schwer": "Baut gezielt ein Ökosystem auf und nutzt deine Schwächen.",
                 "Gemischt": "Jeder Gegner ist verschieden stark: Schwer, Mittel und Experte.",
@@ -542,9 +556,12 @@ class MenueMixin:
     def optionenMenu(self, hintergrund=None):
         zeilen = [("musik", "Musik", lambda v: "%i %%" % v),
                   ("effekte", "Soundeffekte", lambda v: "%i %%" % v),
+                  ("natur", "Naturgeräusche", lambda v: "%i %%" % v),
                   ("tempo", "Spieltempo", lambda v: "%ix" % v),
-                  ("mausrad_zoomt", "Mausrad / 2 Finger", lambda v: "zoomt" if v else "verschiebt")]
-        panel = pygame.Rect(0, 0, 720, 130 + 86 * len(zeilen) + 90)
+                  ("mausrad_zoomt", "Mausrad / 2 Finger", lambda v: "zoomt" if v else "verschiebt"),
+                  ("gesehen", "Hinweise", lambda v: "schon gelesen" if v else "zeigen")]
+        zh = min(86, (HOEHE - 240) // len(zeilen))
+        panel = pygame.Rect(0, 0, 720, 120 + zh * len(zeilen) + 90)
         panel.center = (BREITE // 2, HOEHE // 2)
         zurueck = ButtonNormal((BREITE // 2 - GROESSEBUTTONS // 2, panel.bottom - 80), "Zurück")
         while True:
@@ -556,8 +573,8 @@ class MenueMixin:
             self.tafel(panel, "Optionen")
             pfeile = []
             for n, (name, titel, anzeige) in enumerate(zeilen):
-                y = panel.top + 110 + 86 * n
-                box = pygame.Rect(0, 0, 640, 70)
+                y = panel.top + 90 + zh * n
+                box = pygame.Rect(0, 0, 640, zh - 12)
                 box.midtop = (BREITE // 2, y)
                 pfeile += self.auswahlZeile(box, titel, anzeige(einstellungen.werte[name]), name)
             zurueck.blitButton(self.screen)
@@ -572,8 +589,12 @@ class MenueMixin:
                         return
                     for r, name, richtung in pfeile:
                         if r.collidepoint(event.pos):
-                            einstellungen.weiter(name, richtung)
-                            toene.musikLautstaerke()
+                            if name == "gesehen":  # alle Hinweise fuer den Anfang noch einmal zeigen
+                                einstellungen.werte["gesehen"].clear()
+                                einstellungen.speichern()
+                            else:
+                                einstellungen.weiter(name, richtung)
+                            musik.lautstaerke()
                             toene.spielen("klick")
 
     # ---------------------------------------------------------------- Anleitung
