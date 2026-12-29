@@ -47,9 +47,9 @@ class ZugMixin:
     def neuerZug(self):
         toene.spielen("zug")
         self.zumMenue = False
-        if self.singleplayer:
+        if not self.online:  # sonst zaehlt der Server die Mutationspunkte, und es gibt keinen Spielstand
             speicher.sichern(self)
-        self.skilltreePoints += SKILLPUNKTEPROZUG
+            self.skilltreePoints += SKILLPUNKTEPROZUG
         self.wahlMerker = {}         # Herde -> gezogene Mutationen, damit erneutes Anklicken nichts Neues auslost
         self.stonetype = len(ZUGBUTTONS) * [0]
         self.steineOnTable = STEINEANZAHL
@@ -69,26 +69,21 @@ class ZugMixin:
         self.beendenBis = 0          # so lange gilt der zweite Klick auf "Zug beenden" als Bestaetigung
         self.auswahlId = None
         self.zugpause = True
-        if self.singleplayer:
-            self.berichtErstellen()
+        self.berichtErstellen()
         self.verschieben = False
         self.auswahlErlaubt = False
         self.entscheidungStart()
-        if self.singleplayer:
-            musik.stimmung(self.game.jahreszeitIndex())
-            if not self.sichtbar("steine"):  # gefuehrte Partie: am Anfang gibt es einfach drei passende Karten
-                self.karten = self.fuehrungsHand()
-                self.kartenAnordnen(self.karten)
-                self.kartenStart = pygame.time.get_ticks()
-                self.phase = "wahl"
+        musik.stimmung(self.game.jahreszeitIndex())
+        if not self.sichtbar("steine"):  # gefuehrte Partie: am Anfang gibt es einfach drei passende Karten
+            self.karten = self.fuehrungsHand()
+            self.kartenAnordnen(self.karten)
+            self.kartenStart = pygame.time.get_ticks()
+            self.phase = "wahl"
         while self.zugpause:
             self.uhr.tick(BILDRATE)
-            if not self.singleplayer:
-                incMsg = self.theNetwork.send(self.msg)
-                self.msg = [True]
-                self.interpretServerMsg(incMsg)
-            else:
-                self.gameInfo = self.game.livingThings
+            if self.online:
+                self.netzTakt()
+            self.gameInfo = self.game.livingThings
             self.zugZeichnen()
             if not self.inskilltree:
                 self.pfeiltasten(BARBREITE)
@@ -100,12 +95,11 @@ class ZugMixin:
 
     def zugZeichnen(self):
         self.karteZeichnen()
-        if self.singleplayer and self.phase == "spielen" and self.aktiveKarte.type in TIERKARTEN and self.tiere:
+        if self.phase == "spielen" and self.aktiveKarte.type in TIERKARTEN and self.tiere:
             self.eignungZeichnen(self.tiere[0])
         self.gesTiere = 0
         self.herdenZeichnen(BARBREITE)
-        if self.singleplayer:
-            self.himmelZeichnen(BARBREITE)
+        self.himmelZeichnen(BARBREITE)
         self.objectOnMouse = self.herdeBei(self.mauspos) if self.mauspos[0] < BARBREITE else None
         karte = self.aktiveKarte
         if self.phase == "spielen" and self.mutationWahl is None:
@@ -118,9 +112,8 @@ class ZugMixin:
             self.zoomKnoepfeZeichnen()
         if self.phase in ("spielen", "fertig"):
             self.minikarteZeichnen()
-        if self.singleplayer:
-            self.saisonAnzeige(BARBREITE)
-            self.tickerZeichnen(BARBREITE)
+        self.saisonAnzeige(BARBREITE)
+        self.tickerZeichnen(BARBREITE)
         if self.zeigeStats and self.phase == "spielen":
             self.statistikZeichnen()
         if self.phase == "steine":
@@ -144,7 +137,8 @@ class ZugMixin:
         if self.inskilltree:
             self.testsktr.zeichnen(self.screen, self.freigeschaltet, self.skilltreePoints, self.mauspos, self.herdenMitMutation())
         self.leisteZeichnen(imZug=True)
-        if self.singleplayer and self.ansicht is None and (not self.inskilltree or self.gefuehrt()):
+        self.wartenZeichnen()
+        if self.ansicht is None and (not self.inskilltree or self.gefuehrt()):
             self.lehrerZeichnen()
         endTurnButton, nextCardButton = self.zugKnoepfe()
         if self.phase == "spielen":
@@ -152,8 +146,7 @@ class ZugMixin:
         self.knopf(endTurnButton, "Wirklich beenden?" if pygame.time.get_ticks() < self.beendenBis else "Zug beenden")
         if self.rueckgaengigMoeglich():
             self.knopf(self.zurueckKnopf(), "Rückgängig" if HOEHE < 800 else "Rückgängig (Z)")
-        if self.singleplayer:
-            self.pfeilZeichnen()
+        self.pfeilZeichnen()
 
     def zugEreignis(self, event):
         self.standardHandling(event)
@@ -249,9 +242,7 @@ class ZugMixin:
 
     def handZiehen(self):
         """Zieht Handkarten. Wer noch keine Tiere hat, bekommt mindestens zwei Tierkarten, sonst waere der Zug verloren."""
-        if self.singleplayer:
-            return self.ausgelost("hand", self.handMischen)
-        return handkarten(self.stonetype)
+        return self.ausgelost("hand", self.handMischen)
 
     def ausgelost(self, was, funktion, *args):
         """Ruft funktion so auf, dass sie in derselben Runde immer dasselbe auslost: neu laden bringt keine neue Hand."""
@@ -299,7 +290,7 @@ class ZugMixin:
         return flaeche
 
     def berichtHoehe(self):
-        return 0 if not self.singleplayer else 214 if HOEHE >= 760 else 188
+        return 214 if HOEHE >= 760 else 188
 
     def steinFelder(self):
         """Ein Feld pro Kategorie (Index wie in ZUGBUTTONS), nebeneinander im Panel."""
@@ -564,8 +555,8 @@ class ZugMixin:
         schild.midtop = (rect.centerx, rect.top + 6)
         pygame.draw.rect(self.screen, ROLLENFARBEN[stats["Rolle"]], schild, border_radius=11)
         self.screen.blit(rolle, rolle.get_rect(center=schild.center))
-        n = int(self.eigenerBestand().get(karte.art, 0)) if self.singleplayer else 0
-        plus = wege.faktor(self.game.wege.get(0), stats) if self.singleplayer else 1
+        n = int(self.eigenerBestand().get(karte.art, 0))
+        plus = wege.faktor(self.game.wege.get(0), stats)
         text = "%i P%s" % (round(POINTS[karte.art] * plus), "" if schmal and n else " pro Tier") + (" · du: %i" % n if n else "")
         bild = passend(text, rect.width - 40, FONT3B, FONT4).render(text, 1, (170, 90, 20) if plus > 1 else TINTE)
         schild = bild.get_rect().inflate(14, 2)
@@ -578,10 +569,10 @@ class ZugMixin:
         for karte in self.karten:
             if not karte.rect.union(karte.rect.move(0, -12)).collidepoint(pos):
                 continue
-            if isinstance(karte, (Heatwave, Coolwave)) and self.singleplayer and not self.game.welleMoeglich():
+            if isinstance(karte, (Heatwave, Coolwave)) and not self.game.welleMoeglich():
                 self.hinweis(self.getMapPos(pos), "Diese Runde gab es schon eine Wetterwelle")
                 return  # nur eine Hitze-/Kaeltewelle pro Runde: Karte bleibt auf der Hand
-            if karte.type in HERDENKARTEN and self.singleplayer and not any(t.player == 0 for t in self.game.livingThings):
+            if karte.type in HERDENKARTEN and not any(t.player == 0 for t in self.game.livingThings):
                 self.hinweis(self.getMapPos(pos), "Dafür brauchst du zuerst eigene Tiere")
                 return
             if karte.type == "Mutiere" and not self.freigeschaltet:
@@ -624,7 +615,7 @@ class ZugMixin:
 
     # ---------------------------------------------------------------- Rueckgaengig
     def rueckgaengigMoeglich(self):
-        return self.singleplayer and self.letzteHerde is not None and self.mutationWahl is None and not self.inskilltree
+        return self.letzteHerde is not None and self.mutationWahl is None and not self.inskilltree
 
     def zurueckKnopf(self):
         karte = self.zugKnoepfe()[1]
@@ -651,7 +642,7 @@ class ZugMixin:
         self.tiere = []
         self.mutationWahl = self.aktiveKarte = None
         self.effekte = [e for e in self.effekte if e.get("geklappt", True)]  # alte Hinweise nicht ueber der naechsten Hand
-        if self.singleplayer and self.herausforderung:
+        if self.herausforderung:
             self.zielePruefen(zaehlen=False)
         if self.kartenGespielt >= ANZAHLKARTENSPIELEN or not self.karten:
             self.phase = "fertig"
@@ -735,9 +726,6 @@ class ZugMixin:
                 self.zielErledigt()
             elif karte.type == "Genfluss":
                 self.genfluss(self.getId(herde))
-                self.zielErledigt()
-            elif not self.singleplayer:  # im Multiplayer wuerfelt der Server die Mutation
-                self.mutate(self.getId(herde))
                 self.zielErledigt()
             elif not self.mutationWaehlenStart(herde):
                 self.hinweis(mapPos, "Für diese Herde ist nichts Neues freigeschaltet")

@@ -753,21 +753,7 @@ class Game:
     def addPlayer(self):
         self.unlockedMutations.append([])
 
-    # ---------------------------------------------------------------- Netzwerk
-    def encodeGameState(self, tile, animalIds):
-        """(alle Herden kurz, [Futter im Feld, Herden im Feld ausfuehrlich]). Letztes Element jeder Herde: Zusatzinfos."""
-        def zusatz(o):
-            return {"unterart": o.unterart, "gene": [round(g, 2) for g in o.gene], "krank": o.istKrank(),
-                    "winkel": int(o.angle), "versteckt": o.istVersteckt(), "spezial": o.spezial}
-        stateall = [(o.desc, o.getPos(), o.popGroesse, o.id, o.player, o.imFlug, zusatz(o)) for o in self.livingThings]
-        if (0 <= tile[0] < self.tilenbrx) and (0 <= tile[1] < self.tilenbry):
-            stateextra = [float(self.getPflanzenEssen(tile))] + [
-                (o.desc, o.getPos(), o.popGroesse, o.id, o.player, o.imFlug, o.hunger, o.getRealFitness(),
-                 o.getMutationNames(), zusatz(o)) for o in self.livingThings if o.id in animalIds or o.tile == tile]
-        else:
-            stateextra = [None]
-        return (stateall, stateextra)
-
+    # ---------------------------------------------------------------- Meldungen an die Anzeige
     def retrieveNotifications(self):
         nots = self.notifications
         self.notifications = []

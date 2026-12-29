@@ -271,7 +271,7 @@ class DarstellungMixin:
         self.nurSpieler = None      # Klick auf einen Namen in der Rangliste: nur dessen Herden zeigen
         self.miniBild = None
         self.saisonBilder = saisonkarten(self.mapPicture)
-        self.originalBilder = [b.copy() for b in self.saisonBilder] if self.singleplayer else self.saisonBilder
+        self.originalBilder = [b.copy() for b in self.saisonBilder]
         self.saisonNr = 0
         self.meerfarben = [weicherRand(b) for b in self.saisonBilder]  # hinter der Karte geht das Meer nahtlos weiter
         self.mapPicture = self.saisonBilder[0]
@@ -285,16 +285,15 @@ class DarstellungMixin:
         rnd = random.Random(5)
         self.wetterTeile = [(rnd.random(), rnd.random(), rnd.uniform(0.6, 1.4), rnd.random() * 6.28) for _ in range(170)]
         self.wasserpunkte = []
-        if self.singleplayer:
-            for _ in range(700 * max(1, self.tilenbrx // 60) ** 2):
-                p = (rnd.uniform(4, 16 * self.tilenbrx - 4), rnd.uniform(4, 16 * self.tilenbry - 4))
-                if SWIMIN[self.game.getTerrain(p)] > 0:
-                    self.wasserpunkte.append((*p, rnd.random() * 6.28))
+        for _ in range(700 * max(1, self.tilenbrx // 60) ** 2):
+            p = (rnd.uniform(4, 16 * self.tilenbrx - 4), rnd.uniform(4, 16 * self.tilenbry - 4))
+            if SWIMIN[self.game.getTerrain(p)] > 0:
+                self.wasserpunkte.append((*p, rnd.random() * 6.28))
 
     # ---------------------------------------------------------------- Karte
     def saisonWechseln(self):
         """Passende Karte zur Jahreszeit; das Zuschneiden passiert beim naechsten Zeichnen."""
-        nr = self.game.jahreszeitIndex() if self.singleplayer else getattr(self, "serverSaison", 0)
+        nr = self.game.jahreszeitIndex()
         if nr != self.saisonNr:
             self.saisonNr = nr
             self.mapPicture = self.saisonBilder[nr]
@@ -329,7 +328,7 @@ class DarstellungMixin:
         self.saisonWechseln()
         jetzt = pygame.time.get_ticks()
         breite = getattr(self, "karteNeuBreite", None)
-        if self.singleplayer and jetzt - self.vegetationZeit > 500:
+        if jetzt - self.vegetationZeit > 500:
             self.vegetationZeit = jetzt
             self.vegetationBerechnen()
             breite = breite or BARBREITE
@@ -476,11 +475,8 @@ class DarstellungMixin:
         return self.tierbilder.grundbreite(art) * 1.12 * self.zoomfaktor ** 0.78 * zusatz
 
     def tierInfo(self, obj):
-        """(Unterart, Gene, krank, Winkel, versteckt, Spezialform), auch im Multiplayer."""
-        if self.singleplayer:
-            return obj.unterart, obj.gene, obj.istKrank(), obj.angle, obj.istVersteckt(), obj.spezial
-        z = obj[-1]
-        return z["unterart"], z["gene"], z["krank"], z["winkel"], z["versteckt"], z["spezial"]
+        """(Unterart, Gene, krank, Winkel, versteckt, Spezialform)."""
+        return obj.unterart, obj.gene, obj.istKrank(), obj.angle, obj.istVersteckt(), obj.spezial
 
     def formation(self, herdenId, anzahl):
         """Feste Plaetze der gezeichneten Tiere rund um die Herdenmitte: (dx, dy, Phase)."""
@@ -534,7 +530,7 @@ class DarstellungMixin:
             return None
         w = 170
         h = int(w * maph / mapw)
-        unten = 16 if not self.singleplayer else 104 if self.zugpause else 52  # im Zug steht darunter die Hinweisleiste
+        unten = 104 if self.zugpause else 52  # im Zug steht darunter die Hinweisleiste
         return pygame.Rect(16, HOEHE - unten - h, w, h)
 
     def minikarteZeichnen(self):
@@ -589,11 +585,10 @@ class DarstellungMixin:
         t = jetzt / 1000
         z = self.zoomfaktor
         gesehen = set()
-        einzeln = self.singleplayer
         self.baueZeichnen(sichtbreite)
         self.schutzZeichnen()
         self.aasZeichnen(sichtbreite)
-        nacht = einzeln and self.game.istNacht()
+        nacht = self.game.istNacht()
         self.gruppieren()
         zahlen = []
         zeichnen = []  # (y, Bild, x, y oben) - von hinten nach vorne
@@ -603,8 +598,7 @@ class DarstellungMixin:
                                                    self.getPlayer(obj))
             gesehen.add(herdenId)
             self.gesTiere += anzahl
-            if einzeln:
-                self.partikelErzeugen(obj, herdenId, pos, anzahl, jetzt)
+            self.partikelErzeugen(obj, herdenId, pos, anzahl, jetzt)
             x, y = self.getScreenPos(pos)
             if not (-rand < x < sichtbreite + rand and -rand < y < HOEHE + rand):
                 continue
@@ -618,8 +612,8 @@ class DarstellungMixin:
             if versteckt:
                 continue  # im Bau sind nur die Augen zu sehen (baueZeichnen)
             fliegt = self.isFlying(obj)
-            schlaeft = einzeln and obj.schlaeft()
-            bewegt = not schlaeft and (not einzeln or obj.getRealSpeed() > 0.5)
+            schlaeft = obj.schlaeft()
+            bewegt = not schlaeft and obj.getRealSpeed() > 0.5
             cosinus = math.cos(math.radians(winkel))
             if abs(cosinus) > 0.25:  # sonst flackert die Blickrichtung bei senkrechter Bewegung
                 self.richtung[herdenId] = cosinus < 0
@@ -680,7 +674,7 @@ class DarstellungMixin:
         self.screen.blits([(bild, (px, py)) for _, bild, px, py in zeichnen], False)
         for zahl in zahlen:
             self.kopfzahlZeichnen(*zahl)
-        if einzeln and hasattr(self, "herdenZuletzt"):
+        if hasattr(self, "herdenZuletzt"):
             for herdenId in list(self.herdenZuletzt):
                 if herdenId not in gesehen:  # Herde verschwunden: Rauchwolke
                     if herdenId not in self.game.vereinigt:
@@ -692,8 +686,6 @@ class DarstellungMixin:
 
     def baueZeichnen(self, sichtbreite):
         """Baue als kleine Erdhuegel mit Loch; versteckt sich gerade jemand darin, schauen Augen heraus."""
-        if not self.singleplayer:
-            return
         z = self.zoomfaktor
         versteckt = {tuple(map(int, t.getPos())) for t in self.gameInfo if t.istVersteckt()}
         if z < 0.8:
@@ -713,8 +705,6 @@ class DarstellungMixin:
                     pygame.draw.circle(self.screen, (20, 20, 20), (ex, y), max(1, int(0.9 * z)))
 
     def schutzZeichnen(self):
-        if not self.singleplayer:
-            return
         for s in self.game.schutzgebiete:
             r = s["rect"]
             x, y = self.getScreenPos((r.left * 16, r.top * 16))
@@ -731,8 +721,6 @@ class DarstellungMixin:
 
     def aasZeichnen(self, sichtbreite):
         """Kleine Knochen, wo Aas liegt."""
-        if not self.singleplayer:
-            return
         z = self.zoomfaktor
         if z < 0.8:
             return
@@ -760,8 +748,6 @@ class DarstellungMixin:
     PARTIKELDAUER = {"herz": 1200, "rauch": 900, "kruemel": 600, "pollen": 1500}
 
     def partikelZeichnen(self, jetzt):
-        if not self.singleplayer:
-            return
         dauer = self.PARTIKELDAUER
         self.partikel = [p for p in self.partikel[-260:] if jetzt - p["start"] < dauer[p["typ"]]]
         z = self.zoomfaktor

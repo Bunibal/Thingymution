@@ -17,7 +17,7 @@ from Bildermusicsounds import *
 from gameconstants import FPSMENU
 from gameelements import ARTSTATS, TIERE
 from skilltreeclass import umbrechen
-from widgets import ButtonNormal, TextFeld
+from widgets import ButtonNormal
 
 PERGAMENT = (252, 246, 232)
 
@@ -136,7 +136,7 @@ class MenueMixin:
 
     def menu(self):
         alle = [("Weiterspielen", self.weiterspielen), ("Erste Schritte", self.ersteSchritte), ("Neues Spiel", self.neuesSpielMenu), ("Herausforderungen", self.herausforderungsMenu),
-                     ("Artenbuch", self.artenbuchMenu), ("Mehrspieler", self.ipmenu), ("Anleitung", self.anleitung),
+                     ("Artenbuch", self.artenbuchMenu), ("Mehrspieler", self.mehrspielerMenu), ("Anleitung", self.anleitung),
                      ("Optionen", self.optionenMenu), ("Beenden", None)]
         while True:
             musik.stimmung(None)
@@ -430,40 +430,6 @@ class MenueMixin:
                     if r.top + h * 0.62 + 20 + 16 * (n + 1) < r.bottom:
                         self.screen.blit(t, t.get_rect(midtop=(r.centerx, r.top + h * 0.62 + 20 + 16 * n)))
 
-    # ---------------------------------------------------------------- Mehrspieler
-    def ipmenu(self):
-        tafel = pygame.Rect(0, 0, 720, 330)
-        tafel.center = (BREITE // 2, HOEHE // 2 + 40)
-        verbinden = ButtonNormal((tafel.centerx + 10, tafel.bottom - 84), "Verbinden")
-        zurueck = ButtonNormal((tafel.centerx - GROESSEBUTTONS - 10, tafel.bottom - 84), "Zurück")
-        try:
-            with open("lastip.txt") as f:
-                letzte = f.read()
-        except OSError:
-            letzte = ""
-        feld = TextFeld((tafel.centerx - 200, tafel.top + 150), letzte, FONT1)
-        while True:
-            self.uhr.tick(FPSMENU)
-            self.menueHintergrund()
-            self.tafel(tafel, "Mehrspieler")
-            t = FONT3.render("Starte auf einem Rechner server.py und gib hier dessen IP-Adresse ein:", 1, (104, 78, 56))
-            self.screen.blit(t, t.get_rect(midtop=(tafel.centerx, tafel.top + 96)))
-            feld.blitTextFeld(self.screen)
-            verbinden.blitButton(self.screen)
-            zurueck.blitButton(self.screen)
-            pygame.display.flip()
-            for event in pygame.event.get():
-                self.standardHandling(event)
-                klick = event.type == pygame.MOUSEBUTTONDOWN and event.button == pygame.BUTTON_LEFT
-                taste = event.key if event.type == pygame.KEYDOWN else None
-                if taste == pygame.K_ESCAPE or klick and zurueck.checkCollision(event.pos):
-                    return
-                if taste == pygame.K_RETURN or klick and verbinden.checkCollision(event.pos):
-                    self.enterMultiPlayerGame(feld.text.strip())
-                    return
-                if taste is not None:
-                    feld.keystroke(event)
-
     # ---------------------------------------------------------------- Hilfen
     def menueKnoepfe(self, labels, oben=None, mitteX=None):
         oben = HOEHE // 4 if oben is None else oben
@@ -524,7 +490,9 @@ class MenueMixin:
         hintergrund = self.abgedunkelt()
         while True:
             knoepfe = self.menueKnoepfe(["Weiter", "Optionen", "Hauptmenü", "Beenden"])
-            hinweis = "Gespeichert wird zu Beginn jedes Zuges, „Weiterspielen“ setzt dort fort." if self.singleplayer else ""
+            hinweis = "Gespeichert wird zu Beginn jedes Zuges, „Weiterspielen“ setzt dort fort."
+            if self.online:
+                hinweis = "Für die anderen läuft das Spiel weiter." if not self.binGastgeber else "Gehst du ins Hauptmenü, endet das Spiel für alle."
             wahl = None
             while wahl is None:
                 self.uhr.tick(FPSMENU)

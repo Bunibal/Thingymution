@@ -39,25 +39,24 @@ class ButtonGame(ButtonNormal):
 
 
 class TextFeld:
-    def __init__(self, pos, initText, font, laenge=400):
-        self.pos = pos
-        self.font = font
-        self.text = initText
-        self.rendered = font.render(self.text, 1, TINTE)
-        self.laenge = laenge
+    def __init__(self, pos, text, font, breite=400, maximal=40, erlaubt=str.isprintable):
+        self.pos, self.text, self.font, self.breite, self.maximal, self.erlaubt = pos, text, font, breite, maximal, erlaubt
 
     def blitTextFeld(self, screen):
-        rect = pygame.rect.Rect(self.pos, (self.laenge, 60))
+        rect = pygame.rect.Rect(self.pos, (self.breite, 60))
         pygame.draw.rect(screen, (252, 246, 232), rect, border_radius=14)
         pygame.draw.rect(screen, TINTE, rect, 3, border_radius=14)
-        screen.blit(self.rendered, self.rendered.get_rect(midleft=(rect.left + 16, rect.centery)))
+        bild = self.font.render(self.text, 1, TINTE)
+        ort = bild.get_rect(midleft=(rect.left + 16, rect.centery))
+        screen.blit(bild, ort)
+        if pygame.time.get_ticks() // 500 % 2:  # Schreibmarke
+            pygame.draw.line(screen, TINTE, (ort.right + 3, rect.top + 14), (ort.right + 3, rect.bottom - 14), 2)
 
     def keystroke(self, event):
         if event.key == pygame.K_BACKSPACE:
             self.text = self.text[:-1]
-        else:
-            self.text = self.text + event.unicode
-        self.rendered = self.font.render(self.text, 1, TINTE)
+        elif event.unicode and self.erlaubt(event.unicode):
+            self.text = (self.text + event.unicode)[:self.maximal]
 
 
 class MessageToPlayer:

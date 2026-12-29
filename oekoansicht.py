@@ -145,7 +145,7 @@ class OekoMixin:
     # ---------------------------------------------------------------- Grosse Ansichten
     def ansichtTaste(self, key):
         ziel = {pygame.K_n: "netz", pygame.K_p: "bestand"}.get(key)
-        if ziel is not None and self.singleplayer:
+        if ziel is not None:
             self.ansicht = None if self.ansicht == ziel else ziel
             toene.spielen("klick")
             return True

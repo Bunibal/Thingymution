@@ -28,7 +28,7 @@ JAEGER = ("Fuchs", "Falke", "Singvogel", "Wolf", "Bär")
 
 class EinfuehrungMixin:
     def gefuehrt(self):
-        return bool(self.singleplayer and self.herausforderung and self.herausforderung.get("anleitung"))
+        return bool(self.herausforderung and self.herausforderung.get("anleitung"))
 
     def sichtbar(self, teil):
         """In der gefuehrten Partie kommt eins nach dem anderen dazu, sonst ist immer alles da."""
@@ -148,7 +148,7 @@ class EinfuehrungMixin:
     def hinweise(self):
         """[(Name, gerade passend?, Satz, Ziel des Pfeils)], das Wichtigste zuerst."""
         zug, phase, runde = self.zugpause, self.phase, self.game.runde()
-        laeuft = not zug and self.ansicht is None and not self.inskilltree
+        laeuft = not zug and (not self.online or self.netzLaeuft) and self.ansicht is None and not self.inskilltree
         karte = self.aktiveKarte if zug and phase == "spielen" and self.mutationWahl is None else None
         entscheidung = zug and phase == "entscheidung" and bool(self.bots)
         naechstes = ereignisse.vorhersage(self.game)
@@ -175,7 +175,7 @@ class EinfuehrungMixin:
 
     def hinweisSuchen(self):
         """(Satz, Ziel) des ersten noch ungelesenen Hinweises, der jetzt passt. Gelesen ist er, wenn der Moment vorbei ist."""
-        if not self.singleplayer or self.sandbox or self.inskilltree:
+        if self.sandbox or self.inskilltree:
             return None
         gesehen = einstellungen.werte["gesehen"]
         jetzt = pygame.time.get_ticks()

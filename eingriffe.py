@@ -95,6 +95,9 @@ class EingriffMixin:
         return {name: pygame.Rect(x + 58 * k, HOEHE - 98, 50, 50) for k, name in enumerate(EINGRIFFE)}
 
     def eingriffWaehlen(self, name):
+        if self.online and (not self.netzLaeuft or self.angehalten):
+            self.hinweis(self.getMapPos(self.mauspos), "Eingreifen geht nur, während die Zeit läuft")
+            return
         if self.kraft < 1:
             self.hinweis(self.getMapPos(self.mauspos), "Noch keine Kraft: Sie lädt sich mit der Zeit auf")
             return
