@@ -113,6 +113,25 @@ def test_spielstand_speichern_und_laden(spiel, aussetzen, tmp_path, monkeypatch)
     assert speicher.laden() is None and not speicher.vorhanden()
 
 
+def test_fremder_spielstand_wird_nicht_ausgefuehrt(tmp_path, monkeypatch):
+    """Ein praeparierter Spielstand aus fremder Quelle darf beim Laden keinen Code ausfuehren."""
+    import pickle
+    import speicher
+    monkeypatch.setattr(speicher, "DATEI", str(tmp_path / "stand.pickle"))
+    spur = tmp_path / "ausgefuehrt"
+
+    class Boese:
+        def __reduce__(self):
+            import os
+            return (os.system, ("touch %s" % spur,))
+
+    # eine fremde Pickle-Datei ohne gueltige Signatur dieses Rechners
+    (tmp_path / "stand.pickle").write_bytes(b"\x00" * speicher.SIGNATURLAENGE + pickle.dumps({"version": speicher.VERSION, "x": Boese()}))
+    assert speicher.laden() is None          # wird abgelehnt ...
+    assert not spur.exists()                 # ... und der versteckte Befehl lief nie
+    assert not speicher.vorhanden()          # die unsichere Datei wird entfernt
+
+
 def test_genfluss_gibt_keine_zweite_spezialform(spiel, aussetzen):
     a = aussetzen("Kaninchen")
     b = aussetzen("Kaninchen", pos=a.getPos())

@@ -67,6 +67,11 @@ def einrichten(s):
 
 
 # ---------------------------------------------------------------- Nachrichten
+def _keineKonstante(wert):
+    # NaN und Infinity gehoeren nicht ins Spiel; sie wuerden Vergleiche und die Simulation durcheinanderbringen.
+    raise ValueError("keine endliche Zahl: %s" % wert)
+
+
 def packen(nachricht):
     # default: Zahlen aus numpy
     daten = zlib.compress(json.dumps(nachricht, separators=(",", ":"), allow_nan=False, default=lambda n: n.item()).encode(), 1)
@@ -98,7 +103,7 @@ class Leser:
             text = entpacker.decompress(daten, self.maximal)
             if not entpacker.eof:  # wuerde entpackt groesser als erlaubt
                 raise ValueError("Nachricht zu lang")
-            nachricht = json.loads(text)
+            nachricht = json.loads(text, parse_constant=_keineKonstante)
         except (zlib.error, RecursionError) as e:
             raise ValueError("unlesbare Nachricht") from e
         if not isinstance(nachricht, dict) or not isinstance(nachricht.get("typ"), str):
@@ -223,7 +228,7 @@ class Suche:
         while True:
             try:
                 daten, (adresse, _) = self.s.recvfrom(2048)
-                antwort = json.loads(daten)
+                antwort = json.loads(daten, parse_constant=_keineKonstante)
                 if imEigenenNetz(adresse) and antwort["version"] == VERSION:
                     self.gefunden[(adresse, int(antwort["port"]))] = {
                         "name": str(antwort["name"])[:16], "spieler": int(antwort["spieler"]), "karte": int(antwort["karte"]),
