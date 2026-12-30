@@ -48,6 +48,14 @@ def test_leser_lehnt_ab(daten):
         network.Leser(network.MAX_VOM_CLIENT).lesen(daten)
 
 
+@pytest.mark.parametrize("roh_json", [b'{"typ":"x","pos":[NaN,0]}', b'{"typ":"x","v":Infinity}', b'{"typ":"x","v":-Infinity}'])
+def test_leser_lehnt_nan_und_unendlich_ab(roh_json):
+    # NaN/Infinity sind gueltiges JSON fuer json.loads, haben im Spiel aber nichts zu suchen
+    daten = roh(zlib.compress(roh_json))
+    with pytest.raises(ValueError):
+        network.Leser(network.MAX_VOM_CLIENT).lesen(daten)
+
+
 # ---------------------------------------------------------------- Server
 class Runde:
     """Server und Verbindungen in einem Thread."""
