@@ -19,6 +19,9 @@ os.chdir(RESOURCES)
 os.environ['SDL_VIDEO_WINDOW_POS'] = "%d,%d" % (0, 0)
 # SCALED: das Spiel zeichnet in GROESSE, das System skaliert auf den wirklich sichtbaren Bereich.
 # (Auf Macs mit Notch liegt das Vollbild unter der Notch und ist niedriger als der Bildschirm -> sonst unten abgeschnitten.)
+# "photo": weich skalieren. Sonst werden bei krummen Faktoren (z.B. 1,93 auf Macs mit Notch) manche Pixelreihen doppelt so
+# breit wie andere: Schrift und Umrisse sehen zerfranst aus und flimmern beim Verschieben.
+os.environ.setdefault("PYGAME_FORCE_SCALE", "photo")
 try:
     screen = pygame.display.set_mode(GROESSE, pygame.FULLSCREEN | pygame.SCALED)
 except pygame.error:

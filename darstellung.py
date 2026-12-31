@@ -201,16 +201,49 @@ def weicheEllipse(breite, hoehe, farbe):
     return flaeche
 
 
-def scharfVergroessern(bild, ausschnitt, faktor):
-    """Schneidet einen Teil der Karte aus. Beim Hineinzoomen verdoppelt scale2x zuerst die Kanten, ohne sie zu verwischen."""
-    teil = bild.subsurface(pygame.Rect(ausschnitt).clip(bild.get_rect()))
-    ziel = (max(1, int(teil.get_width() * faktor)), max(1, int(teil.get_height() * faktor)))
-    if ziel == teil.get_size():
-        return teil.copy()
-    for grenze in (1.2, 2.4):
-        if faktor > grenze:
-            teil = pygame.transform.box_blur(pygame.transform.scale2x(teil), 1)
-    return pygame.transform.smoothscale(teil, ziel)
+class Kartenlupe:
+    """Liefert vergroesserte Ausschnitte einer Karte. Beim Hineinzoomen verdoppelt scale2x zuerst die Kanten, ohne sie zu
+    verwischen. Das ist teuer, deshalb werden die verdoppelten Stuecke gemerkt; beim Verschieben fehlen nur wenige neue."""
+    STUECK = 128    # Kantenlaenge eines Stuecks in Kartenpixeln
+    RAND = 4        # so viele Pixel rundherum mitrechnen, damit zwischen den Stuecken keine Naht entsteht
+    MERKEN = 120
+
+    def __init__(self):
+        self.stuecke = {}
+
+    def leeren(self):
+        self.stuecke.clear()
+
+    def _stueck(self, bild, stufe, sx, sy):
+        schluessel = (bild, stufe, sx, sy)
+        teil = self.stuecke.pop(schluessel, None)
+        if teil is None:
+            kern = pygame.Rect(sx * self.STUECK, sy * self.STUECK, self.STUECK, self.STUECK).clip(bild.get_rect())
+            weit = kern.inflate(2 * self.RAND, 2 * self.RAND).clip(bild.get_rect())
+            teil = bild.subsurface(weit)
+            for _ in range(stufe):
+                teil = pygame.transform.box_blur(pygame.transform.scale2x(teil), 1)
+            f = 2 ** stufe
+            teil = teil.subsurface(((kern.x - weit.x) * f, (kern.y - weit.y) * f, kern.w * f, kern.h * f)).copy()
+            while len(self.stuecke) >= self.MERKEN:
+                del self.stuecke[next(iter(self.stuecke))]
+        self.stuecke[schluessel] = teil  # zuletzt benutzte stehen hinten
+        return teil
+
+    def ausschnitt(self, bild, rect, faktor):
+        """rect: ganze Kartenpixel, ganz auf der Karte."""
+        ziel = (max(1, round(rect.w * faktor)), max(1, round(rect.h * faktor)))
+        if ziel == rect.size:
+            return bild.subsurface(rect).copy()
+        stufe = (faktor > 1.2) + (faktor > 2.4)
+        if not stufe:
+            return pygame.transform.smoothscale(bild.subsurface(rect), ziel)
+        f, k = 2 ** stufe, self.STUECK
+        gross = pygame.Surface((rect.w * f, rect.h * f), 0, bild)
+        for sx in range(rect.left // k, (rect.right - 1) // k + 1):
+            for sy in range(rect.top // k, (rect.bottom - 1) // k + 1):
+                gross.blit(self._stueck(bild, stufe, sx, sy), ((sx * k - rect.x) * f, (sy * k - rect.y) * f))
+        return pygame.transform.smoothscale(gross, ziel)
 
 
 def gelaendeflaeche(felder, farbe):
@@ -284,11 +317,17 @@ class DarstellungMixin:
                        for n, b in enumerate((520, 380, 640, 440))]
         rnd = random.Random(5)
         self.wetterTeile = [(rnd.random(), rnd.random(), rnd.uniform(0.6, 1.4), rnd.random() * 6.28) for _ in range(170)]
-        self.wasserpunkte = []
-        for _ in range(700 * max(1, self.tilenbrx // 60) ** 2):
-            p = (rnd.uniform(4, 16 * self.tilenbrx - 4), rnd.uniform(4, 16 * self.tilenbry - 4))
-            if SWIMIN[self.game.getTerrain(p)] > 0:
-                self.wasserpunkte.append((*p, rnd.random() * 6.28))
+        # Glitzern auf dem Wasser, auch weit draussen: herausgezoomt ist rund um die Karte noch Meer zu sehen
+        punkte = []
+        mapw, maph = 16 * self.tilenbrx, 16 * self.tilenbry
+        for _ in range(8 * 700 * max(1, self.tilenbrx // 60) ** 2):
+            p = (rnd.uniform(-1.5 * mapw, 2.5 * mapw), rnd.uniform(-0.5 * maph, 1.5 * maph))
+            draussen = not (4 <= p[0] < mapw - 4 and 4 <= p[1] < maph - 4)
+            if draussen or SWIMIN[self.game.getTerrain(p)] > 0:
+                punkte.append((*p, rnd.random() * 6.28))
+        self.wasserpunkte = np.array(punkte)
+        self.kartenlupe = Kartenlupe()
+        self.mapzoomed = self.vegetationGross = None
 
     # ---------------------------------------------------------------- Karte
     def saisonWechseln(self):
@@ -323,48 +362,63 @@ class DarstellungMixin:
             self._wasser = np.array([[SWIMIN[f["Terrain"][0]] > 0 for f in spalte] for spalte in self.game.tileMatrix])
         return self._wasser
 
+    KARTENRAND = 80     # so viele Bildpunkte rund ums Bild sind schon fertig: beim Verschieben muss selten neu gerechnet werden
+
+    def sichtbareKarte(self, rand, raster=1):
+        """Sichtbarer Teil der Karte plus Rand (Bildpunkte), auf ganze Kartenpixel (bzw. raster) nach aussen gerundet."""
+        z, (ox, oy) = self.zoomfaktor, self.posmap
+        mapw, maph = self.mapPicture.get_size()
+        x0, y0 = (max(0, math.floor((-o - rand) / z / raster) * raster) for o in (ox, oy))
+        x1 = min(mapw, math.ceil((BARBREITE - ox + rand) / z / raster) * raster)
+        y1 = min(maph, math.ceil((HOEHE - oy + rand) / z / raster) * raster)
+        return pygame.Rect(x0, y0, max(0, x1 - x0), max(0, y1 - y0))
+
     def karteAktualisieren(self):
-        """Schneidet den sichtbaren Teil der Karte aus: beim Verschieben einmal pro Bild, sonst zweimal pro Sekunde."""
+        """Haelt den sichtbaren Teil der Karte und des Bewuchses vergroessert bereit. Neu gerechnet wird nur, wenn sich etwas
+        geaendert hat oder das Bild ueber den vorbereiteten Rand hinausgeschoben wurde."""
         self.saisonWechseln()
         jetzt = pygame.time.get_ticks()
-        breite = getattr(self, "karteNeuBreite", None)
+        z = self.zoomfaktor
+        noetig = self.sichtbareKarte(0)
+        neu = getattr(self, "karteNeuBreite", None) is not None  # gezoomt, verschoben oder bemalt
+        self.karteNeuBreite = None
+        if self.mapzoomed is None or neu and (self.mapzoomed[0] != (self.mapPicture, z) or not self.mapzoomed[1].contains(noetig)):
+            rect = self.sichtbareKarte(self.KARTENRAND)
+            self.mapzoomed = ((self.mapPicture, z), rect, self.kartenlupe.ausschnitt(self.mapPicture, rect, z))
         if jetzt - self.vegetationZeit > 500:
             self.vegetationZeit = jetzt
             self.vegetationBerechnen()
-            breite = breite or BARBREITE
-        if breite is None:
-            return
-        self.karteNeuBreite = None
-        ausschnitt = pygame.Rect(self.getMapPos((0, 0)) + (breite / self.zoomfaktor, HOEHE / self.zoomfaktor))
-        self.mapzoomed = scharfVergroessern(self.mapPicture, ausschnitt, self.zoomfaktor)
-        if self.vegetation is not None:
-            sicht = ausschnitt.clip(self.mapPicture.get_rect())
-            # etwas groesser ausschneiden (ganze Felder), damit beim Verschieben nichts springt
-            x0, y0 = sicht.left // 16, sicht.top // 16
-            x1, y1 = min(self.tilenbrx, sicht.right // 16 + 2), min(self.tilenbry, sicht.bottom // 16 + 2)
-            if x1 > x0 and y1 > y0:
-                teil = self.vegetation.subsurface((x0, y0, x1 - x0, y1 - y0))
-                f = 16 * self.zoomfaktor
-                gross = pygame.transform.smoothscale(teil, (max(1, int((x1 - x0) * f)), max(1, int((y1 - y0) * f))))
-                self.mapzoomed.blit(gross, (int((x0 * 16 - sicht.left) * self.zoomfaktor),
-                                            int((y0 * 16 - sicht.top) * self.zoomfaktor)))
+            self.vegetationGross = None
+        if self.vegetation is not None and (self.vegetationGross is None or self.vegetationGross[0] != z
+                                            or not self.vegetationGross[1].contains(noetig)):
+            rect = self.sichtbareKarte(self.KARTENRAND, 16)
+            teil = self.vegetation.subsurface((rect.x // 16, rect.y // 16, rect.w // 16, rect.h // 16))
+            self.vegetationGross = (z, rect, pygame.transform.smoothscale(teil, (max(1, round(rect.w * z)), max(1, round(rect.h * z)))))
 
     def karteZeichnen(self):
         """Hintergrund, Karte und Wasserglitzern."""
         self.screen.fill(self.meerfarben[self.saisonNr])
         self.karteAktualisieren()
-        self.screen.blit(self.mapzoomed, (max(self.posmap[0], 0), max(self.posmap[1], 0)))
         t = pygame.time.get_ticks() / 1000
         z = self.zoomfaktor
         ox, oy = self.posmap
-        b = max(3, int(5 * z))
-        for x, y, phase in self.wasserpunkte:
-            glanz = math.sin(t * 1.3 + phase)
-            if glanz > 0.55:
-                sx, sy = int(x * z + ox + 3 * math.sin(t + phase)), int(y * z + oy)
-                if 0 <= sx < BARBREITE and 0 <= sy < HOEHE:
-                    w = int(b * (glanz - 0.4) * 1.6) + 1
-                    pygame.draw.line(self.screen, (214, 238, 250), (sx - w, sy), (sx + w, sy), 1 if z < 1.6 else 2)
+        clip = self.screen.get_clip()
+        self.screen.set_clip((0, 0, BARBREITE, HOEHE))
+        for ebene in (self.mapzoomed, self.vegetationGross):
+            if ebene is not None:
+                self.screen.blit(ebene[2], (ox + round(ebene[1].x * z), oy + round(ebene[1].y * z)))
+        # weit herausgezoomt glitzern weniger Punkte, sonst wird das Meer weiss
+        punkte = self.wasserpunkte[:int(len(self.wasserpunkte) * min(1, max(0.15, z)))]
+        if len(punkte):
+            phase = punkte[:, 2]
+            glanz = np.sin(t * 1.3 + phase)
+            sx, sy = punkte[:, 0] * z + ox + 3 * np.sin(t + phase), punkte[:, 1] * z + oy
+            sichtbar = (glanz > 0.55) & (sx >= 0) & (sx < BARBREITE) & (sy >= 0) & (sy < HOEHE)
+            b = max(2, int(5 * z))
+            for x, y, g in zip(sx[sichtbar].astype(int).tolist(), sy[sichtbar].astype(int).tolist(), glanz[sichtbar].tolist()):
+                w = int(b * (g - 0.4) * 1.6) + 1
+                pygame.draw.line(self.screen, (214, 238, 250), (x - w, y), (x + w, y), 1 if z < 1.6 else 2)
+        self.screen.set_clip(clip)
 
     # ---------------------------------------------------------------- Wo geht es einer Art gut?
     def eignungBerechnen(self, art):
@@ -467,6 +521,8 @@ class DarstellungMixin:
                         pygame.draw.line(bild, (124, 84, 54), (x + dx, y - 7), (x + dx, y - 5), 2)
                 else:  # Wellen
                     pygame.draw.arc(bild, (200, 232, 246), (x - 5, y - 2, 11, 6), 0.4, 2.7, 1)
+        self.kartenlupe.leeren()
+        self.mapzoomed = None
         self.karteNeuBreite = BARBREITE
 
     # ---------------------------------------------------------------- Herden
