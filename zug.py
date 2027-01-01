@@ -718,7 +718,8 @@ class ZugMixin:
             karte.spielen(self, [self.zielFeld(karte, mapPos)])
             self.zielErledigt()
         elif karte.type in HERDENKARTEN:
-            herde = self.herdeBei(pos, nurEigene=True)
+            herde = self.herdeBei(pos, nurEigene=True, geeignet=None if karte.type != "Mutiere" else
+                                  lambda t: naechsteKnoten(t.mutationen, self.freigeschaltet))
             if herde is None:
                 self.hinweis(mapPos, "Keine eigene Herde hier")
             elif karte.type == "Evolution":

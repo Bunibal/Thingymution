@@ -48,6 +48,74 @@ STILE = {
 }
 
 
+def muendungen(river, land, rng):
+    """Flussdeltas: Wo ein Fluss die Kueste erreicht, teilt er sich in mehrere Arme, und angeschwemmtes Land waechst als
+    Faecher ins Meer. Gibt (Faecher, Flussarme) als Masken zurueck."""
+    px = land.shape[0]
+    m = (px / 960) ** 0.45  # auf grossen Inseln sind auch die Deltas groesser
+    to_water, naechstes = ndimage.distance_transform_edt(land, return_indices=True)
+    # weicher Abstand zur Kueste (Land positiv): sein Gefaelle zeigt aufs Meer hinaus
+    zumMeer = ndimage.gaussian_filter(to_water - ndimage.distance_transform_edt(~land), 9)
+    faecher, arme = Image.new("L", (px, px)), Image.new("L", (px, px))
+    df, da = ImageDraw.Draw(faecher), ImageDraw.Draw(arme)
+    dicke = ndimage.distance_transform_edt(river)
+    lab, n = ndimage.label(land)  # winzige Inselchen bekommen kein Delta
+    gross = np.isin(lab, 1 + np.nonzero(ndimage.sum(land, lab, range(1, n + 1)) > 9000)[0])
+    lab, n = ndimage.label(river & gross & (to_water < 24 * m))
+    fertig = []
+    for k, teil in enumerate(ndimage.find_objects(lab), 1):
+        ys, xs = np.nonzero(lab[teil] == k)
+        ys, xs = ys + teil[0].start, xs + teil[1].start
+        if len(ys) < 40:
+            continue
+        i = to_water[ys, xs].argmin()
+        if to_water[ys[i], xs[i]] > 11:  # laeuft nur an der Kueste vorbei
+            continue
+        my, mx = naechstes[:, ys[i], xs[i]].astype(float)
+        if min(mx, my, px - mx, px - my) < 45 * m or any(math.hypot(mx - a, my - b) < 80 * m for a, b in fertig):
+            continue
+        r = slice(int(my) - 1, int(my) + 2), slice(int(mx) - 1, int(mx) + 2)
+        gy, gx = (-np.gradient(zumMeer[r])[a].mean() for a in (0, 1))
+        if math.hypot(gx, gy) < 1e-3:
+            continue
+        richtung = math.atan2(gy, gx)
+        frei = 0  # so weit ist vor der Muendung offenes Wasser
+        while frei < 130 * m:
+            x, y = int(mx + (frei + 4) * math.cos(richtung)), int(my + (frei + 4) * math.sin(richtung))
+            if not (0 <= x < px and 0 <= y < px) or land[y, x]:
+                break
+            frei += 2
+        weite = min(rng.uniform(38, 48) * m, 0.5 * frei)
+        if weite < 12:
+            continue
+        fertig.append((mx, my))
+        # der Fluss teilt sich ein Stueck landeinwaerts, in seiner Mitte
+        mitte = np.abs(to_water[ys, xs] - 20 * m) - 1.5 * dicke[ys, xs]
+        j = mitte.argmin()
+        sx, sy = float(xs[j]), float(ys[j])
+        breit = float(np.clip(dicke[ys, xs].max(), 3, 6 * m))
+        winkel = np.linspace(-1.45, 1.45, 30)
+        wellen = rng.uniform(0, 6.28, 3)
+        rand = [weite * (0.72 + 0.28 * math.cos(a) + 0.07 * math.sin(5 * a + wellen[0]) + 0.05 * math.sin(9 * a + wellen[1]))
+                for a in winkel]
+        df.polygon([(mx - 14 * m * math.cos(richtung), my - 14 * m * math.sin(richtung))]
+                   + [(mx + r * math.cos(richtung + a), my + r * math.sin(richtung + a)) for a, r in zip(winkel, rand)], fill=255)
+        anzahl = 3 if weite > 26 else 2
+        for a in (np.linspace(-0.92, 0.92, anzahl) + rng.uniform(-0.12, 0.12, anzahl)):
+            ex, ey = (o + (weite + 12) * f(richtung + a) for o, f in ((mx, math.cos), (my, math.sin)))
+            if land[int(np.clip(ey, 0, px - 1)), int(np.clip(ex, 0, px - 1))]:
+                continue
+            bogen = 0.30 * a
+            kx, ky = (o + 0.38 * weite * f(richtung + bogen) for o, f in ((mx, math.cos), (my, math.sin)))
+            for t in np.linspace(0, 1, 90):
+                schlaengeln = 2.2 * math.sin(t * 9 + wellen[2] + 3 * a) * math.sin(math.pi * t)
+                x = (1 - t) ** 2 * sx + 2 * t * (1 - t) * kx + t * t * ex - schlaengeln * math.sin(richtung + a)
+                y = (1 - t) ** 2 * sy + 2 * t * (1 - t) * ky + t * t * ey + schlaengeln * math.cos(richtung + a)
+                r = breit * (1 - 0.48 * min(1, 2 * t) + 0.25 * max(0, t - 0.6))  # schmaler nach der Gabelung, am Meer wieder weiter
+                da.ellipse((x - r, y - r, x + r, y + r), fill=255)
+    return np.asarray(faecher) > 0, np.asarray(arme) > 0
+
+
 def classify(px, rng, stil=None):
     stil = stil or {}
     yy, xx = np.mgrid[0:px, 0:px] / (px - 1) * 2 - 1
@@ -65,11 +133,19 @@ def classify(px, rng, stil=None):
     land = np.isin(lab, 1 + np.nonzero(sizes > (px / 40) ** 2)[0])
 
     to_water = ndimage.distance_transform_edt(land)
+    le = elev[land]
+    river = land & (np.abs(rivn - .5) < .010) & (elev < np.quantile(le, .80)) & (to_water > 6)
+    river = ndimage.binary_dilation(river, iterations=2)
+    faecher, arme = muendungen(river, land, np.random.default_rng(px))  # eigener Zufall: der Rest der Insel bleibt gleich
+    faecher &= ~land
+    alt = land
+    land = land | faecher
+    to_water = ndimage.distance_transform_edt(land)
     to_land = ndimage.distance_transform_edt(~land)
     T = np.full((px, px), OCEAN, np.uint8)
     T[~land & (to_land < px / 50 + 18)] = COASTWATER
 
-    le, lm = elev[land], moist[land]
+    lm = moist[alt]
     q = lambda a, p: np.quantile(a, p)
     wueste, steppe = stil.get("trocken", (0.15, 0.35))
     T[land & (moist < q(lm, wueste))] = DESERT
@@ -85,8 +161,6 @@ def classify(px, rng, stil=None):
     T[land & (elev > q(le, hoch))] = HIGHMOUNTAIN
     T[land & (elev > q(le, schnee))] = SNOWYMOUNTAIN
 
-    river = land & (np.abs(rivn - .5) < .010) & (elev < q(le, .80)) & (to_water > 6)
-    river = ndimage.binary_dilation(river, iterations=2)
     bank = ndimage.binary_dilation(river, iterations=10) & land & ~river \
         & np.isin(T, [GREENFIELD, STEPPE, DIRT, DESERT, HILLS, FOREST, FOREST1])
     T[bank] = RIVERBANK
@@ -94,7 +168,13 @@ def classify(px, rng, stil=None):
 
     T[land & (to_water < px / 120 + 8)] = COASTGRASS
     T[land & (to_water < px / 240 + 5)] = BEACH
-    return T, elev, land, to_land
+    # Deltas: gruene Marschinseln mit schmalem Sandsaum, dazwischen die Flussarme bis ins Meer
+    nahe = ndimage.binary_dilation(arme, iterations=7)
+    T[land & (faecher | nahe)] = RIVERBANK
+    T[faecher & (to_water < 8)] = COASTGRASS
+    T[faecher & (to_water < 4.5)] = BEACH
+    T[(arme | river & nahe) & land] = RIVER
+    return T, elev, land, to_land, arme
 
 
 def tile_terrain(T, n):
@@ -104,7 +184,17 @@ def tile_terrain(T, n):
 
 
 # ------------------------------------------------------------------ painting
-def paint(T, elev, land, to_land, rng):
+def feinheit(n):
+    """So viel groesser als die Karte (16 Pixel pro Feld) ist das Bild, das beim Hineinzoomen gezeigt wird."""
+    return 4 if n <= 60 else 3 if n <= 100 else 2
+
+
+def _weich(x, a, b):
+    return np.clip((x - a) / (b - a), 0, 1)
+
+
+def paint(T, elev, land, to_land, arme, rng, S=2):
+    """Malt die Insel S-fach vergroessert."""
     px = T.shape[0]
     lut = np.array([COLORS[k] for k in range(16)], np.float32)
     img = lut[T]
@@ -112,18 +202,38 @@ def paint(T, elev, land, to_land, rng):
     shade = 1 + np.clip(-(gx + gy) * px * 0.9, -0.05, 0.05)
     shade[~land] = 1
     tex = fbm(px, rng, cells=(40, 80, 160), amps=(1, .6, .3)) * 0.08 + 0.96
+    # weit draussen ist das Meer einfarbig, denn hinter dem Kartenrand geht es genau so weiter (sonst sieht man ein Viereck)
+    naehe = 1 - _weich(to_land, 30, 110)
+    tex = 1 + (tex - 1) * naehe
     img = img * (shade * tex)[..., None]
-    water = ~land
-    foam = water & (to_land > 2.5) & (to_land < 5.5)
-    img[foam] = img[foam] * 0.5 + 255 * 0.5
     for c in range(3):
         img[..., c] = ndimage.gaussian_filter(img[..., c], 1.0)
-    coast = water & (to_land <= 2.2)
-    img[coast] = (70, 104, 128)
-    base = Image.fromarray(np.clip(img, 0, 255).astype(np.uint8), "RGB")
 
-    S = 2  # draw decorations supersampled
-    big = base.resize((px * S, px * S), Image.BILINEAR)
+    # Kuestenlinie, Brandung und Flussufer erst in der vollen Groesse malen, damit sie auch von nahem scharf sind
+    offen = ndimage.gaussian_filter(ndimage.binary_dilation(arme | (T == RIVER), iterations=5).astype(np.float32), 1.5)
+    kueste = ndimage.gaussian_filter((to_land - ndimage.distance_transform_edt(land)).astype(np.float32), 0.8)
+    fluss = T == RIVER
+    fluss = fluss | arme  # die Arme laufen noch ein Stueck ins Meer aus
+    ufer = ndimage.gaussian_filter((ndimage.distance_transform_edt(~fluss) - ndimage.distance_transform_edt(fluss)).astype(np.float32), 0.8)
+    gross = lambda a: Image.fromarray(a.astype(np.float32), "F")
+    ebenen = [gross(a) for a in (*np.moveaxis(img, 2, 0), offen, kueste, ufer)]
+    big = Image.new("RGB", (px * S, px * S))
+    for y0 in range(0, px, 200):  # streifenweise: die grosse Insel hat 41 Millionen Bildpunkte
+        y1 = min(px, y0 + 200)
+        r, g, b, off, ku, uf = (np.asarray(e.resize((px * S, (y1 - y0) * S), Image.BILINEAR, box=(0, y0, px, y1))) for e in ebenen)
+        bild = np.stack([r, g, b], -1)
+        weich = 0.7 / S + 0.3
+        zu = np.clip(1 - 2 * off, 0, 1)
+        fl = (1 - _weich(uf, -weich, weich)) * (1 - _weich(ku, 0, 11))
+        bild += (np.array(COLORS[RIVER]) * 1.0 - bild) * fl[..., None]
+        saum = (1 - _weich(np.abs(uf + 1.2), 0.5, 1.4)) * (ku < 0) * 0.35  # hellerer Streifen am Ufer
+        bild += (np.array((176, 220, 242)) - bild) * saum[..., None]
+        schaum = _weich(ku, 2.2, 3) * (1 - _weich(ku, 5, 6.2)) * zu * 0.5
+        bild += (255 - bild) * schaum[..., None]
+        linie = _weich(ku, -weich, weich) * (1 - _weich(ku, 2.1 - weich, 2.1 + weich)) * zu
+        bild += (np.array((70, 104, 128)) - bild) * linie[..., None]
+        big.paste(Image.fromarray(np.clip(bild, 0, 255).astype(np.uint8), "RGB"), (0, y0 * S))
+    # Zierwerk
     d = ImageDraw.Draw(big)
     deco = []
     py_rng = random.Random(int(rng.integers(1 << 30)))
@@ -152,7 +262,12 @@ def paint(T, elev, land, to_land, rng):
     for x, y, k in sample({STEPPE, GREENFIELD, DIRT}, 13, 0.3):
         deco.append((y, "tuft", x))
     for x, y, k in sample({OCEAN}, 40, 0.5):
-        deco.append((y, "wave", x))
+        if py_rng.random() < naehe[int(min(px - 1, max(0, y))), int(min(px - 1, max(0, x)))] and min(x, y, px - x, px - y) > 30:
+            deco.append((y, "wave", x))
+    amUfer = ndimage.binary_dilation(arme, iterations=6) & land
+    for x, y, k in sample({RIVERBANK, COASTGRASS}, 8, 0.4):
+        if amUfer[int(min(px - 1, max(0, y))), int(min(px - 1, max(0, x)))]:
+            deco.append((y, "schilf", x))
     deco.sort()
 
     ink = (70, 56, 50)
@@ -213,12 +328,23 @@ def paint(T, elev, land, to_land, rng):
             c2 = (96, 150, 70)
             for dx in (-2, 0, 2):
                 d.line([(X + dx * S * .6, Y), (X + dx * S, Y - 3 * S)], fill=c2, width=S)
+        elif what == "schilf":
+            for dx in (-2, 0, 2):
+                h = py_rng.uniform(4, 6.5) * S
+                x2 = X + dx * 1.5 * S
+                d.line([(X + dx * S, Y), (x2, Y - h)], fill=(86, 138, 70), width=S)
+                d.line([(x2, Y - h), (x2, Y - h + 2 * S)], fill=(130, 88, 56), width=int(1.6 * S))
         elif what == "wave":
             r = 5 * S
             for dx in (-r, r):
                 d.arc((X + dx - r, Y - r * .5, X + dx + r, Y + r * .5), 200, 340,
                       fill=(150, 200, 236), width=S)
-    return big.resize((px, px), Image.LANCZOS)
+    # Reicht flaches Wasser bis an den Kartenrand, laeuft es dort ins offene Meer aus
+    achse = np.minimum(np.arange(px * S), np.arange(px * S)[::-1]) / S
+    a = np.clip(1 - (achse - 3) / 67, 0, 1) ** 1.6
+    schleier = Image.fromarray((255 * np.maximum(a[:, None], a[None, :])).astype(np.uint8), "L")
+    big.paste(COLORS[OCEAN], (0, 0, px * S, px * S), schleier)
+    return big
 
 
 # ------------------------------------------------------------------ tmx
@@ -254,7 +380,10 @@ def write_tmx(path, terr):
 
 
 def make_map(out_dir, name, n_tiles, seed, stil=None):
+    """Schreibt name.tmx (Gelaende), name.png (Karte) und name_gross.jpg (dasselbe Bild feiner, zum Hineinzoomen)."""
     rng = np.random.default_rng(seed)
-    T, elev, land, to_land = classify(n_tiles * TILE, rng, STILE.get(stil, {}) if isinstance(stil, str) else stil)
+    T, elev, land, to_land, arme = classify(n_tiles * TILE, rng, STILE.get(stil, {}) if isinstance(stil, str) else stil)
     write_tmx(os.path.join(out_dir, name + ".tmx"), tile_terrain(T, n_tiles))
-    paint(T, elev, land, to_land, rng).save(os.path.join(out_dir, name + ".png"), optimize=True)
+    gross = paint(T, elev, land, to_land, arme, rng, feinheit(n_tiles))
+    gross.save(os.path.join(out_dir, name + "_gross.jpg"), quality=90, subsampling=0)
+    gross.resize((n_tiles * TILE, n_tiles * TILE), Image.LANCZOS).save(os.path.join(out_dir, name + ".png"))

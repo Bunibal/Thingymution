@@ -53,6 +53,21 @@ except pygame.error:
     music = []  # kein Audiogeraet
 
 MAPPICTURES = [pygame.image.load("maplvl1.png").convert(), pygame.image.load("maplvl2.png").convert()]
+FEINEKARTEN = ["maplvl1_gross.jpg", "maplvl2_gross.jpg"]  # dieselben Karten feiner gemalt, zum Hineinzoomen
+_feineKarte = [None, None]  # (Nummer, Bild) der laufenden Partie
+
+
+def feineKarte(nr):
+    """Feine Fassung einer Karte oder None. Sie ist gross, deshalb bleibt nur die zuletzt gebrauchte im Speicher."""
+    if _feineKarte[0] != nr:
+        _feineKarte[:] = nr, None
+        try:
+            gross = pygame.image.load(os.path.join(RESOURCES, FEINEKARTEN[nr]))
+            if gross.get_width() % MAPPICTURES[nr].get_width() == 0:
+                _feineKarte[1] = gross
+        except (pygame.error, OSError):
+            pass  # Zufallsinsel aus einer aelteren Version
+    return _feineKarte[1]
 
 
 def prepareAnimalImages():

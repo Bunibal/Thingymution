@@ -28,6 +28,7 @@ def registrieren(name, n):
     bild = pygame.image.load(os.path.join(ORDNER, name + ".png")).convert()
     bms.MAPFILES.append((karte, (n, n)))
     bms.MAPPICTURES.append(bild)
+    bms.FEINEKARTEN.append(os.path.join(ORDNER, name + "_gross.jpg"))
     return len(bms.MAPFILES) - 1
 
 
@@ -57,7 +58,7 @@ class Erzeugung:
         nr = registrieren(self.name, self.n)
         # alte Zufallsinseln aufraeumen (nur die neueste behalten)
         for datei in os.listdir(ORDNER):
-            if datei.startswith("zufall_") and not datei.startswith(self.name + "."):
+            if datei.startswith("zufall_") and not datei.startswith((self.name + ".", self.name + "_")):
                 try:
                     os.remove(os.path.join(ORDNER, datei))
                 except OSError:

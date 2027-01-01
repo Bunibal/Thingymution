@@ -92,3 +92,19 @@ def test_melodien_sind_vollstaendig():
     for name, lied in lieder.LIEDER.items():
         assert len(lieder.pruefen(name, lied)) <= 1
         assert os.path.exists(os.path.join(lieder.OUT, name + ".ogg"))
+
+
+def test_pfeil_zeigt_nur_auf_anklickbare_herden(spieler):  # noqa: F811
+    """Steht die groesste Herde in einer Gruppe oder unter einer fertig mutierten, darf die Anleitung nicht stecken bleiben."""
+    from gameelements import TIERE
+
+    def aktion(ex):
+        pos = ex.game.passenderOrt(TIERE["Maus"])
+        a, b = ex.game.addCreature(TIERE["Maus"], pos, 0), ex.game.addCreature(TIERE["Maus"], pos, 0)
+        schirm = ex.getScreenPos(pos)
+        assert ex.herdeBei(schirm, nurEigene=True, geeignet=lambda t: t is a) is a
+        assert ex.herdeBei(schirm, nurEigene=True, geeignet=lambda t: t is b) is b
+        ex.verborgen = {t.id for t in ex.game.livingThings}
+        assert ex.groessteHerde() is None
+        raise Fertig
+    spieler(aktion)

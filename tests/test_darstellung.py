@@ -53,3 +53,44 @@ def test_kartenlupe_ohne_naht(buehne):
     lupe.STUECK, lupe.stuecke = 960, {}
     ganz = lupe.ausschnitt(buehne.mapPicture, pygame.Rect(100, 90, 200, 180), 4)
     assert (pygame.surfarray.array3d(klein) == pygame.surfarray.array3d(ganz)).all()
+
+
+@pytest.mark.parametrize("nr", [0, 1])
+def test_feine_karte_passt_zur_normalen(nr):
+    """Beim Zoomen wird auf die feinere Fassung gewechselt: dort muss dasselbe an derselben Stelle liegen."""
+    import Bildermusicsounds as bms
+    fein, karte = bms.feineKarte(nr), bms.MAPPICTURES[nr]
+    f = fein.get_width() // karte.get_width()
+    w = karte.get_width()
+    for stelle in (pygame.Rect(w // 2, w // 2, 160, 160), pygame.Rect(w - 192, w // 3, 160, 160)):
+        klein = pygame.transform.smoothscale(fein.subsurface([v * f for v in stelle]), stelle.size)
+        unterschied = pygame.surfarray.array3d(klein).astype(int) - pygame.surfarray.array3d(karte.subsurface(stelle))
+        assert abs(unterschied).mean() < 6
+
+
+def test_geaenderte_felder_auch_auf_der_feinen_karte(buehne):
+    """Ein Biberdamm oder Wald, der im Spiel entsteht, muss auch hineingezoomt zu sehen sein, und wieder verschwinden koennen."""
+    from darstellung import Kartenlupe, Malerei
+    from terrainstats import COASTWATER
+    fein = pygame.Surface((3840, 3840), 0, 24)
+    fein.fill((200, 30, 30))
+    lupe = Kartenlupe(fein, 960)
+    felder = [(x, y) for x in range(8, 12) for y in range(8, 12)]
+    rect = pygame.Rect(128, 128, 64, 64)
+    lupe.malereien.append(Malerei(felder, COASTWATER))
+    assert lupe.ausschnitt(buehne.mapPicture, rect, 4).get_at((128, 128)).b > 150
+    lupe.malereien.append(Malerei(felder, None))
+    lupe.leeren()
+    assert lupe.ausschnitt(buehne.mapPicture, rect, 4).get_at((128, 128)).r > 150
+
+
+def test_fluesse_muenden_ins_meer():
+    """Jede Karte hat Deltas: Flussfelder, die direkt ans Kuestenwasser stossen."""
+    from gameclass import getTileTerrainAndSet
+    import Bildermusicsounds as bms
+    from terrainstats import COASTWATER, RIVER
+    for karte, (nx, ny) in bms.MAPFILES[:2]:
+        gelaende = {(x, y): getTileTerrainAndSet(karte, (x, y))[0] for x in range(nx) for y in range(ny)}
+        muendungen = [f for f, t in gelaende.items() if t == RIVER and any(
+            gelaende.get((f[0] + dx, f[1] + dy)) == COASTWATER for dx in (-1, 0, 1) for dy in (-1, 0, 1))]
+        assert len(muendungen) >= 4
