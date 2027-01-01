@@ -59,7 +59,8 @@ class EinfuehrungMixin:
         """Rechteck um die eigene groesste Herde (die nurBeuteVon frisst, die noch mutieren kann); darauf zeigt der Pfeil."""
         herden = [t for t in self.game.livingThings if t.alive and t.player == 0
                   and (nurBeuteVon is None or t.desc in ARTSTATS[nurBeuteVon]["Targets"])
-                  and (not fuerMutation or naechsteKnoten(t.mutationen, self.freigeschaltet))]
+                  and (not fuerMutation or naechsteKnoten(t.mutationen, self.freigeschaltet))
+                  and t.id not in self.verborgen]  # in einer Gruppe steht dort nur die Anfuehrerin, der Klick ginge ins Leere
         if not herden:
             return None
         frei = pygame.Rect(60, 240, BARBREITE - 120, HOEHE - 370)  # nicht unter der Sprechblase

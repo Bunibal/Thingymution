@@ -600,8 +600,8 @@ class Execute(MenueMixin, WeltMixin, DarstellungMixin, OekoMixin, AnzeigeMixin, 
         self.effekte.append({"pos": mapPos, "text": text, "geklappt": False, "player": -1,
                              "start": pygame.time.get_ticks(), "stapel": 0})
 
-    def herdeBei(self, pos, nurEigene=False):
-        """Naechste Herde im Umkreis der Bildschirmposition, eigene Herden zuerst."""
+    def herdeBei(self, pos, nurEigene=False, geeignet=None):
+        """Naechste Herde im Umkreis der Bildschirmposition, eigene Herden zuerst, davon die, fuer die geeignet(Herde) gilt."""
         beste, auswahl = None, None
         for obj in self.gameInfo:
             if self.getId(obj) in self.verborgen:
@@ -611,7 +611,7 @@ class Execute(MenueMixin, WeltMixin, DarstellungMixin, OekoMixin, AnzeigeMixin, 
                 continue
             abstand = math.dist(self.getScreenPos(self.getPos(obj)), pos)
             if abstand <= self.spriteBreite(self.getDesc(obj)) * 0.7 + 12:
-                wahl = (not eigen, abstand)
+                wahl = (not eigen, geeignet is not None and not geeignet(obj), abstand)
                 if beste is None or wahl < beste:
                     beste, auswahl = wahl, obj
         return auswahl

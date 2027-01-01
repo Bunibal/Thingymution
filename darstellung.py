@@ -3,6 +3,7 @@ Execute (client.py) erbt von DarstellungMixin."""
 import functools
 import math
 import random
+import time
 
 import numpy as np
 import pygame
@@ -37,11 +38,21 @@ def _streifenweise(bild, funktion):
     return neu
 
 
+def _saisonflecken():
+    """Kleines Rauschbild: wo das Laub zuerst bunt wird und der Schnee duenner liegt."""
+    rng = np.random.default_rng(3)
+    return pygame.surfarray.make_surface((rng.random((64, 64, 1)) * [255, 255, 255]).astype(np.uint8))
+
+
 def saisonkarten(bild):
     """Vier Fassungen der gemalten Karte: Fruehling, Sommer, Herbst, Winter."""
-    rng = np.random.default_rng(3)
-    grob = pygame.surfarray.make_surface((rng.random((64, 64, 1)) * [255, 255, 255]).astype(np.uint8))
-    flecken = pygame.surfarray.array3d(pygame.transform.smoothscale(grob, bild.get_size()))[..., 0].astype(np.float32) / 255
+    flecken = pygame.transform.smoothscale(_saisonflecken(), bild.get_size())
+    return [saisonbild(bild, flecken, nr) for nr in range(4)]
+
+
+def saisonbild(bild, fleckenbild, nr):
+    """Eine Karte oder ein Stueck davon in der Jahreszeit nr (0 = Fruehling). fleckenbild: gleich gross wie das Bild."""
+    flecken = pygame.surfarray.array3d(fleckenbild)[..., 0].astype(np.float32) / 255
 
     def anteile(p):
         r, g, b = p[..., 0], p[..., 1], p[..., 2]
@@ -72,7 +83,7 @@ def saisonkarten(bild):
         schnee = np.array([232, 240, 250]) * np.clip(0.52 + hell / 330, 0, 1.03)
         eis = p * 0.72 + np.array([196, 218, 234]) * 0.28
         return p + (schnee - p) * land * np.clip(0.62 + 0.5 * f, 0, 0.92) + (eis - p) * (1 - land)
-    return [_streifenweise(bild, f) for f in (fruehling, sommer, herbst, winter)]
+    return _streifenweise(bild, (fruehling, sommer, herbst, winter)[nr])
 
 
 def weicherRand(bild, tiefe=70):
@@ -80,6 +91,9 @@ def weicherRand(bild, tiefe=70):
     b, h = bild.get_size()
     raender = [pygame.transform.average_color(bild, r)[:3] for r in ((0, 0, b, 6), (0, h - 6, b, 6), (0, 0, 6, h), (b - 6, 0, 6, h))]
     farbe = tuple(sum(f[k] for f in raender) // 4 for k in range(3))
+    ecken = {tuple(bild.get_at(p)[:3]) for p in ((0, 0), (b - 1, 0), (0, h - 1), (b - 1, h - 1))}
+    if len(ecken) == 1:  # neue Karten laufen von selbst in einfarbiges Meer aus: genau diese Farbe nehmen
+        farbe = ecken.pop()
     schleier = pygame.Surface((b, h), pygame.SRCALPHA)
     for k in range(tiefe):
         pygame.draw.rect(schleier, (*farbe, int(255 * (1 - k / tiefe) ** 1.6)), (k, k, b - 2 * k, h - 2 * k), 1)
@@ -201,16 +215,90 @@ def weicheEllipse(breite, hoehe, farbe):
     return flaeche
 
 
-def scharfVergroessern(bild, ausschnitt, faktor):
-    """Schneidet einen Teil der Karte aus. Beim Hineinzoomen verdoppelt scale2x zuerst die Kanten, ohne sie zu verwischen."""
-    teil = bild.subsurface(pygame.Rect(ausschnitt).clip(bild.get_rect()))
-    ziel = (max(1, int(teil.get_width() * faktor)), max(1, int(teil.get_height() * faktor)))
-    if ziel == teil.get_size():
-        return teil.copy()
-    for grenze in (1.2, 2.4):
-        if faktor > grenze:
+class Kartenlupe:
+    """Liefert vergroesserte Ausschnitte einer Karte. Beim Hineinzoomen kommen sie aus einer feiner gemalten Fassung der Insel
+    (name_gross.jpg), die stueckweise in die Jahreszeit umgefaerbt wird. Was sich im Spiel am Gelaende aendert, wird auch
+    dort aufgemalt. Inseln ohne feine Fassung werden vergroessert; scale2x verdoppelt dabei die Kanten, ohne sie zu verwischen.
+    Beides ist teuer, deshalb werden die Stuecke gemerkt; beim Verschieben fehlen nur wenige neue."""
+    STUECK = 128    # Kantenlaenge eines Stuecks in Kartenpixeln
+    RAND = 4        # so viele Pixel rundherum mitrechnen, damit zwischen den Stuecken keine Naht entsteht
+    MERKEN = 120
+
+    def __init__(self, fein=None, kartenbreite=1):
+        self.stuecke = {}
+        self.vollstaendig = True
+        self.fein = fein
+        self.feinheit = fein.get_width() // kartenbreite if fein else 0
+        self.flecken = None     # Rauschen fuer die Jahreszeiten, so gross wie die Karte
+        self.malereien = []     # was sich im Spiel am Gelaende geaendert hat, in dieser Reihenfolge (siehe Malerei)
+
+    def leeren(self):
+        self.stuecke.clear()
+
+    def _vergroessert(self, bild, kern, f):
+        """kern aus der normalen Karte, f-fach vergroessert."""
+        weit = kern.inflate(2 * self.RAND, 2 * self.RAND).clip(bild.get_rect())
+        teil = bild.subsurface(weit)
+        for _ in range(1 if f == 2 else 2):
             teil = pygame.transform.box_blur(pygame.transform.scale2x(teil), 1)
-    return pygame.transform.smoothscale(teil, ziel)
+        if f == 3:
+            teil = pygame.transform.smoothscale(teil, (weit.w * f, weit.h * f))
+        return teil.subsurface(((kern.x - weit.x) * f, (kern.y - weit.y) * f, kern.w * f, kern.h * f)).copy()
+
+    def _stueck(self, bild, f, saison, sx, sy):
+        schluessel = (bild, f, sx, sy)
+        teil = self.stuecke.pop(schluessel, None)
+        if teil is None:
+            kern = pygame.Rect(sx * self.STUECK, sy * self.STUECK, self.STUECK, self.STUECK).clip(bild.get_rect())
+            if self.fein is None:
+                teil = self._vergroessert(bild, kern, f)
+            else:
+                teil = self._ausFein(bild, kern, f, saison)
+            while len(self.stuecke) >= self.MERKEN:
+                del self.stuecke[next(iter(self.stuecke))]
+        self.stuecke[schluessel] = teil  # zuletzt benutzte stehen hinten
+        return teil
+
+    def _ausFein(self, bild, kern, f, saison):
+        g = self.feinheit
+        teil = self.fein.subsurface((kern.x * g, kern.y * g, kern.w * g, kern.h * g))
+        groesse = (kern.w * f, kern.h * f)
+        teil = pygame.transform.smoothscale(teil, groesse) if f != g else teil
+        if self.flecken is None:
+            self.flecken = pygame.transform.smoothscale(_saisonflecken(), bild.get_size())
+        teil = saisonbild(teil, pygame.transform.smoothscale(self.flecken.subsurface(kern), groesse), saison)
+        unberuehrt = None
+        for m in self.malereien:
+            if m.rect.colliderect(kern):
+                unberuehrt = unberuehrt or teil.copy()
+                m.malen(teil, saison, f, kern.topleft, unberuehrt)
+        return teil
+
+    def ausschnitt(self, bild, rect, faktor, saison=0, frist=None):
+        """rect: ganze Kartenpixel, ganz auf der Karte. frist: so viele Sekunden lang werden neue Stuecke gerechnet, damit das
+        Bild nicht ruckelt; der Rest ist erst einmal unscharf, und self.vollstaendig ist False."""
+        ende = None if frist is None else time.perf_counter() + frist
+        self.vollstaendig = True
+        ziel = (max(1, round(rect.w * faktor)), max(1, round(rect.h * faktor)))
+        if ziel == rect.size:
+            return bild.subsurface(rect).copy()
+        if faktor <= 1.2:
+            return pygame.transform.smoothscale(bild.subsurface(rect), ziel)
+        f = 2 if faktor <= 2.4 else self.feinheit or 4
+        neue = 0
+        k = self.STUECK
+        gross = pygame.Surface((rect.w * f, rect.h * f), 0, bild)
+        for sx in range(rect.left // k, (rect.right - 1) // k + 1):
+            for sy in range(rect.top // k, (rect.bottom - 1) // k + 1):
+                ort = ((sx * k - rect.x) * f, (sy * k - rect.y) * f)
+                if ende is not None and (bild, f, sx, sy) not in self.stuecke and neue and time.perf_counter() > ende:
+                    grob = pygame.Rect(sx * k, sy * k, k, k).clip(bild.get_rect())
+                    gross.blit(pygame.transform.smoothscale(bild.subsurface(grob), (grob.w * f, grob.h * f)), ort)
+                    self.vollstaendig = False
+                    continue
+                neue += (bild, f, sx, sy) not in self.stuecke  # mindestens eines pro Bild
+                gross.blit(self._stueck(bild, f, saison, sx, sy), ort)
+        return pygame.transform.smoothscale(gross, ziel)
 
 
 def gelaendeflaeche(felder, farbe):
@@ -234,6 +322,63 @@ def gelaendeflaeche(felder, farbe):
     pygame.surfarray.pixels3d(flaeche)[:] = np.clip(np.array(farbe) * (1 - 0.16 * rand) + korn, 0, 255).astype(np.uint8)
     pygame.surfarray.pixels_alpha(flaeche)[:] = (255 * deckung * (maske[16:-16, 16:-16] > 0)).astype(np.uint8)
     return flaeche
+
+
+class Malerei:
+    """Geaendertes Gelaende (Biberdamm, Aufforstung, Flut, ...), das sich in jeder Vergroesserung auf die Karte malen laesst."""
+
+    def __init__(self, felder, terrain):
+        self.felder, self.terrain = felder, terrain
+        x0, y0 = min(x for x, _ in felder), min(y for _, y in felder)
+        x1, y1 = max(x for x, _ in felder) + 1, max(y for _, y in felder) + 1
+        self.ecke = (16 * x0, 16 * y0)
+        self.rect = pygame.Rect(16 * x0, 16 * y0, 16 * (x1 - x0), 16 * (y1 - y0)).inflate(24, 24)  # Baeume ragen etwas hinaus
+        rng = random.Random(len(felder) + sum(x * 7 + y for x, y in felder))
+        kreise = []
+        if terrain is not None:
+            menge = set(felder)
+            innen = menge if terrain in (FOREST, WETLAND) else {
+                (x, y) for x, y in felder if all((x + dx, y + dy) in menge for dx in (-1, 0, 1) for dy in (-1, 0, 1))}
+            for x, y in felder:
+                for _ in range(2 if (x, y) in innen else 0):
+                    kreise.append((x * 16 + rng.randint(1, 15), y * 16 + rng.randint(1, 15), rng.randint(4, 7)))
+        self.kreise = sorted(kreise, key=lambda k: k[1])
+
+    def malen(self, bild, nr, s, ursprung, original):
+        """bild zeigt die Karte ab ursprung (Kartenpixel) s-fach vergroessert in der Jahreszeit nr; original: dasselbe ohne Aenderungen."""
+        ox, oy = ursprung
+        felder, terrain = self.felder, self.terrain
+        if terrain is None:
+            for x, y in felder:
+                r = ((x * 16 - ox) * s, (y * 16 - oy) * s, 16 * s, 16 * s)
+                bild.blit(original, r, r)
+            return
+        farbe = GELAENDEFARBEN.get(terrain, (150, 150, 150))
+        if nr == 3:
+            farbe = mischfarbe(farbe, (236, 242, 250), 0.55 if terrain != COASTWATER else 0.2)
+        elif nr == 2 and terrain in (FOREST, WETLAND):
+            farbe = mischfarbe(farbe, (200, 140, 60), 0.45)
+        flaeche = gelaendeflaeche(felder, farbe)
+        if s > 1:
+            flaeche = pygame.transform.smoothscale(flaeche, (flaeche.get_width() * s, flaeche.get_height() * s))
+        bild.blit(flaeche, ((self.ecke[0] - ox) * s, (self.ecke[1] - oy) * s))
+        tinte = (70, 56, 50)
+        for x, y, r in self.kreise:
+            x, y = (x - ox) * s, (y - oy) * s
+            if terrain == FOREST:  # Baeume
+                krone = [(78, 160, 84), (92, 172, 88), (208, 132, 56), (226, 236, 244)][nr]
+                pygame.draw.rect(bild, (130, 92, 64), (x - s, y, 2 * s, 5 * s))
+                pygame.draw.circle(bild, krone, (x, y - 2 * s), r * s)
+                pygame.draw.circle(bild, tinte, (x, y - 2 * s), r * s, s)
+            elif terrain == DESERT:  # Duenen
+                pygame.draw.arc(bild, mischfarbe(farbe, (170, 120, 70), 0.6), (x - 7 * s, y - 3 * s, 14 * s, 7 * s), 0.3, 2.8, s)
+            elif terrain == WETLAND:  # Tuempel, Schilf und Biberholz
+                pygame.draw.ellipse(bild, (96, 168, 206) if nr != 3 else (190, 216, 234), (x - 5 * s, y - 2 * s, 11 * s, 6 * s))
+                for dx in (-2 * s, s):
+                    pygame.draw.line(bild, (70, 112, 60), (x + dx, y - s), (x + dx, y - 7 * s), s)
+                    pygame.draw.line(bild, (124, 84, 54), (x + dx, y - 7 * s), (x + dx, y - 5 * s), 2 * s)
+            else:  # Wellen
+                pygame.draw.arc(bild, (200, 232, 246), (x - 5 * s, y - 2 * s, 11 * s, 6 * s), 0.4, 2.7, s)
 
 
 @functools.lru_cache(maxsize=60)
@@ -284,11 +429,17 @@ class DarstellungMixin:
                        for n, b in enumerate((520, 380, 640, 440))]
         rnd = random.Random(5)
         self.wetterTeile = [(rnd.random(), rnd.random(), rnd.uniform(0.6, 1.4), rnd.random() * 6.28) for _ in range(170)]
-        self.wasserpunkte = []
-        for _ in range(700 * max(1, self.tilenbrx // 60) ** 2):
-            p = (rnd.uniform(4, 16 * self.tilenbrx - 4), rnd.uniform(4, 16 * self.tilenbry - 4))
-            if SWIMIN[self.game.getTerrain(p)] > 0:
-                self.wasserpunkte.append((*p, rnd.random() * 6.28))
+        # Glitzern auf dem Wasser, auch weit draussen: herausgezoomt ist rund um die Karte noch Meer zu sehen
+        punkte = []
+        mapw, maph = 16 * self.tilenbrx, 16 * self.tilenbry
+        for _ in range(8 * 700 * max(1, self.tilenbrx // 60) ** 2):
+            p = (rnd.uniform(-1.5 * mapw, 2.5 * mapw), rnd.uniform(-0.5 * maph, 1.5 * maph))
+            draussen = not (4 <= p[0] < mapw - 4 and 4 <= p[1] < maph - 4)
+            if draussen or SWIMIN[self.game.getTerrain(p)] > 0:
+                punkte.append((*p, rnd.random() * 6.28))
+        self.wasserpunkte = np.array(punkte)
+        self.kartenlupe = Kartenlupe(feineKarte(self.mapNr), 16 * self.tilenbrx)
+        self.mapzoomed = self.vegetationGross = None
 
     # ---------------------------------------------------------------- Karte
     def saisonWechseln(self):
@@ -323,48 +474,71 @@ class DarstellungMixin:
             self._wasser = np.array([[SWIMIN[f["Terrain"][0]] > 0 for f in spalte] for spalte in self.game.tileMatrix])
         return self._wasser
 
+    KARTENRAND = 80     # so viele Bildpunkte rund ums Bild sind schon fertig: beim Verschieben muss selten neu gerechnet werden
+
+    def sichtbareKarte(self, rand, raster=1):
+        """Sichtbarer Teil der Karte plus Rand (Bildpunkte), auf ganze Kartenpixel (bzw. raster) nach aussen gerundet."""
+        z, (ox, oy) = self.zoomfaktor, self.posmap
+        mapw, maph = self.mapPicture.get_size()
+        x0, y0 = (max(0, math.floor((-o - rand) / z / raster) * raster) for o in (ox, oy))
+        x1 = min(mapw, math.ceil((BARBREITE - ox + rand) / z / raster) * raster)
+        y1 = min(maph, math.ceil((HOEHE - oy + rand) / z / raster) * raster)
+        if rand and raster == 1:
+            # Kanten dorthin legen, wo sie fast auf ganze Bildpunkte fallen: sonst springt die Karte beim Neurechnen etwas
+            krumm = lambda v: abs(v * z - round(v * z))
+            x0, y0 = (min(range(max(0, v - 9), v + 1), key=krumm) for v in (x0, y0))
+            x1, y1 = (min(range(v, min(groesse, v + 9) + 1), key=krumm) for v, groesse in ((max(x0, x1), mapw), (max(y0, y1), maph)))
+        return pygame.Rect(x0, y0, max(0, x1 - x0), max(0, y1 - y0))
+
     def karteAktualisieren(self):
-        """Schneidet den sichtbaren Teil der Karte aus: beim Verschieben einmal pro Bild, sonst zweimal pro Sekunde."""
+        """Haelt den sichtbaren Teil der Karte und des Bewuchses vergroessert bereit. Neu gerechnet wird nur, wenn sich etwas
+        geaendert hat oder das Bild ueber den vorbereiteten Rand hinausgeschoben wurde."""
         self.saisonWechseln()
         jetzt = pygame.time.get_ticks()
-        breite = getattr(self, "karteNeuBreite", None)
+        z = self.zoomfaktor
+        noetig = self.sichtbareKarte(0)
+        neu = getattr(self, "karteNeuBreite", None) is not None  # gezoomt, verschoben oder bemalt
+        self.karteNeuBreite = None
+        if self.mapzoomed is None or neu and (self.mapzoomed[0] != (self.mapPicture, z) or not self.mapzoomed[1].contains(noetig)) \
+                or not self.kartenlupe.vollstaendig:
+            rect = self.sichtbareKarte(self.KARTENRAND)
+            self.mapzoomed = ((self.mapPicture, z), rect, self.kartenlupe.ausschnitt(self.mapPicture, rect, z, self.saisonNr, frist=0.008))
         if jetzt - self.vegetationZeit > 500:
             self.vegetationZeit = jetzt
             self.vegetationBerechnen()
-            breite = breite or BARBREITE
-        if breite is None:
-            return
-        self.karteNeuBreite = None
-        ausschnitt = pygame.Rect(self.getMapPos((0, 0)) + (breite / self.zoomfaktor, HOEHE / self.zoomfaktor))
-        self.mapzoomed = scharfVergroessern(self.mapPicture, ausschnitt, self.zoomfaktor)
-        if self.vegetation is not None:
-            sicht = ausschnitt.clip(self.mapPicture.get_rect())
-            # etwas groesser ausschneiden (ganze Felder), damit beim Verschieben nichts springt
-            x0, y0 = sicht.left // 16, sicht.top // 16
-            x1, y1 = min(self.tilenbrx, sicht.right // 16 + 2), min(self.tilenbry, sicht.bottom // 16 + 2)
-            if x1 > x0 and y1 > y0:
-                teil = self.vegetation.subsurface((x0, y0, x1 - x0, y1 - y0))
-                f = 16 * self.zoomfaktor
-                gross = pygame.transform.smoothscale(teil, (max(1, int((x1 - x0) * f)), max(1, int((y1 - y0) * f))))
-                self.mapzoomed.blit(gross, (int((x0 * 16 - sicht.left) * self.zoomfaktor),
-                                            int((y0 * 16 - sicht.top) * self.zoomfaktor)))
+            self.vegetationGross = None
+        if self.vegetation is not None and (self.vegetationGross is None or self.vegetationGross[0] != z
+                                            or not self.vegetationGross[1].contains(noetig)):
+            rect = self.sichtbareKarte(self.KARTENRAND, 16)
+            teil = self.vegetation.subsurface((rect.x // 16, rect.y // 16, rect.w // 16, rect.h // 16))
+            self.vegetationGross = (z, rect, pygame.transform.smoothscale(teil, (max(1, round(rect.w * z)), max(1, round(rect.h * z)))))
 
     def karteZeichnen(self):
         """Hintergrund, Karte und Wasserglitzern."""
-        self.screen.fill(self.meerfarben[self.saisonNr])
         self.karteAktualisieren()
-        self.screen.blit(self.mapzoomed, (max(self.posmap[0], 0), max(self.posmap[1], 0)))
+        _, rect, karte = self.mapzoomed
+        # Der Kartenrand ist einfarbiges Meer, aber smoothscale macht es um eine Spur dunkler: genau die Farbe weiterfuehren
+        self.screen.fill(karte.get_at((0, 0)) if rect.topleft == (0, 0) else self.meerfarben[self.saisonNr])
         t = pygame.time.get_ticks() / 1000
         z = self.zoomfaktor
         ox, oy = self.posmap
-        b = max(3, int(5 * z))
-        for x, y, phase in self.wasserpunkte:
-            glanz = math.sin(t * 1.3 + phase)
-            if glanz > 0.55:
-                sx, sy = int(x * z + ox + 3 * math.sin(t + phase)), int(y * z + oy)
-                if 0 <= sx < BARBREITE and 0 <= sy < HOEHE:
-                    w = int(b * (glanz - 0.4) * 1.6) + 1
-                    pygame.draw.line(self.screen, (214, 238, 250), (sx - w, sy), (sx + w, sy), 1 if z < 1.6 else 2)
+        clip = self.screen.get_clip()
+        self.screen.set_clip((0, 0, BARBREITE, HOEHE))
+        for ebene in (self.mapzoomed, self.vegetationGross):
+            if ebene is not None:
+                self.screen.blit(ebene[2], (ox + round(ebene[1].x * z), oy + round(ebene[1].y * z)))
+        # weit herausgezoomt glitzern weniger Punkte, sonst wird das Meer weiss
+        punkte = self.wasserpunkte[:int(len(self.wasserpunkte) * min(1, max(0.15, z)))]
+        if len(punkte):
+            phase = punkte[:, 2]
+            glanz = np.sin(t * 1.3 + phase)
+            sx, sy = punkte[:, 0] * z + ox + 3 * np.sin(t + phase), punkte[:, 1] * z + oy
+            sichtbar = (glanz > 0.55) & (sx >= 0) & (sx < BARBREITE) & (sy >= 0) & (sy < HOEHE)
+            b = max(2, int(5 * z))
+            for x, y, g in zip(sx[sichtbar].astype(int).tolist(), sy[sichtbar].astype(int).tolist(), glanz[sichtbar].tolist()):
+                w = int(b * (g - 0.4) * 1.6) + 1
+                pygame.draw.line(self.screen, (214, 238, 250), (x - w, y), (x + w, y), 1 if z < 1.6 else 2)
+        self.screen.set_clip(clip)
 
     # ---------------------------------------------------------------- Wo geht es einer Art gut?
     def eignungBerechnen(self, art):
@@ -432,41 +606,12 @@ class DarstellungMixin:
 
     def gelaendeMalen(self, felder, terrain):
         """Bemalt geaenderte Felder in allen vier Jahreszeiten; terrain None = urspruengliches Gelaende."""
-        rng = random.Random(len(felder) + sum(x * 7 + y for x, y in felder))
-        kreise = []
-        if terrain is not None:
-            innen = set(felder) if terrain in (FOREST, WETLAND) else {
-                (x, y) for x, y in felder if all((x + dx, y + dy) in felder for dx in (-1, 0, 1) for dy in (-1, 0, 1))}
-            for x, y in felder:
-                for _ in range(2 if (x, y) in innen else 0):
-                    kreise.append((x * 16 + rng.randint(1, 15), y * 16 + rng.randint(1, 15), rng.randint(4, 7)))
+        malerei = Malerei([tuple(f) for f in felder], terrain)
         for nr, bild in enumerate(self.saisonBilder):
-            if terrain is None:
-                for x, y in felder:
-                    bild.blit(self.originalBilder[nr], (x * 16, y * 16), (x * 16, y * 16, 16, 16))
-                continue
-            farbe = GELAENDEFARBEN.get(terrain, (150, 150, 150))
-            if nr == 3:
-                farbe = mischfarbe(farbe, (236, 242, 250), 0.55 if terrain != COASTWATER else 0.2)
-            elif nr == 2 and terrain in (FOREST, WETLAND):
-                farbe = mischfarbe(farbe, (200, 140, 60), 0.45)
-            bild.blit(gelaendeflaeche(felder, farbe), (16 * min(x for x, _ in felder), 16 * min(y for _, y in felder)))
-            tinte = (70, 56, 50)
-            for x, y, r in sorted(kreise, key=lambda k: k[1]):
-                if terrain == FOREST:  # Baeume
-                    krone = [(78, 160, 84), (92, 172, 88), (208, 132, 56), (226, 236, 244)][nr]
-                    pygame.draw.rect(bild, (130, 92, 64), (x - 1, y, 2, 5))
-                    pygame.draw.circle(bild, krone, (x, y - 2), r)
-                    pygame.draw.circle(bild, tinte, (x, y - 2), r, 1)
-                elif terrain == DESERT:  # Duenen
-                    pygame.draw.arc(bild, mischfarbe(farbe, (170, 120, 70), 0.6), (x - 7, y - 3, 14, 7), 0.3, 2.8, 1)
-                elif terrain == WETLAND:  # Tuempel, Schilf und Biberholz
-                    pygame.draw.ellipse(bild, (96, 168, 206) if nr != 3 else (190, 216, 234), (x - 5, y - 2, 11, 6))
-                    for dx in (-2, 1):
-                        pygame.draw.line(bild, (70, 112, 60), (x + dx, y - 1), (x + dx, y - 7), 1)
-                        pygame.draw.line(bild, (124, 84, 54), (x + dx, y - 7), (x + dx, y - 5), 2)
-                else:  # Wellen
-                    pygame.draw.arc(bild, (200, 232, 246), (x - 5, y - 2, 11, 6), 0.4, 2.7, 1)
+            malerei.malen(bild, nr, 1, (0, 0), self.originalBilder[nr])
+        self.kartenlupe.malereien.append(malerei)
+        self.kartenlupe.leeren()
+        self.mapzoomed = None
         self.karteNeuBreite = BARBREITE
 
     # ---------------------------------------------------------------- Herden

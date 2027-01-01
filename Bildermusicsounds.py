@@ -19,6 +19,9 @@ os.chdir(RESOURCES)
 os.environ['SDL_VIDEO_WINDOW_POS'] = "%d,%d" % (0, 0)
 # SCALED: das Spiel zeichnet in GROESSE, das System skaliert auf den wirklich sichtbaren Bereich.
 # (Auf Macs mit Notch liegt das Vollbild unter der Notch und ist niedriger als der Bildschirm -> sonst unten abgeschnitten.)
+# "photo": weich skalieren. Sonst werden bei krummen Faktoren (z.B. 1,93 auf Macs mit Notch) manche Pixelreihen doppelt so
+# breit wie andere: Schrift und Umrisse sehen zerfranst aus und flimmern beim Verschieben.
+os.environ.setdefault("PYGAME_FORCE_SCALE", "photo")
 try:
     screen = pygame.display.set_mode(GROESSE, pygame.FULLSCREEN | pygame.SCALED)
 except pygame.error:
@@ -50,6 +53,21 @@ except pygame.error:
     music = []  # kein Audiogeraet
 
 MAPPICTURES = [pygame.image.load("maplvl1.png").convert(), pygame.image.load("maplvl2.png").convert()]
+FEINEKARTEN = ["maplvl1_gross.jpg", "maplvl2_gross.jpg"]  # dieselben Karten feiner gemalt, zum Hineinzoomen
+_feineKarte = [None, None]  # (Nummer, Bild) der laufenden Partie
+
+
+def feineKarte(nr):
+    """Feine Fassung einer Karte oder None. Sie ist gross, deshalb bleibt nur die zuletzt gebrauchte im Speicher."""
+    if _feineKarte[0] != nr:
+        _feineKarte[:] = nr, None
+        try:
+            gross = pygame.image.load(os.path.join(RESOURCES, FEINEKARTEN[nr]))
+            if gross.get_width() % MAPPICTURES[nr].get_width() == 0:
+                _feineKarte[1] = gross
+        except (pygame.error, OSError):
+            pass  # Zufallsinsel aus einer aelteren Version
+    return _feineKarte[1]
 
 
 def prepareAnimalImages():
