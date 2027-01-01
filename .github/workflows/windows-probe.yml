@@ -1,7 +1,6 @@
 name: Windows-Probe
 on:
-  push:
-    branches: [claude/project-thread-n2726g]
+  workflow_dispatch:
 permissions:
   contents: read
 jobs:
