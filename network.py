@@ -20,7 +20,7 @@ import zlib
 PORT = 5555             # der Server nimmt den ersten freien ab hier
 PORTS = 5
 SUCHPORT = 5554         # hier antwortet er auf die Frage, ob es ein Spiel gibt
-VERSION = 2             # nur gleiche Versionen spielen miteinander
+VERSION = 3             # nur gleiche Versionen spielen miteinander
 SUCHFRAGE = b"THINGYMUTION?"
 MAX_VOM_CLIENT = 16 * 1024
 MAX_VOM_SERVER = 8 * 1024 * 1024

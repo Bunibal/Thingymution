@@ -25,9 +25,10 @@ SCHNECKEBASESTATS = _art(
     Revier=130, Speed=2.5, Eatspeed=0.05, Hungerres=2, Hungerpersec=0.009, Fitness=1.026, Decinterval=2, Startpop=15, Splitpop=50,
     Size=1, OptimalTemp=22, Temprange=20, Evasion=-4, Precision=-5, Power=0, Int=0)
 
+# Harter Panzer: Singvoegel und Froesche beissen oefter daneben. Noch zaeher (Evasion 2) verhungern die Singvoegel
 KAEFERBASESTATS = _art(
-    Revier=110, Speed=4, Eatspeed=0.05, Hungerres=1.2, Hungerpersec=0.014, Fitness=1.03, Decinterval=3, Startpop=20, Splitpop=40,
-    Size=0.6, OptimalTemp=22, Temprange=28, Evasion=-3, Precision=-2, Power=0, Int=0)
+    Revier=110, Speed=4, Eatspeed=0.05, Hungerres=2, Hungerpersec=0.014, Fitness=1.03, Decinterval=3, Startpop=20, Splitpop=40,
+    Size=0.6, OptimalTemp=22, Temprange=28, Evasion=0, Precision=-2, Power=0, Int=0)
 
 MAUSBASESTATS = _art(
     Revier=36, Graben=True, Speed=12, Eatspeed=0.5, Hungerres=1.2, Hungerpersec=0.04, Fitness=1.02, Decinterval=3, Startpop=6,
