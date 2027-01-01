@@ -162,3 +162,10 @@ def test_herausforderungen_starten_ungeloest(h):
     for text, pruefe, erstAmEnde in h["ziele"]:
         geschafft, stand = pruefe(game, punkte)
         assert stand and not geschafft, text
+
+
+def test_besser_ausweichen_hilft_immer():
+    from gameclass import ausweichchance
+    chancen = [ausweichchance(2, e / 4) for e in range(-20, 30)]
+    assert chancen == sorted(chancen) and 0 < chancen[0] < 0.01 and chancen[-1] > 0.95
+    assert ausweichchance(2, 2) == 0.5

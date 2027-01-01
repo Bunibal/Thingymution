@@ -49,6 +49,12 @@ def createListofLists(x, y, initValue=0):
     return l
 
 
+def ausweichchance(precision, evasion):
+    """Chance, einem Angriff zu entgehen: 50 % bei Gleichstand, jeder Punkt Vorsprung halbiert die Chance des anderen."""
+    unterlegen = 0.5 * 2.0 ** -abs(precision - evasion)
+    return unterlegen if precision >= evasion else 1 - unterlegen
+
+
 class Modifier:
     def __init__(self, effectType, starttime, duration=-1):
         self.effectType, self.starttime, self.duration = effectType, starttime, duration
@@ -525,11 +531,7 @@ class Game:
     def kampfaustragen(self, angreifer, beute, menge):
         rudel = angreifer.rudelStaerke()
         prec1, ev2 = angreifer.getPrecision() + rudel, beute.getEvasion() + SELTEN_AUSWEICHEN * beute.selten
-        if prec1 >= ev2:
-            evchance = 2.0 ** (ev2 - prec1)
-        else:
-            evchance = 1 - 2.0 ** (prec1 - ev2)
-        if random.random() < evchance:  # ausgewichen
+        if random.random() < ausweichchance(prec1, ev2):
             beute.angriffUeberstanden(0)
             return
         kraft1, kraft2 = angreifer.getPower() + rudel, beute.getPower()
