@@ -1,0 +1,44 @@
+name: Windows-Probe
+on:
+  push:
+    branches: [claude/project-thread-n2726g]
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Paket bauen und entpacken
+        shell: pwsh
+        run: |
+          python weitergeben/bauen.py T.zip
+          Expand-Archive T.zip "$env:RUNNER_TEMP/Mein Ordner"
+          Remove-Item T.zip
+      - name: Erster Start mit der Startdatei
+        shell: pwsh
+        run: |
+          $env:SDL_AUDIODRIVER = "dummy"
+          $d = "$env:RUNNER_TEMP/Mein Ordner/Thingymution"
+          $env:PATH = "C:\Windows\System32;C:\Windows;C:\Windows\System32\WindowsPowerShell\v1.0"
+          $p = Start-Process cmd -ArgumentList "/c", "start-windows.bat < nul > log.txt 2>&1" -WorkingDirectory $d -PassThru
+          foreach ($i in 1..90) { Start-Sleep 3; if ((Test-Path "$d/.venv/fertig") -or $p.HasExited) { break } }
+          Start-Sleep 25
+          Get-Content "$d/log.txt"
+          Get-Process python* | Format-Table Id, MainWindowTitle, Path
+          if ($p.HasExited) { exit 1 }
+          taskkill /T /F /PID $p.Id
+          Get-ChildItem $d -Force -Name
+      - name: Zwei Spieler ueber die Netzadresse
+        shell: pwsh
+        run: |
+          $env:SDL_AUDIODRIVER = "dummy"
+          $d = "$env:RUNNER_TEMP/Mein Ordner/Thingymution"
+          & "$d/.venv/Scripts/python.exe" weitergeben/zwei_spieler.py $d bilder
+          exit $LASTEXITCODE
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: bilder
+          path: bilder

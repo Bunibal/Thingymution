@@ -1,0 +1,5 @@
+pygame-ce==2.5.9
+pytmx==3.32
+numpy==2.6.0
+scipy==1.18.1
+pillow==13.0.0

@@ -1,0 +1,40 @@
+THINGYMUTION für Windows
+(English below)
+
+STARTEN
+1. Die ZIP-Datei ganz entpacken: Rechtsklick, "Alle extrahieren". Nicht direkt aus der ZIP starten.
+2. Im neuen Ordner doppelt auf start-windows.bat klicken.
+   Kommt eine blaue Warnung: "Weitere Informationen", dann "Trotzdem ausführen".
+Installieren muss man nichts. Der erste Start braucht Internet und ein paar Minuten, weil Python und
+ein paar Pakete in den Ordner geladen werden. Zum Entfernen einfach den Ordner löschen.
+
+ZUSAMMEN SPIELEN
+Alle Computer müssen im selben WLAN sein (kein Gast-WLAN). Über das Internet geht es nicht.
+1. Einer wählt "Mehrspieler", dann "Spiel eröffnen".
+2. Die anderen wählen "Mehrspieler", klicken das Spiel in der Liste an und tippen den vierstelligen Code ein.
+3. Fragt Windows, ob Python ins Netzwerk darf: für private Netzwerke erlauben.
+Steht das Spiel nicht in der Liste: "Adresse eingeben" und die Adresse abtippen, die beim Gastgeber unter dem Code steht.
+Alle brauchen dieselbe Version des Spiels.
+
+Neu im Spiel? "Erste Schritte" im Hauptmenü erklärt alles in Ruhe.
+
+----------------------------------------------------------------------
+
+THINGYMUTION for Windows (the game itself is in German)
+
+START
+1. Unpack the whole ZIP file: right-click, "Extract all". Do not start from inside the ZIP.
+2. In the new folder, double-click start-windows.bat.
+   If a blue warning appears: "More info", then "Run anyway".
+Nothing needs to be installed. The first start needs internet and a few minutes, because Python and
+a few packages are downloaded into the folder. To remove the game, just delete the folder.
+
+PLAY TOGETHER
+All computers must be on the same Wi-Fi (not a guest Wi-Fi). It does not work over the internet.
+1. One person picks "Mehrspieler" (multiplayer), then "Spiel eröffnen" (open a game).
+2. The others pick "Mehrspieler", click the game in the list and type in the four-digit code.
+3. If Windows asks whether Python may use the network: allow it for private networks.
+Game not in the list? Pick "Adresse eingeben" and type the address shown under the host's code.
+Everyone needs the same version of the game.
+
+New to the game? "Erste Schritte" in the main menu is the tutorial.
